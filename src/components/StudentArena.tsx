@@ -51,6 +51,7 @@ import { RobloxAvatar3D, RobloxAvatarSnapshot } from './RobloxAvatar3D';
 import { StudentPersonalProfile } from './StudentPersonalProfile';
 import { StudentWalkthrough } from './StudentWalkthrough';
 import { SubjectLeaderboard } from './SubjectLeaderboard';
+import { SundayEventBanner } from './SundayEventBanner';
 
 interface StudentArenaProps {
   parentConfig: ParentConfig;
@@ -67,6 +68,7 @@ interface StudentArenaProps {
   ) => Promise<AddStudentResult>;
   onStudentUpdated: (updated: StudentProfile) => void;
   onStartSubject: (id: SubjectId) => void;
+  onStartSundayEvent?: () => void;
 }
 
 type CategoryFilter = 'semua' | 'umum' | 'pai-mulok';
@@ -88,6 +90,7 @@ export function StudentArena({
   onAddStudent,
   onStudentUpdated,
   onStartSubject,
+  onStartSundayEvent,
 }: StudentArenaProps) {
   const [nameInput, setNameInput] = useState('');
   const [starterAvatar, setStarterAvatar] = useState<Avatar3DConfig>({ ...DEFAULT_AVATAR_3D });
@@ -315,7 +318,9 @@ export function StudentArena({
       seenKeys.add(nameKey);
       const bestBySub = new Map<SubjectId, QuizResultRecord>();
       for (const att of [...attempts].sort((a, b) => computePts(b) - computePts(a) || b.score - a.score)) {
-        if (!bestBySub.has(att.subjectId)) bestBySub.set(att.subjectId, att);
+        if (att.subjectId === 'event-minggu') continue;
+        const subId = att.subjectId as SubjectId;
+        if (!bestBySub.has(subId)) bestBySub.set(subId, att);
       }
       const bestList = Array.from(bestBySub.values());
       const stu = students.find((s) => s.name.trim().toLowerCase() === nameKey);
@@ -402,9 +407,11 @@ export function StudentArena({
   const studentBestBySubject = useMemo(() => {
     const map = new Map<SubjectId, QuizResultRecord>();
     for (const r of studentOnlyResults) {
-      const prev = map.get(r.subjectId);
+      if (r.subjectId === 'event-minggu') continue;
+      const subId = r.subjectId as SubjectId;
+      const prev = map.get(subId);
       if (!prev || r.score > prev.score) {
-        map.set(r.subjectId, r);
+        map.set(subId, r);
       }
     }
     return map;
@@ -934,6 +941,18 @@ export function StudentArena({
             </div>
           )}
         </section>
+
+        {/* ==================== EVENT SPESIAL MINGGU BERKAH KOIN & DISKON LEVEL ==================== */}
+        <SundayEventBanner
+          student={selectedStudent}
+          studentResults={studentOnlyResults}
+          onOpenEvent={() => {
+            if (onStartSundayEvent) {
+              onStartSundayEvent();
+            }
+          }}
+          onOpenShop={() => openShopAt('hat_glasses')}
+        />
 
         {/* ==================== JADWAL UJIAN HARIAN & PREREQUISITE MAP ==================== */}
         <section id="jadwal-ujian" className="space-y-5 scroll-mt-20">

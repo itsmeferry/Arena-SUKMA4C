@@ -123,8 +123,10 @@ export function getStudentCompletedSubjects(
   studentId: string | null | undefined,
   results: QuizResultRecord[],
 ): Set<SubjectId> {
-  const studentRes = getStudentResults(studentName, studentId, results);
-  return new Set<SubjectId>(studentRes.map((r) => r.subjectId));
+  const studentRes = getStudentResults(studentName, studentId, results).filter(
+    (r) => r.subjectId !== 'event-minggu',
+  );
+  return new Set<SubjectId>(studentRes.map((r) => r.subjectId as SubjectId));
 }
 
 export function getScheduleDayForSubject(subjectId: SubjectId): ExamScheduleDay {

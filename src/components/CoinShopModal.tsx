@@ -31,17 +31,27 @@ import {
   resolveStudentAvatar3d,
 } from '../data/shopCatalog';
 import { getSubjectById } from '../data/subjects';
+import {
+  SUNDAY_EVENT_ID,
+  SUNDAY_EVENT_SHORT_TITLE,
+  getDiscountTierForLevel,
+  getDiscountedShopPrice,
+  getLevelShopDiscountPct,
+  getSundayEventStatus,
+} from '../data/sundayEvent';
 import type {
   Avatar3DConfig,
   AvatarEmote,
   AvatarPartSlot,
   FrameId,
   QuizResultRecord,
+  QuizSubjectId,
   ShopSlot,
   StudentProfile,
   SubjectId,
 } from '../types/quiz';
 import { apiFetch } from '../utils/apiBase';
+import { computeFairSubjectXpSummary, getLevelInfo } from '../utils/leveling';
 import { sfx } from '../utils/sound';
 import { FrameMiniEmblem } from './KakKikoAvatar';
 import { RobloxAvatar3D, RobloxAvatarSnapshot } from './RobloxAvatar3D';
@@ -90,10 +100,16 @@ export function CoinShopModal({
   const [busyItemId, setBusyItemId] = useState<string | null>(null);
   const [previewItemId, setPreviewItemId] = useState<string | null>(null);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+  const [nowTick, setNowTick] = useState<number>(() => Date.now());
 
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowTick(Date.now()), 15000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const avatar3d = resolveStudentAvatar3d(student);
   const previewItem = useMemo(
@@ -152,12 +168,36 @@ export function CoinShopModal({
   const effectiveEmoteMeta =
     effectiveEmote && effectiveEmote !== 'idle' ? EMOTE_META[effectiveEmote] : undefined;
 
+  const sundayStatus = useMemo(() => getSundayEventStatus(new Date(nowTick)), [nowTick]);
+
+  const studentResultsForLevel = useMemo(
+    () => getStudentResults(student.name, student.id, results),
+    [student.name, student.id, results],
+  );
+
+  const studentLevelInfo = useMemo(() => {
+    const fairXp =
+      studentResultsForLevel.length > 0
+        ? computeFairSubjectXpSummary(studentResultsForLevel).totalFairXp
+        : Math.max(0, student.totalXp || 0);
+    return getLevelInfo(fairXp);
+  }, [studentResultsForLevel, student.totalXp]);
+
+  const activeDiscountPct = useMemo(
+    () => getLevelShopDiscountPct(studentLevelInfo.level, sundayStatus.isActive),
+    [studentLevelInfo.level, sundayStatus.isActive],
+  );
+  const studentDiscountTier = useMemo(
+    () => getDiscountTierForLevel(studentLevelInfo.level),
+    [studentLevelInfo.level],
+  );
+
   const coinHistory = useMemo(() => {
-    const studentResults = getStudentResults(student.name, student.id, results);
+    const studentResults = studentResultsForLevel;
     const bySubject = new Map<
-      SubjectId,
+      QuizSubjectId,
       {
-        subjectId: SubjectId;
+        subjectId: QuizSubjectId;
         shortTitle: string;
         accentBgClass: string;
         totalCoins: number;
@@ -170,7 +210,8 @@ export function CoinShopModal({
     for (const r of studentResults) {
       const earned = r.coinsEarned || 0;
       sessionCoinsTotal += earned;
-      const meta = getSubjectById(r.subjectId);
+      const isSunday = r.subjectId === SUNDAY_EVENT_ID;
+      const meta = isSunday ? null : getSubjectById(r.subjectId as SubjectId);
       const existing = bySubject.get(r.subjectId);
       if (existing) {
         existing.totalCoins += earned;
@@ -179,8 +220,8 @@ export function CoinShopModal({
       } else {
         bySubject.set(r.subjectId, {
           subjectId: r.subjectId,
-          shortTitle: meta?.shortTitle || r.subjectTitle,
-          accentBgClass: meta?.accentBgClass || 'bg-amber-500',
+          shortTitle: isSunday ? SUNDAY_EVENT_SHORT_TITLE : meta?.shortTitle || r.subjectTitle,
+          accentBgClass: isSunday ? 'bg-amber-600' : meta?.accentBgClass || 'bg-amber-500',
           totalCoins: earned,
           sessions: 1,
           bestScore: r.score,
@@ -207,7 +248,7 @@ export function CoinShopModal({
       spentCoins,
       recentCoinSessions,
     };
-  }, [student.name, student.id, student.totalCoinsEarned, student.coins, results]);
+  }, [studentResultsForLevel, student.totalCoinsEarned, student.coins]);
 
   const visibleItems = SHOP_CATALOG.filter((item) => {
     if (activeTab === 'frame') return item.slot === 'frame';
@@ -261,7 +302,11 @@ export function CoinShopModal({
         sfx.playVictory();
         onStudentUpdated(json.student);
         if (previewItemId === itemId) setPreviewItemId(null);
-        setFeedbackMsg('Berhasil dibuka & langsung terpasang di Avatar 3D kamu!');
+        setFeedbackMsg(
+          json.appliedDiscountPct > 0
+            ? `Berhasil dibuka dengan Diskon Level ${json.appliedDiscountPct}% (${Number(json.paidPrice || 0).toLocaleString('id-ID')} koin) & langsung terpasang!`
+            : 'Berhasil dibuka & langsung terpasang di Avatar 3D kamu!',
+        );
       }
     } catch {
       setFeedbackMsg('Koneksi bermasalah. Coba sesaat lagi.');
@@ -483,18 +528,22 @@ export function CoinShopModal({
                     )}
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    {!student.unlockedItems.includes(previewItem.id) ? (
-                      <button
-                        type="button"
-                        disabled={student.coins < previewItem.price || busyItemId === previewItem.id}
-                        onClick={() => handleBuy(previewItem.id)}
-                        className="rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-45 disabled:bg-slate-200 disabled:text-slate-600 whitespace-nowrap"
-                      >
-                        {student.coins >= previewItem.price
-                          ? `Buka (${previewItem.price} Koin)`
-                          : `Koin Kurang (${previewItem.price})`}
-                      </button>
-                    ) : (
+                    {!student.unlockedItems.includes(previewItem.id) ? (() => {
+                      const previewPrice = getDiscountedShopPrice(previewItem.price, activeDiscountPct);
+                      const canAffordPreview = student.coins >= previewPrice;
+                      return (
+                        <button
+                          type="button"
+                          disabled={!canAffordPreview || busyItemId === previewItem.id}
+                          onClick={() => handleBuy(previewItem.id)}
+                          className="rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-45 disabled:bg-slate-200 disabled:text-slate-600 whitespace-nowrap"
+                        >
+                          {canAffordPreview
+                            ? `Buka (${previewPrice.toLocaleString('id-ID')} Koin${activeDiscountPct > 0 ? ` · -${activeDiscountPct}%` : ''})`
+                            : `Koin Kurang (${previewPrice.toLocaleString('id-ID')})`}
+                        </button>
+                      );
+                    })() : (
                       <button
                         type="button"
                         disabled={busyItemId === previewItem.id}
@@ -554,6 +603,53 @@ export function CoinShopModal({
               {feedbackMsg}
             </div>
           )}
+
+          {/* Sunday Level-Based Toko Avatar Discount Banner */}
+          <div
+            className={`rounded-2xl border-2 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+              activeDiscountPct > 0
+                ? 'border-emerald-400 bg-emerald-50 text-emerald-950'
+                : 'border-amber-200 bg-amber-50/70 text-amber-950'
+            }`}
+          >
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Sparkles
+                className={`h-4 w-4 shrink-0 mt-0.5 ${
+                  activeDiscountPct > 0 ? 'text-emerald-600' : 'text-amber-600'
+                }`}
+              />
+              <div className="text-xs sm:text-sm space-y-0.5">
+                {activeDiscountPct > 0 ? (
+                  <>
+                    <div className="font-bold">
+                      Diskon Spesial Minggu AKTIF · Potongan {activeDiscountPct}% untuk Level {studentLevelInfo.level}!
+                    </div>
+                    <p className="text-[11px] sm:text-xs opacity-90">
+                      Semua harga item Toko Avatar otomatis terpotong {activeDiscountPct}% selama Minggu pukul 06:00–17:00 WIB.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <div className="font-bold">
+                      Jadwal Diskon Minggu (06:00–17:00 WIB): Jatahmu {studentDiscountTier.discountPct}% ({studentDiscountTier.levelRangeLabel})
+                    </div>
+                    <p className="text-[11px] sm:text-xs opacity-90">
+                      Saat ini Level {studentLevelInfo.level} · Lv.1–4 dapat 10%, Lv.5–8 dapat 25%, Lv.9–10+ dapat 50% setiap hari Minggu jam 06:00–17:00 WIB!
+                    </p>
+                  </>
+                )}
+              </div>
+            </div>
+            <span
+              className={`shrink-0 self-start sm:self-center rounded-lg border px-2.5 py-1 font-mono text-xs font-extrabold whitespace-nowrap ${
+                activeDiscountPct > 0
+                  ? 'border-emerald-500 bg-emerald-600 text-white'
+                  : 'border-amber-300 bg-white text-amber-900'
+              }`}
+            >
+              {activeDiscountPct > 0 ? `DISKON -${activeDiscountPct}% AKTIF` : `Tier Lv.${studentLevelInfo.level}: -${studentDiscountTier.discountPct}%`}
+            </span>
+          </div>
 
           {/* Coin Earnings History Summary Panel per Subject */}
           <div className="rounded-2xl border border-amber-200 bg-amber-50/55 p-4 space-y-3">
@@ -639,7 +735,8 @@ export function CoinShopModal({
                   Riwayat Perolehan Koin Terbaru
                 </div>
                 {coinHistory.recentCoinSessions.map((item) => {
-                  const meta = getSubjectById(item.subjectId);
+                  const isSundayItem = item.subjectId === SUNDAY_EVENT_ID;
+                  const meta = isSundayItem ? null : getSubjectById(item.subjectId as SubjectId);
                   const dateLabel = new Date(item.completedAt).toLocaleString('id-ID', {
                     day: '2-digit',
                     month: 'short',
@@ -653,7 +750,7 @@ export function CoinShopModal({
                     >
                       <div className="min-w-0 truncate">
                         <span className="font-bold text-slate-800">
-                          {meta?.shortTitle || item.subjectTitle}
+                          {isSundayItem ? SUNDAY_EVENT_SHORT_TITLE : meta?.shortTitle || item.subjectTitle}
                         </span>{' '}
                         <span className="text-slate-500">
                           · {item.levelTitle || (item.mode === 'lengkap' ? 'Paket Komplit' : 'Petualangan')} · Nilai {item.score} · {dateLabel}
@@ -838,7 +935,8 @@ export function CoinShopModal({
                       : avatar3d[item.avatarPart] === item.avatarValue));
 
                 const isPreviewing = previewItemId === item.id;
-                const canAfford = student.coins >= item.price;
+                const effectivePrice = getDiscountedShopPrice(item.price, activeDiscountPct);
+                const canAfford = student.coins >= effectivePrice;
                 const isBusy = busyItemId === item.id || busyItemId === item.avatarValue;
 
                 const previewAvatarConfig: Avatar3DConfig =
@@ -917,9 +1015,23 @@ export function CoinShopModal({
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                      <div className="inline-flex items-center gap-1 font-mono text-sm font-bold tabular-nums text-amber-800">
-                        <Coins className="h-4 w-4 text-amber-600" />
-                        <span>{item.price.toLocaleString('id-ID')}</span>
+                      <div className="inline-flex items-center gap-1.5 font-mono text-sm font-bold tabular-nums text-amber-800">
+                        <Coins className="h-4 w-4 text-amber-600 shrink-0" />
+                        {activeDiscountPct > 0 && effectivePrice < item.price ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="text-emerald-700 font-extrabold">
+                              {effectivePrice.toLocaleString('id-ID')}
+                            </span>
+                            <span className="text-xs text-slate-400 line-through">
+                              {item.price.toLocaleString('id-ID')}
+                            </span>
+                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-800">
+                              -{activeDiscountPct}%
+                            </span>
+                          </span>
+                        ) : (
+                          <span>{item.price.toLocaleString('id-ID')}</span>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-1.5">

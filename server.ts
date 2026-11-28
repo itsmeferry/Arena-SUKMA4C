@@ -28,6 +28,17 @@ import {
   inferStageIdFromResult,
 } from './src/utils/leveling';
 import { detectEarnedAchievementIds } from './src/utils/achievements';
+import {
+  SHOP_DISCOUNT_TIERS,
+  SUNDAY_EVENT_ID,
+  SUNDAY_EVENT_MAX_COINS,
+  computeSundayEventAttemptCoins,
+  getDiscountedShopPrice,
+  getEligiblePastSubjectsForSundayEvent,
+  getLevelShopDiscountPct,
+  getStudentSundayEventEarnedCoins,
+  getSundayEventStatus,
+} from './src/data/sundayEvent';
 import type { QuizResultRecord, StudentProfile } from './src/types/quiz';
 
 dotenv.config();
@@ -101,6 +112,7 @@ interface StudentProfileRecord {
   name: string;
   coins: number;
   totalCoinsEarned: number;
+  shopDiscountSaved?: number;
   totalXp: number;
   unlockedItems: string[];
   equippedAccessory: string;
@@ -130,7 +142,7 @@ interface QuizResultPayload {
   xpStatus?: 'completed_first_attempt' | 'repeat_no_xp';
   xpCappedReason?: 'stage_claimed' | 'subject_completed';
   coinsEarned?: number;
-  coinsCappedReason?: 'repeat_stage_no_farm';
+  coinsCappedReason?: 'repeat_stage_no_farm' | 'event_cap_5000';
   improvementDelta?: number;
   rankingPoints?: number;
   maxStreak: number;
@@ -715,6 +727,7 @@ function buildSubjectLeaderboard(
   const allResults = readResults();
   const completedSubjectsByStudent = new Map<string, Set<string>>();
   for (const r of allResults) {
+    if (r.subjectId === SUNDAY_EVENT_ID) continue;
     const key = (r.studentName || '').trim().toLowerCase();
     if (!key) continue;
     let set = completedSubjectsByStudent.get(key);
@@ -726,13 +739,16 @@ function buildSubjectLeaderboard(
   }
 
   const isCombined = subjectId === 'all' || subjectId === 'gabungan';
-  const all = isCombined ? allResults : allResults.filter((r) => r.subjectId === subjectId);
+  const all = isCombined
+    ? allResults.filter((r) => r.subjectId !== SUNDAY_EVENT_ID)
+    : allResults.filter((r) => r.subjectId === subjectId);
   const filtered =
     modeFilter === 'inti' || modeFilter === 'lengkap'
       ? all.filter((r) => r.mode === modeFilter)
       : modeFilter === 'pos-1' ||
           modeFilter === 'pos-2' ||
           modeFilter === 'pos-3' ||
+          modeFilter === 'pos-4' ||
           modeFilter === 'boss'
         ? all.filter((r) => r.levelId === modeFilter)
         : all;
@@ -1429,6 +1445,59 @@ async function createServer() {
     });
   });
 
+  app.get('/api/sunday-event/status', (req, res) => {
+    const status = getSundayEventStatus();
+    const eligibleSubjects = getEligiblePastSubjectsForSundayEvent(status.eventDateIso);
+    const studentIdParam = typeof req.query.studentId === 'string' ? req.query.studentId.trim() : '';
+
+    let studentProgress: {
+      studentId: string;
+      level: number;
+      discountPct: number;
+      earnedToday: number;
+      remainingCoins: number;
+      maxCoins: number;
+    } | null = null;
+
+    if (studentIdParam) {
+      const students = readStudents();
+      const found = students.find((s) => s.id === studentIdParam);
+      if (found) {
+        const stuResults = readResults().filter(
+          (r) =>
+            r.studentId === found.id ||
+            getUsernameKey(r.studentName) === getUsernameKey(found.name),
+        );
+        const fairXp =
+          stuResults.length > 0
+            ? computeFairSubjectXpSummary(stuResults).totalFairXp
+            : Math.max(0, found.totalXp || 0);
+        const lvl = getLevelInfo(fairXp).level;
+        const earnedToday = getStudentSundayEventEarnedCoins(
+          stuResults as unknown as QuizResultRecord[],
+          status.eventDateIso,
+        );
+        studentProgress = {
+          studentId: found.id,
+          level: lvl,
+          discountPct: getLevelShopDiscountPct(lvl, status.isActive),
+          earnedToday,
+          remainingCoins: Math.max(0, SUNDAY_EVENT_MAX_COINS - earnedToday),
+          maxCoins: SUNDAY_EVENT_MAX_COINS,
+        };
+      }
+    }
+
+    res.json({
+      ...status,
+      eligibleSubjectIds: eligibleSubjects.map((s) => s.id),
+      eligibleSubjectNames: eligibleSubjects.map((s) => s.shortTitle),
+      maxCoins: SUNDAY_EVENT_MAX_COINS,
+      perLevelDiscountTiers: SHOP_DISCOUNT_TIERS,
+      studentProgress,
+    });
+  });
+
   app.post('/api/students', (req, res) => {
     const cleanName = normalizeStudentName(String(req.body?.name || ''));
     if (cleanName.length < 2) {
@@ -1647,7 +1716,11 @@ async function createServer() {
           existing.totalCoinsEarned,
           Math.round(Number(item.totalCoinsEarned ?? item.coins) || 0),
         );
-        const spentCoins = computeUnlockedSpendCoins(mergedUnlocked);
+        const mergedDiscountSaved = Math.max(
+          existing.shopDiscountSaved || 0,
+          Math.max(0, Math.round(Number(item.shopDiscountSaved) || 0)),
+        );
+        const spentCoins = computeUnlockedSpendCoins(mergedUnlocked, mergedDiscountSaved);
         const fairCoins = Math.max(0, mergedTotalCoinsEarned - spentCoins);
         const incomingAvatar = resolveAvatar3d(
           cleanName,
@@ -1663,6 +1736,7 @@ async function createServer() {
           ...existing,
           coins: fairCoins,
           totalCoinsEarned: mergedTotalCoinsEarned,
+          shopDiscountSaved: mergedDiscountSaved,
           unlockedItems: mergedUnlocked,
           equippedFrame: preferIncomingFrame ? incomingFrame : existing.equippedFrame,
           avatar3d: preferIncomingAvatar ? incomingAvatar : existing.avatar3d,
@@ -1727,7 +1801,10 @@ async function createServer() {
             : undefined,
         coinsEarned: Math.max(0, Math.round(Number(item.coinsEarned) || 0)),
         coinsCappedReason:
-          item.coinsCappedReason === 'repeat_stage_no_farm' ? 'repeat_stage_no_farm' : undefined,
+          item.coinsCappedReason === 'repeat_stage_no_farm' ||
+          item.coinsCappedReason === 'event_cap_5000'
+            ? item.coinsCappedReason
+            : undefined,
         improvementDelta: Math.max(0, Math.round(Number(item.improvementDelta) || 0)),
         rankingPoints: computeFairRankingPoints(
           Math.max(0, Math.min(100, Math.round(Number(item.score) || 0))),
@@ -1924,12 +2001,30 @@ async function createServer() {
       return;
     }
 
-    if (student.coins < meta.price) {
+    const sundayStatus = getSundayEventStatus();
+    const stuResultsForLevel = readResults().filter(
+      (r) =>
+        r.studentId === student.id ||
+        getUsernameKey(r.studentName) === getUsernameKey(student.name),
+    );
+    const fairXpForLevel =
+      stuResultsForLevel.length > 0
+        ? computeFairSubjectXpSummary(stuResultsForLevel).totalFairXp
+        : Math.max(0, student.totalXp || 0);
+    const studentLevel = getLevelInfo(fairXpForLevel).level;
+    const appliedDiscountPct = getLevelShopDiscountPct(studentLevel, sundayStatus.isActive);
+    const effectivePrice = getDiscountedShopPrice(meta.price, appliedDiscountPct);
+    const savedCoins = Math.max(0, meta.price - effectivePrice);
+
+    if (student.coins < effectivePrice) {
       res.status(400).json({ error: 'Koin Belajar belum cukup!' });
       return;
     }
 
-    student.coins -= meta.price;
+    student.coins -= effectivePrice;
+    if (savedCoins > 0) {
+      student.shopDiscountSaved = (student.shopDiscountSaved || 0) + savedCoins;
+    }
     const nextUnlocked = new Set<string>([...student.unlockedItems, itemId]);
     if (Array.isArray(meta.autoUnlockItems)) {
       for (const bonusId of meta.autoUnlockItems) {
@@ -1979,7 +2074,12 @@ async function createServer() {
       });
     }
 
-    res.json({ student: stripSecretStudentFields(student) });
+    res.json({
+      student: stripSecretStudentFields(student),
+      appliedDiscountPct,
+      paidPrice: effectivePrice,
+      savedCoins,
+    });
   });
 
   // Coin Shop & 3D Avatar equip endpoint (locked to owning student token or Parent Portal)
@@ -2175,11 +2275,23 @@ async function createServer() {
     const cleanName = normalizeStudentName(String(body.studentName));
     const usernameKey = getUsernameKey(cleanName);
     const subjectId = String(body.subjectId);
+    const isSundayEvent = subjectId === SUNDAY_EVENT_ID;
+    const sundayStatus = isSundayEvent ? getSundayEventStatus() : null;
+
+    if (isSundayEvent && !sundayStatus?.isActive) {
+      res.status(403).json({
+        error:
+          'Event Spesial Minggu hanya berlangsung hari Minggu pukul 06:00 – 17:00 WIB. Saat ini event sedang ditutup.',
+        sundayStatus,
+      });
+      return;
+    }
+
     const score = Math.max(0, Math.min(100, Math.round(body.score)));
     const maxStreak = Number(body.maxStreak) || 0;
     const correctCount = Number(body.correctCount) || 0;
     const totalGraded = Math.max(1, Number(body.totalGraded) || 1);
-    const rawXp = Math.max(0, Math.round(Number(body.xpEarned) || 0));
+    const rawXp = isSundayEvent ? 0 : Math.max(0, Math.round(Number(body.xpEarned) || 0));
     const levelId = typeof body.levelId === 'string' ? body.levelId : undefined;
     const levelTitle = typeof body.levelTitle === 'string' ? body.levelTitle : undefined;
     const mode: 'inti' | 'lengkap' = body.mode === 'lengkap' ? 'lengkap' : 'inti';
@@ -2207,35 +2319,56 @@ async function createServer() {
       subjectId,
       resolvedStageId,
     );
-    const finalXp = xpEligibility.eligible ? rawXp : 0;
-    const xpStatus: 'completed_first_attempt' | 'repeat_no_xp' = xpEligibility.eligible
-      ? 'completed_first_attempt'
-      : 'repeat_no_xp';
-    const xpCappedReason: 'stage_claimed' | 'subject_completed' | undefined =
-      xpEligibility.eligible || xpEligibility.reason === 'ok' ? undefined : xpEligibility.reason;
+    const finalXp = isSundayEvent ? 0 : xpEligibility.eligible ? rawXp : 0;
+    const xpStatus: 'completed_first_attempt' | 'repeat_no_xp' =
+      !isSundayEvent && xpEligibility.eligible ? 'completed_first_attempt' : 'repeat_no_xp';
+    const xpCappedReason: 'stage_claimed' | 'subject_completed' | undefined = isSundayEvent
+      ? 'subject_completed'
+      : xpEligibility.eligible || xpEligibility.reason === 'ok'
+        ? undefined
+        : xpEligibility.reason;
 
-    // Anti-cheat Coin calculation: full coin reward only on first completion of each (subjectId:stageId);
-    // links komplit <-> (pos-1..boss) so students cannot farm 2x coins on the same subject;
-    // repeat runs only grant +30 coins when beating personal best score.
-    const priorStages = new Set(priorForSubject.map((r) => inferStageIdFromResult(r)));
-    const allPosClaimed = (['pos-1', 'pos-2', 'pos-3', 'boss'] as const).every((st) =>
-      priorStages.has(st),
-    );
-    const hasPriorStageAttempt =
-      priorStages.has(resolvedStageId) ||
-      (resolvedStageId === 'komplit' && allPosClaimed) ||
-      (resolvedStageId !== 'komplit' && priorStages.has('komplit'));
-    const coinsEarned = computeLegitimateAttemptCoins({
-      correctCount,
-      maxStreak,
-      score,
-      stageId: resolvedStageId,
-      improvementDelta,
-      isRepeatStageAttempt: hasPriorStageAttempt,
-    });
-    const coinsCappedReason: 'repeat_stage_no_farm' | undefined = hasPriorStageAttempt
-      ? 'repeat_stage_no_farm'
-      : undefined;
+    let coinsEarned = 0;
+    let coinsCappedReason: 'repeat_stage_no_farm' | 'event_cap_5000' | undefined;
+
+    if (isSundayEvent && sundayStatus) {
+      const earnedTodaySoFar = getStudentSundayEventEarnedCoins(
+        priorAllForStudent as unknown as QuizResultRecord[],
+        sundayStatus.eventDateIso,
+      );
+      const sundayCoinResult = computeSundayEventAttemptCoins({
+        correctCount,
+        maxStreak,
+        score,
+        stageId: resolvedStageId,
+        earnedTodaySoFar,
+      });
+      coinsEarned = sundayCoinResult.coinsEarned;
+      if (sundayCoinResult.cappedByLimit || sundayCoinResult.remainingAfter === 0) {
+        coinsCappedReason = 'event_cap_5000';
+      }
+    } else {
+      // Anti-cheat Coin calculation: full coin reward only on first completion of each (subjectId:stageId);
+      // links komplit <-> (pos-1..boss) so students cannot farm 2x coins on the same subject;
+      // repeat runs only grant +30 coins when beating personal best score.
+      const priorStages = new Set(priorForSubject.map((r) => inferStageIdFromResult(r)));
+      const allPosClaimed = (['pos-1', 'pos-2', 'pos-3', 'boss'] as const).every((st) =>
+        priorStages.has(st),
+      );
+      const hasPriorStageAttempt =
+        priorStages.has(resolvedStageId) ||
+        (resolvedStageId === 'komplit' && allPosClaimed) ||
+        (resolvedStageId !== 'komplit' && priorStages.has('komplit'));
+      coinsEarned = computeLegitimateAttemptCoins({
+        correctCount,
+        maxStreak,
+        score,
+        stageId: resolvedStageId,
+        improvementDelta,
+        isRepeatStageAttempt: hasPriorStageAttempt,
+      });
+      coinsCappedReason = hasPriorStageAttempt ? 'repeat_stage_no_farm' : undefined;
+    }
 
     const rankingPoints = computeRankingPoints(score, maxStreak, 0);
 

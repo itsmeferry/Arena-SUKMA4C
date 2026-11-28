@@ -65,7 +65,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'name', 'usernameKey', 'ownerUid', 'coins', 'totalCoinsEarned',
-          'totalXp', 'unlockedItems', 'equippedAccessory', 'equippedFrame',
+          'shopDiscountSaved', 'totalXp', 'unlockedItems', 'equippedAccessory', 'equippedFrame',
           'avatar3d', 'clearedLevels', 'achievements', 'createdAt',
           'serverCreatedAt', 'serverUpdatedAt'
         ])
@@ -77,6 +77,7 @@ service cloud.firestore {
         && (isAdmin() || data.ownerUid == request.auth.uid)
         && data.coins is int && data.coins >= 0 && data.coins <= 1000000
         && data.totalCoinsEarned is int && data.totalCoinsEarned >= 0 && data.totalCoinsEarned <= 1000000
+        && (!('shopDiscountSaved' in data) || (data.shopDiscountSaved is int && data.shopDiscountSaved >= 0 && data.shopDiscountSaved <= 1000000))
         && data.totalXp is int && data.totalXp >= 0 && data.totalXp <= 100000
         && data.unlockedItems is list && data.unlockedItems.size() <= 120
         && (data.unlockedItems.size() == 0 || data.unlockedItems[0] is string)
@@ -117,7 +118,7 @@ service cloud.firestore {
         && data.subjectId is string && data.subjectId.size() >= 2 && data.subjectId.size() <= 40
         && data.subjectTitle is string && data.subjectTitle.size() >= 2 && data.subjectTitle.size() <= 80
         && (data.mode == 'inti' || data.mode == 'lengkap')
-        && data.levelId in ['pos-1', 'pos-2', 'pos-3', 'boss', 'komplit']
+        && data.levelId in ['pos-1', 'pos-2', 'pos-3', 'pos-4', 'boss', 'komplit']
         && data.levelTitle is string && data.levelTitle.size() <= 80
         && data.score is int && data.score >= 0 && data.score <= 100
         && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 200
@@ -128,7 +129,7 @@ service cloud.firestore {
         && data.xpStatus in ['completed_first_attempt', 'repeat_no_xp']
         && data.xpCappedReason in ['none', 'stage_claimed', 'subject_completed']
         && data.coinsEarned is int && data.coinsEarned >= 0 && data.coinsEarned <= 2000
-        && data.coinsCappedReason in ['none', 'repeat_stage_no_farm']
+        && data.coinsCappedReason in ['none', 'repeat_stage_no_farm', 'event_cap_5000']
         && data.improvementDelta is int && data.improvementDelta >= 0 && data.improvementDelta <= 100
         && data.rankingPoints is int && data.rankingPoints >= 0 && data.rankingPoints <= 300
         && data.maxStreak is int && data.maxStreak >= 0 && data.maxStreak <= 200
@@ -194,12 +195,12 @@ service cloud.firestore {
         && incoming().serverUpdatedAt == request.time
         && (
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'usernameKey', 'coins', 'totalCoinsEarned', 'totalXp',
+            'name', 'usernameKey', 'coins', 'totalCoinsEarned', 'shopDiscountSaved', 'totalXp',
             'unlockedItems', 'equippedAccessory', 'equippedFrame', 'avatar3d',
             'clearedLevels', 'achievements', 'serverUpdatedAt'
           ])) ||
           (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
-            'name', 'usernameKey', 'coins', 'totalCoinsEarned', 'totalXp',
+            'name', 'usernameKey', 'coins', 'totalCoinsEarned', 'shopDiscountSaved', 'totalXp',
             'unlockedItems', 'equippedAccessory', 'equippedFrame', 'avatar3d',
             'clearedLevels', 'achievements', 'serverUpdatedAt'
           ]))

@@ -15,8 +15,8 @@
 1. [Tangkapan Layar Aplikasi (Screenshots)](#tangkapan-layar-aplikasi-screenshots)
 2. [Fitur & Fungsi Utama Aplikasi](#fitur--fungsi-utama-aplikasi)
    - [A. Arena Belajar Siswa (/)](#a-arena-belajar-siswa-)
-   - [B. Mesin Quiz Interaktif 14 Mata Pelajaran (/mapel)](#b-mesin-quiz-interaktif-14-mata-pelajaran-mapel)
-   - [C. Avatar 3D, Toko Koin & Hierarki Item](#c-avatar-3d-toko-koin--hierarki-item)
+   - [B. Mesin Quiz Interaktif 14 Mata Pelajaran & Event Minggu (/mapel, /event-minggu)](#b-mesin-quiz-interaktif-14-mata-pelajaran--event-minggu)
+   - [C. Avatar 3D, Toko Koin, Diskon Level & Hierarki Item](#c-avatar-3d-toko-koin-diskon-level--hierarki-item)
    - [D. Podium Top 3 & Papan Peringkat Adil](#d-podium-top-3--papan-peringkat-adil)
    - [E. Sistem Leveling 15 Tingkat & Anti-Farming](#e-sistem-leveling-15-tingkat--anti-farming)
    - [F. Portal Pantau Orang Tua (/pantau) & Generator PDF Rapor](#f-portal-pantau-orang-tua-pantau--generator-pdf-rapor)
@@ -74,17 +74,20 @@ Tampilan dokumen rapor formal yang tetap cerah dan tajam saat dicetak maupun dis
 - **Pendaftaran & Passport Username Terkunci**: Siswa memilih atau mendaftarkan username pada perangkatnya. Akun langsung terikat dengan `lockToken` perangkat agar siswa tidak bisa mengubah profil teman sekelas secara tidak sengaja.
 - **Kartu Profil Personal & Level Progress Bar (`StudentPersonalProfile`)**: Menampilkan avatar 3D langsung, status Level (`Lv.1`–`Lv.15`), progres bar XP menuju level berikutnya, total koin, lencana mapel yang sudah dituntaskan (`X/14`), medali prestasi, serta tombol akses cepat ke Toko Avatar dan panduan interaktif (*Walkthrough*).
 - **Kontrol Jadwal ASAS Harian (`examSchedule.ts`)**: Saat mode kunci jadwal diaktifkan orang tua, mapel terbuka secara bertahap mengikuti kalender ujian resmi (H-1 sebelum hari ujian) dan mewajibkan penyelesaian mapel hari sebelumnya lebih dulu.
+- **Banner Event Spesial Hari Minggu (`SundayEventBanner`)**: Menampilkan hitungan mundur WIB langsung menuju jadwal buka/tutup (`Minggu, 06:00–17:00 WIB`), progres koin event (`X / 5.000 Koin`), dan tier diskon Toko Avatar sesuai level siswa.
 - **Mode Malam (`Night Study Dark Mode`)**: Saklar tema terang/gelap di header atas agar nyaman dipakai belajar di ruangan redup pada iPad/tablet.
 - **Live Activity Corner Card (`LiveActivityTicker`)**: Notifikasi ringkas di pojok kanan atas yang menampilkan avatar mini siswa lain saat meraih skor tinggi, naik peringkat, atau membuka item Langka secara real-time melalui WebSocket.
 
-### B. Mesin Quiz Interaktif 14 Mata Pelajaran (`/<mapel>`)
-- **Mode Pos Bertahap & Paket Komplit**: Setiap mapel dapat dikerjakan per Pos (*Pos 1: Pemanasan*, *Pos 2: Latihan Inti*, *Pos 3: Tantangan*, *Pos 4 Boss*) atau langsung *Paket Komplit*.
+### B. Mesin Quiz Interaktif 14 Mata Pelajaran & Event Minggu
+- **Mode Pos Bertahap & Paket Komplit**: Setiap mapel reguler dapat dikerjakan per Pos (*Pos 1: Pemanasan*, *Pos 2: Latihan Inti*, *Pos 3: Tantangan*, *Pos 4 Boss*) atau langsung *Paket Komplit*.
+- **Event Spesial Minggu Berkah Koin (`/event-minggu`)**: Aktif otomatis hanya pada hari Minggu pukul **06:00 – 17:00 WIB**. Menyajikan maksimal **60 soal acak** dari seluruh mapel hari sebelumnya yang telah terbuka dalam **5 Pos (Pos 1–4 + Bos Akhir)** dengan hadiah koin ekstra hingga **5.000 koin per anak** (tanpa tambahan XP).
 - **Pembahasan Instan & Evaluasi Topik**: Setiap soal langsung menampilkan umpan balik benar/salah, pembahasan langkah demi langkah, serta mencatat topik yang sudah dikuasai (`strongTopics`) maupun topik yang perlu diulang (`weakTopics`).
 - **Efek Suara & Selebrasi (`sound.ts`, `celebration.ts`)**: Umpan balik audio untuk jawaban benar, kombo beruntun, serta konfeti otomatis saat siswa mencetak skor sempurna (`100`) atau membuka medali baru.
 - **Kartu Bagikan Peringkat 3D (`RankShare3DModal`)**: Setelah selesai, siswa dapat mengunduh kartu gambar peringkat bergaya 3D lengkap dengan avatar, level, dan pencapaiannya.
 
-### C. Avatar 3D, Toko Koin & Hierarki Item
+### C. Avatar 3D, Toko Koin, Diskon Level & Hierarki Item
 Dirender menggunakan **Three.js** dengan optimasi khusus perangkat sentuh & iPad (pembatasan DPR perangkat mobile/tablet, jeda `requestAnimationFrame` otomatis ketika kanvas berada di luar layar atau tab tidak aktif, tekstur pantulan studio bersama, dan antrean FIFO snapshot 1-per-frame):
+- **Diskon Toko Berbasis Level (Khusus Minggu 06:00–17:00 WIB)**: Siswa mendapatkan potongan harga otomatis di Toko Avatar berdasarkan level mereka — **Lv.1–4 (10%)**, **Lv.5–8 (25%)**, dan **Lv.9–10+ (50%)**.
 - **Kategori Item**: Warna Kulit, Rambut & Topi, Kacamata, Ekspresi Wajah, Baju, Celana, Aksesoris Punggung (Sayap, Jubah, Tas Ransel, Gitar), Latar Panggung, PET Pendamping, Emote (*Santai, Sapa, Joget, Sorak, Joget Viral Langka*), dan Bingkai Profil.
 - **Hierarki Rarity Visual**:
   - **Biasa (`common`)**: Aksesori standar tanpa efek partikel khusus.
@@ -198,6 +201,7 @@ Server backend (`server.ts`) berjalan di port `3000` dengan Express + WebSocket 
 - `POST /api/students/:id/shop/buy` & `POST /api/students/:id/shop/equip` — Transaksi pembelian dan pemasangan item avatar 3D dengan validasi koin di server.
 - `DELETE /api/students/:id` — Penghapusan permanen siswa beserta pencatatan *tombstone* agar tidak kembali setelah refresh.
 - `POST /api/results` — Simpan hasil quiz dengan perhitungan keadilan XP 1×/Mapel, anti double-coin, deteksi pencapaian, dan siaran WebSocket ke Live Activity Card.
+- `GET /api/sunday-event/status` — Mengambil status jam buka Event Minggu (`06:00–17:00 WIB`), mapel sumber acak, tier diskon level, dan progres koin event siswa.
 - `GET /api/students/:id/passport` & `POST /api/sync/cloud-merge` — Sinkronisasi passport siswa & penggabungan data Cloud Firestore ↔ Server.
 - `GET /api/parent/backup` & `POST /api/parent/restore` — Ekspor dan pemulihan cadangan database lengkap berformat `.json`.
 

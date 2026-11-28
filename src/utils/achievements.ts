@@ -117,10 +117,15 @@ export function evaluateAchievements(
     (r) => r.levelId === 'boss' && r.score >= 60,
   );
 
+  const regularChronological = chronological.filter((r) => r.subjectId !== 'event-minggu');
   const passedSubjects = new Set(
-    chronological.filter((r) => r.score >= 75).map((r) => r.subjectId),
+    regularChronological
+      .filter((r) => r.score >= 75)
+      .map((r) => r.subjectId as SubjectId),
   );
-  const attemptedSubjects = new Set(chronological.map((r) => r.subjectId));
+  const attemptedSubjects = new Set(
+    regularChronological.map((r) => r.subjectId as SubjectId),
+  );
   const umumPassed = [...passedSubjects].filter((id) => UMUM_IDS.has(id));
   const paiPassed = [...passedSubjects].filter((id) => PAI_MULOK_IDS.has(id));
   const targetHits = chronological.filter((r) => r.score >= targetScore);
@@ -132,8 +137,11 @@ export function evaluateAchievements(
     (r) => r.durationSeconds > 0 && r.durationSeconds <= 180 && r.score === 100,
   );
   const highAccuracyHits = chronological.filter((r) => r.score >= 90);
-  const maxPosClearedInSubject = Object.values(student?.clearedLevels || {}).reduce(
-    (mx, arr) => Math.max(mx, Array.isArray(arr) ? arr.length : 0),
+  const maxPosClearedInSubject = Object.entries(student?.clearedLevels || {}).reduce(
+    (mx, [subjKey, arr]) =>
+      subjKey === 'event-minggu'
+        ? mx
+        : Math.max(mx, Array.isArray(arr) ? arr.length : 0),
     0,
   );
   const persistedAchievementSet = new Set(student?.achievements || []);
@@ -328,7 +336,11 @@ export function evaluateAchievements(
       targetProgress: 3,
       progressLabel: `${Math.min(3, umumPassed.length)}/3 mapel`,
       unlockedAt: findFirstUnlockTime(chronological, (_r, _i, seen) => {
-        const s = new Set(seen.filter((x) => x.score >= 75 && UMUM_IDS.has(x.subjectId)).map((x) => x.subjectId));
+        const s = new Set(
+          seen
+            .filter((x) => x.score >= 75 && x.subjectId !== 'event-minggu' && UMUM_IDS.has(x.subjectId as SubjectId))
+            .map((x) => x.subjectId),
+        );
         return s.size >= 3;
       }),
       palette: 'sky',
@@ -344,7 +356,11 @@ export function evaluateAchievements(
       targetProgress: 3,
       progressLabel: `${Math.min(3, paiPassed.length)}/3 mapel`,
       unlockedAt: findFirstUnlockTime(chronological, (_r, _i, seen) => {
-        const s = new Set(seen.filter((x) => x.score >= 75 && PAI_MULOK_IDS.has(x.subjectId)).map((x) => x.subjectId));
+        const s = new Set(
+          seen
+            .filter((x) => x.score >= 75 && x.subjectId !== 'event-minggu' && PAI_MULOK_IDS.has(x.subjectId as SubjectId))
+            .map((x) => x.subjectId),
+        );
         return s.size >= 3;
       }),
       palette: 'emerald',

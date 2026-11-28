@@ -392,7 +392,8 @@ export function RankShare3DModal({
 
     const earnedSubjectSet = new Set<SubjectId>(entry.completedSubjects || []);
     for (const r of studentResults) {
-      earnedSubjectSet.add(r.subjectId);
+      if (r.subjectId === 'event-minggu') continue;
+      earnedSubjectSet.add(r.subjectId as SubjectId);
     }
     const earnedSubjectIds = Array.from(earnedSubjectSet);
 
@@ -407,6 +408,7 @@ export function RankShare3DModal({
     if (results.length > 0) {
       const byStu = new Map<string, QuizResultRecord[]>();
       for (const r of results) {
+        if (r.subjectId === 'event-minggu') continue;
         const k = r.studentName.trim().toLowerCase();
         if (!k) continue;
         const arr = byStu.get(k);
@@ -419,9 +421,11 @@ export function RankShare3DModal({
         const totals = Array.from(byStu.entries()).map(([k, list]) => {
           const bestSub = new Map<SubjectId, number>();
           for (const item of list) {
+            if (item.subjectId === 'event-minggu') continue;
+            const sid = item.subjectId as SubjectId;
             const pts = computePts(item);
-            if ((bestSub.get(item.subjectId) ?? -1) < pts) {
-              bestSub.set(item.subjectId, pts);
+            if ((bestSub.get(sid) ?? -1) < pts) {
+              bestSub.set(sid, pts);
             }
           }
           let totalPts = 0;
@@ -441,12 +445,14 @@ export function RankShare3DModal({
     if (highlights.length === 0 && results.length > 0) {
       const subjectMap = new Map<SubjectId, Map<string, { score: number; pts: number }>>();
       for (const r of results) {
+        if (r.subjectId === 'event-minggu') continue;
+        const sid = r.subjectId as SubjectId;
         const sk = r.studentName.trim().toLowerCase();
         if (!sk) continue;
-        let stuMap = subjectMap.get(r.subjectId);
+        let stuMap = subjectMap.get(sid);
         if (!stuMap) {
           stuMap = new Map();
-          subjectMap.set(r.subjectId, stuMap);
+          subjectMap.set(sid, stuMap);
         }
         const pts = computePts(r);
         const prev = stuMap.get(sk);

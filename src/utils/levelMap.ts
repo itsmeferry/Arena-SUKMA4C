@@ -109,16 +109,18 @@ export function buildSubjectLevelMap(subject: SubjectConfig): LevelStage[] {
 export function isLevelUnlocked(
   levelId: string,
   clearedForSubject: string[] = [],
+  requirePos4ForBoss: boolean = false,
 ): boolean {
   if (levelId === 'pos-1' || levelId === 'komplit') return true;
   if (levelId === 'pos-2') return clearedForSubject.includes('pos-1');
   if (levelId === 'pos-3') return clearedForSubject.includes('pos-2');
+  if (levelId === 'pos-4') return clearedForSubject.includes('pos-3');
   if (levelId === 'boss') {
-    return (
+    const baseCleared =
       clearedForSubject.includes('pos-1') &&
       clearedForSubject.includes('pos-2') &&
-      clearedForSubject.includes('pos-3')
-    );
+      clearedForSubject.includes('pos-3');
+    return requirePos4ForBoss ? baseCleared && clearedForSubject.includes('pos-4') : baseCleared;
   }
   return true;
 }

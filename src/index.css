@@ -241,6 +241,10 @@ html.dark .to-emerald-50 {
   --tw-gradient-to: rgba(16, 185, 129, 0.14);
 }
 
+html.dark .to-orange-50 {
+  --tw-gradient-to: rgba(249, 115, 22, 0.14);
+}
+
 html.dark input,
 html.dark select,
 html.dark textarea {

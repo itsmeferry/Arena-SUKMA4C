@@ -155,9 +155,11 @@ export function StudentPersonalProfile({
   const bestScoreBySubject = useMemo(() => {
     const map = new Map<SubjectId, number>();
     for (const r of studentResults) {
-      const prev = map.get(r.subjectId);
+      if (r.subjectId === 'event-minggu') continue;
+      const subId = r.subjectId as SubjectId;
+      const prev = map.get(subId);
       if (prev === undefined || r.score > prev) {
-        map.set(r.subjectId, r.score);
+        map.set(subId, r.score);
       }
     }
     return map;

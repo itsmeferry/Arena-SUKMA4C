@@ -1,4 +1,6 @@
 import type { LevelId, QuizResultRecord } from '../types/quiz';
+import { getTodayJakartaIso } from '../data/examSchedule';
+import { SUNDAY_EVENT_ID, SUNDAY_EVENT_MAX_COINS } from '../data/sundayEvent';
 
 export type LevelBadgeTier =
   | 'starter'
@@ -270,6 +272,7 @@ export function inferStageIdFromResult(r: FairXpAttemptInput): LevelId {
     r.levelId === 'pos-1' ||
     r.levelId === 'pos-2' ||
     r.levelId === 'pos-3' ||
+    r.levelId === 'pos-4' ||
     r.levelId === 'boss' ||
     r.levelId === 'komplit'
   ) {
@@ -277,7 +280,8 @@ export function inferStageIdFromResult(r: FairXpAttemptInput): LevelId {
   }
   const lower = (r.levelTitle || '').toLowerCase();
   if (lower.includes('paket komplit')) return 'komplit';
-  if (lower.includes('pos bos') || lower.includes('boss')) return 'boss';
+  if (lower.includes('pos bos') || lower.includes('pos 5') || lower.includes('boss')) return 'boss';
+  if (lower.includes('pos 4')) return 'pos-4';
   if (lower.includes('pos 3')) return 'pos-3';
   if (lower.includes('pos 2')) return 'pos-2';
   if (r.mode === 'lengkap') return 'komplit';
@@ -297,6 +301,7 @@ const ALL_POS_STAGES: LevelId[] = ['pos-1', 'pos-2', 'pos-3', 'boss'];
  * - Each stage (pos-1, pos-2, pos-3, boss, komplit) grants XP only on its first completion.
  * - Once all questions of a subject are completed (either via Paket Komplit OR all 4 Pos),
  *   the subject is marked complete for XP so repeat sessions earn 0 additional XP.
+ * - Sunday Special Event ('event-minggu') never awards XP so 1x regular-subject leveling stays fair.
  */
 export function computeFairSubjectXpSummary(
   results: FairXpAttemptInput[],
@@ -311,7 +316,7 @@ export function computeFairSubjectXpSummary(
   const completedSet = new Set<string>();
 
   for (const r of chronological) {
-    if (!r.subjectId || completedSet.has(r.subjectId)) continue;
+    if (!r.subjectId || r.subjectId === SUNDAY_EVENT_ID || completedSet.has(r.subjectId)) continue;
     const stageId = inferStageIdFromResult(r);
     const list = awardedStagesBySubject[r.subjectId] || [];
     if (list.includes(stageId)) continue;
@@ -347,6 +352,14 @@ export function checkXpEligibilityForAttempt(
   subjectId: string,
   levelId: LevelId,
 ): XpEligibilityResult {
+  if (subjectId === SUNDAY_EVENT_ID) {
+    return {
+      eligible: false,
+      reason: 'subject_completed',
+      message:
+        'Event Minggu fokus panen Koin (maks 5.000 koin) & Diskon Toko Avatar sesuai Level tanpa menambah XP.',
+    };
+  }
   const summary = computeFairSubjectXpSummary(studentResults);
   if (summary.completedXpSubjects.includes(subjectId)) {
     return {
@@ -406,7 +419,7 @@ export interface FairAnnotatedAttempt {
   xpStatus?: 'completed_first_attempt' | 'repeat_no_xp';
   xpCappedReason?: 'stage_claimed' | 'subject_completed';
   coinsEarned?: number;
-  coinsCappedReason?: 'repeat_stage_no_farm';
+  coinsCappedReason?: 'repeat_stage_no_farm' | 'event_cap_5000';
   improvementDelta?: number;
   rankingPoints?: number;
   completedAt?: string;
@@ -472,6 +485,7 @@ export function normalizeStudentAttemptsFairXpAndCoins<T extends FairAnnotatedAt
   const completedXpSubjects = new Set<string>();
   const seenCoinStages = new Set<string>();
   const bestScoreBySubject = new Map<string, number>();
+  const sundayCoinsByDate = new Map<string, number>();
 
   let totalFairXp = 0;
   let totalFairCoinsEarned = 0;
@@ -483,6 +497,7 @@ export function normalizeStudentAttemptsFairXpAndCoins<T extends FairAnnotatedAt
   for (const { item, originalIdx } of indexed) {
     const stageId = inferStageIdFromResult(item);
     const subjId = item.subjectId || '';
+    const isSundayEvent = subjId === SUNDAY_EVENT_ID;
     const score = Math.max(0, Math.min(100, Math.round(Number(item.score) || 0)));
 
     // XP status evaluation
@@ -498,7 +513,11 @@ export function normalizeStudentAttemptsFairXpAndCoins<T extends FairAnnotatedAt
     let xpStatus: 'completed_first_attempt' | 'repeat_no_xp' = 'completed_first_attempt';
     let xpCappedReason: 'stage_claimed' | 'subject_completed' | undefined;
 
-    if (subjectCompleted) {
+    if (isSundayEvent) {
+      xpStatus = 'repeat_no_xp';
+      xpCappedReason = 'subject_completed';
+      if ((item.xpEarned || 0) !== 0) xpNormalizedCount++;
+    } else if (subjectCompleted) {
       xpStatus = 'repeat_no_xp';
       xpCappedReason = 'subject_completed';
       if ((item.xpEarned || 0) !== 0) xpNormalizedCount++;
@@ -529,27 +548,44 @@ export function normalizeStudentAttemptsFairXpAndCoins<T extends FairAnnotatedAt
           : 0;
     bestScoreBySubject.set(subjId, priorBest === undefined ? score : Math.max(priorBest, score));
 
-    const stageCoinKey = `${subjId}:${stageId}`;
-    const hasKomplitCoin = seenCoinStages.has(`${subjId}:komplit`);
-    const allPosClaimed = ALL_POS_STAGES.every((st) => seenCoinStages.has(`${subjId}:${st}`));
-    const isRepeatStage =
-      seenCoinStages.has(stageCoinKey) ||
-      (stageId === 'komplit' && allPosClaimed) ||
-      (stageId !== 'komplit' && hasKomplitCoin);
     const recordedCoins = Math.max(0, Math.round(Number(item.coinsEarned) || 0));
     let fairCoins = recordedCoins;
-    let coinsCappedReason: 'repeat_stage_no_farm' | undefined;
+    let coinsCappedReason: 'repeat_stage_no_farm' | 'event_cap_5000' | undefined;
 
-    if (!isRepeatStage) {
-      seenCoinStages.add(stageCoinKey);
-    } else {
-      const allowedRepeatCoins = improvementDelta > 0 ? 30 : 0;
-      if (recordedCoins > allowedRepeatCoins) {
-        fairCoins = allowedRepeatCoins;
-        coinsCappedReason = 'repeat_stage_no_farm';
+    if (isSundayEvent) {
+      const dt = item.completedAt ? new Date(item.completedAt) : new Date();
+      const dateKey = Number.isNaN(dt.getTime()) ? 'sunday' : getTodayJakartaIso(dt);
+      const usedToday = sundayCoinsByDate.get(dateKey) || 0;
+      const remainingCap = Math.max(0, SUNDAY_EVENT_MAX_COINS - usedToday);
+      const allowedAttemptCoins = Math.min(recordedCoins, 2000, remainingCap);
+      fairCoins = allowedAttemptCoins;
+      sundayCoinsByDate.set(dateKey, usedToday + fairCoins);
+      if (recordedCoins > allowedAttemptCoins) {
+        coinsCappedReason = 'event_cap_5000';
         coinsNormalizedCount++;
+      } else if (item.coinsCappedReason === 'event_cap_5000' || usedToday + fairCoins >= SUNDAY_EVENT_MAX_COINS) {
+        coinsCappedReason = 'event_cap_5000';
+      }
+    } else {
+      const stageCoinKey = `${subjId}:${stageId}`;
+      const hasKomplitCoin = seenCoinStages.has(`${subjId}:komplit`);
+      const allPosClaimed = ALL_POS_STAGES.every((st) => seenCoinStages.has(`${subjId}:${st}`));
+      const isRepeatStage =
+        seenCoinStages.has(stageCoinKey) ||
+        (stageId === 'komplit' && allPosClaimed) ||
+        (stageId !== 'komplit' && hasKomplitCoin);
+
+      if (!isRepeatStage) {
+        seenCoinStages.add(stageCoinKey);
       } else {
-        coinsCappedReason = 'repeat_stage_no_farm';
+        const allowedRepeatCoins = improvementDelta > 0 ? 30 : 0;
+        if (recordedCoins > allowedRepeatCoins) {
+          fairCoins = allowedRepeatCoins;
+          coinsCappedReason = 'repeat_stage_no_farm';
+          coinsNormalizedCount++;
+        } else {
+          coinsCappedReason = 'repeat_stage_no_farm';
+        }
       }
     }
     totalFairCoinsEarned += fairCoins;

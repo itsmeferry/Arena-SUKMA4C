@@ -38,6 +38,10 @@
           "type": "integer",
           "description": "Lifetime coins earned"
         },
+        "shopDiscountSaved": {
+          "type": "integer",
+          "description": "Cumulative coins saved from level-based Sunday shop discounts"
+        },
         "totalXp": {
           "type": "integer",
           "description": "Fair 1x-per-stage/subject total XP determining level 1-15"
@@ -142,7 +146,7 @@
         },
         "levelId": {
           "type": "string",
-          "enum": ["pos-1", "pos-2", "pos-3", "boss", "komplit"]
+          "enum": ["pos-1", "pos-2", "pos-3", "pos-4", "boss", "komplit"]
         },
         "levelTitle": {
           "type": "string",
@@ -179,7 +183,7 @@
         },
         "coinsCappedReason": {
           "type": "string",
-          "enum": ["none", "repeat_stage_no_farm"]
+          "enum": ["none", "repeat_stage_no_farm", "event_cap_5000"]
         },
         "improvementDelta": {
           "type": "integer"

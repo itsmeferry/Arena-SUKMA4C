@@ -4,6 +4,7 @@
     "name": "Ferry",
     "coins": 0,
     "totalCoinsEarned": 0,
+    "shopDiscountSaved": 0,
     "totalXp": 0,
     "unlockedItems": [],
     "equippedAccessory": "none",
@@ -30,6 +31,7 @@
     "name": "Hafizah",
     "coins": 680,
     "totalCoinsEarned": 2180,
+    "shopDiscountSaved": 0,
     "totalXp": 4775,
     "unlockedItems": [
       "av_pet_dragon_fire",
@@ -125,6 +127,7 @@
     "name": "Adeeva",
     "coins": 1390,
     "totalCoinsEarned": 1390,
+    "shopDiscountSaved": 0,
     "totalXp": 3085,
     "unlockedItems": [],
     "equippedAccessory": "none",
@@ -192,6 +195,7 @@
     "name": "Naura",
     "coins": 315,
     "totalCoinsEarned": 315,
+    "shopDiscountSaved": 0,
     "totalXp": 765,
     "unlockedItems": [],
     "equippedAccessory": "none",
@@ -240,6 +244,7 @@
     "name": "Davito",
     "coins": 0,
     "totalCoinsEarned": 0,
+    "shopDiscountSaved": 0,
     "totalXp": 0,
     "unlockedItems": [],
     "equippedAccessory": "none",
@@ -264,9 +269,10 @@
   {
     "id": "stu-davit",
     "name": "Davit",
-    "coins": 190,
-    "totalCoinsEarned": 190,
-    "totalXp": 665,
+    "coins": 385,
+    "totalCoinsEarned": 385,
+    "shopDiscountSaved": 0,
+    "totalXp": 1360,
     "unlockedItems": [],
     "equippedAccessory": "none",
     "equippedFrame": "frame_default",
@@ -294,7 +300,8 @@
       "mega-streak-10",
       "xp-hunter-500",
       "komplit-finisher",
-      "subject-all-questions-1"
+      "subject-all-questions-1",
+      "level-4-bronze"
     ],
     "lockToken": "1c50ece9bc3a0a65b76eb04a850922a2",
     "createdAt": "2026-11-26T10:01:07.621Z"
@@ -304,6 +311,7 @@
     "name": "Nathan",
     "coins": 1630,
     "totalCoinsEarned": 1630,
+    "shopDiscountSaved": 0,
     "totalXp": 3635,
     "unlockedItems": [],
     "equippedAccessory": "none",
@@ -376,19 +384,23 @@
   {
     "id": "stu-arsakha",
     "name": "Arsakha",
-    "coins": 1555,
-    "totalCoinsEarned": 1555,
-    "totalXp": 3620,
-    "unlockedItems": [],
+    "coins": 0,
+    "totalCoinsEarned": 2345,
+    "shopDiscountSaved": 0,
+    "totalXp": 5470,
+    "unlockedItems": [
+      "av_hat_crown",
+      "av_glasses_vr"
+    ],
     "equippedAccessory": "none",
     "equippedFrame": "frame_default",
     "avatar3d": {
       "skinTone": "tone_fair",
-      "hairOrHat": "hair_bob",
-      "glasses": "glasses_none",
+      "hairOrHat": "hat_crown",
+      "glasses": "glasses_vr",
       "face": "face_happy",
-      "shirt": "shirt_emerald",
-      "pants": "pants_navy",
+      "shirt": "shirt_sky",
+      "pants": "pants_sukma_oranye",
       "backItem": "back_none",
       "background": "bg_sky_arena",
       "pet": "pet_none",
@@ -420,6 +432,20 @@
         "pos-3",
         "pos-2",
         "pos-1"
+      ],
+      "pendidikan-pancasila": [
+        "pos-1",
+        "pos-2",
+        "pos-3",
+        "boss",
+        "komplit"
+      ],
+      "quran-hadis": [
+        "pos-1",
+        "pos-2",
+        "pos-3",
+        "boss",
+        "komplit"
       ]
     },
     "achievements": [
@@ -441,7 +467,12 @@
       "subject-all-questions-1",
       "subject-all-questions-4",
       "level-4-bronze",
-      "level-7-silver"
+      "level-7-silver",
+      "umum-explorer",
+      "all-rounder-5",
+      "pai-mulok-star",
+      "exclusive-stylist",
+      "rare-legend"
     ],
     "lockToken": "d5aa8910f85cbb0fbf09f01268373e18",
     "createdAt": "2026-11-26T14:22:03.000Z"
@@ -449,9 +480,10 @@
   {
     "id": "stu-azka",
     "name": "Azka",
-    "coins": 1580,
-    "totalCoinsEarned": 1580,
-    "totalXp": 3395,
+    "coins": 2395,
+    "totalCoinsEarned": 2395,
+    "shopDiscountSaved": 0,
+    "totalXp": 5220,
     "unlockedItems": [],
     "equippedAccessory": "none",
     "equippedFrame": "frame_default",
@@ -492,6 +524,18 @@
         "pos-3",
         "pos-2",
         "pos-1"
+      ],
+      "pendidikan-pancasila": [
+        "pos-1",
+        "pos-2",
+        "pos-3",
+        "boss"
+      ],
+      "quran-hadis": [
+        "pos-1",
+        "pos-2",
+        "pos-3",
+        "boss"
       ]
     },
     "achievements": [
@@ -514,7 +558,10 @@
       "subject-all-questions-1",
       "subject-all-questions-4",
       "level-4-bronze",
-      "level-7-silver"
+      "level-7-silver",
+      "umum-explorer",
+      "pai-mulok-star",
+      "all-rounder-5"
     ],
     "lockToken": "1aee14d9161ae74848ec91cfc99a917a",
     "createdAt": "2026-11-26T14:02:40.000Z"
@@ -524,6 +571,7 @@
     "name": "Andra",
     "coins": 1280,
     "totalCoinsEarned": 1280,
+    "shopDiscountSaved": 0,
     "totalXp": 2890,
     "unlockedItems": [],
     "equippedAccessory": "none",
@@ -589,6 +637,7 @@
     "name": "Alfian Alfarizi",
     "coins": 1575,
     "totalCoinsEarned": 1575,
+    "shopDiscountSaved": 0,
     "totalXp": 3490,
     "unlockedItems": [],
     "equippedAccessory": "none",
@@ -660,6 +709,7 @@
     "name": "Chandra",
     "coins": 225,
     "totalCoinsEarned": 225,
+    "shopDiscountSaved": 0,
     "totalXp": 525,
     "unlockedItems": [],
     "equippedAccessory": "none",
@@ -701,6 +751,7 @@
     "name": "Naathan",
     "coins": 640,
     "totalCoinsEarned": 1840,
+    "shopDiscountSaved": 0,
     "totalXp": 4315,
     "unlockedItems": [
       "av_hat_astro",
@@ -783,5 +834,70 @@
     ],
     "lockToken": "701b3c34b22c6728357684690cd0fe3d",
     "createdAt": "2026-11-27T08:46:17.321Z"
+  },
+  {
+    "id": "stu-m-gibran",
+    "name": "M gibran",
+    "coins": 0,
+    "totalCoinsEarned": 0,
+    "shopDiscountSaved": 0,
+    "totalXp": 0,
+    "unlockedItems": [],
+    "equippedAccessory": "none",
+    "equippedFrame": "frame_default",
+    "avatar3d": {
+      "skinTone": "tone_warm",
+      "hairOrHat": "hair_spiky",
+      "glasses": "glasses_none",
+      "face": "face_happy",
+      "shirt": "shirt_sky",
+      "pants": "pants_navy",
+      "backItem": "back_none",
+      "background": "bg_sky_arena",
+      "pet": "pet_none",
+      "equippedEmote": "idle"
+    },
+    "clearedLevels": {},
+    "achievements": [],
+    "lockToken": "981e2ae72275cfb52f25c409e0f2202a",
+    "createdAt": "2026-11-27T11:35:36.718Z"
+  },
+  {
+    "id": "stu-marchel",
+    "name": "Marchel",
+    "coins": 140,
+    "totalCoinsEarned": 140,
+    "shopDiscountSaved": 0,
+    "totalXp": 315,
+    "unlockedItems": [],
+    "equippedAccessory": "none",
+    "equippedFrame": "frame_default",
+    "avatar3d": {
+      "skinTone": "tone_warm",
+      "hairOrHat": "hair_spiky",
+      "glasses": "glasses_none",
+      "face": "face_happy",
+      "shirt": "shirt_sky",
+      "pants": "pants_navy",
+      "backItem": "back_none",
+      "background": "bg_sky_arena",
+      "pet": "pet_none",
+      "equippedEmote": "idle"
+    },
+    "clearedLevels": {
+      "matematika": [
+        "pos-1"
+      ],
+      "akidah-akhlak": [
+        "pos-1"
+      ]
+    },
+    "achievements": [
+      "first-step",
+      "tunas-penjelajah",
+      "combo-5"
+    ],
+    "lockToken": "3524e112ef9fc94a6e0aa3e681b391ed",
+    "createdAt": "2026-11-27T10:39:19.739Z"
   }
 ]

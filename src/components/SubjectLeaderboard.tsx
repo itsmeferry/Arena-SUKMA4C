@@ -23,11 +23,18 @@ import {
   resolveStudentAvatar3d,
 } from '../data/shopCatalog';
 import { SUBJECTS, getSubjectById } from '../data/subjects';
+import {
+  SUNDAY_EVENT_ID,
+  SUNDAY_EVENT_SHORT_TITLE,
+  buildSundayEventSubjectConfig,
+  getSundayEventStatus,
+} from '../data/sundayEvent';
 import type {
+  AnySubjectConfig,
   LeaderboardEntry,
   QuizResultRecord,
+  QuizSubjectId,
   StudentProfile,
-  SubjectConfig,
   SubjectId,
 } from '../types/quiz';
 import { apiFetch } from '../utils/apiBase';
@@ -38,10 +45,10 @@ import { RankShare3DModal } from './RankShare3DModal';
 import { RobloxAvatarSnapshot } from './RobloxAvatar3D';
 import { RobloxPodium3D } from './RobloxPodium3D';
 
-export type LeaderboardSubjectFilter = 'all' | SubjectId;
+export type LeaderboardSubjectFilter = 'all' | QuizSubjectId;
 
 interface SubjectLeaderboardProps {
-  subject?: SubjectConfig;
+  subject?: AnySubjectConfig;
   defaultFilter?: LeaderboardSubjectFilter;
   onFilterChange?: (next: LeaderboardSubjectFilter) => void;
   results: QuizResultRecord[];
@@ -118,13 +125,24 @@ export function SubjectLeaderboard({
   }, [defaultFilter, subject?.id]);
 
   const activeSubjectMeta = useMemo(
-    () => (subjectFilter === 'all' ? null : getSubjectById(subjectFilter) || subject || null),
+    () =>
+      subjectFilter === 'all'
+        ? null
+        : subjectFilter === SUNDAY_EVENT_ID
+          ? subject?.id === SUNDAY_EVENT_ID
+            ? subject
+            : buildSundayEventSubjectConfig(getSundayEventStatus().eventDateIso).subject
+          : getSubjectById(subjectFilter) || subject || null,
     [subjectFilter, subject],
   );
 
   const handleSubjectDropdownChange = (nextValue: string) => {
     const nextFilter: LeaderboardSubjectFilter =
-      nextValue === 'all' ? 'all' : (getSubjectById(nextValue)?.id ?? 'all');
+      nextValue === 'all'
+        ? 'all'
+        : nextValue === SUNDAY_EVENT_ID
+          ? SUNDAY_EVENT_ID
+          : (getSubjectById(nextValue)?.id ?? 'all');
     setSubjectFilter(nextFilter);
     setServerEntries(null);
     onFilterChange?.(nextFilter);
@@ -183,6 +201,7 @@ export function SubjectLeaderboard({
     const map = new Map<string, SubjectId[]>();
     const setMap = new Map<string, Set<SubjectId>>();
     for (const r of results) {
+      if (r.subjectId === 'event-minggu') continue;
       const key = r.studentName.trim().toLowerCase();
       if (!key) continue;
       let s = setMap.get(key);
@@ -190,7 +209,7 @@ export function SubjectLeaderboard({
         s = new Set<SubjectId>();
         setMap.set(key, s);
       }
-      s.add(r.subjectId);
+      s.add(r.subjectId as SubjectId);
     }
     setMap.forEach((set, key) => {
       map.set(key, Array.from(set));
@@ -252,6 +271,7 @@ export function SubjectLeaderboard({
 
     const isCombined = subjectFilter === 'all';
     const filtered = results.filter((r) => {
+      if (isCombined && r.subjectId === 'event-minggu') return false;
       if (!isCombined && r.subjectId !== subjectFilter) return false;
       if (modeFilter !== 'all' && r.mode !== modeFilter) return false;
       return true;
@@ -272,8 +292,10 @@ export function SubjectLeaderboard({
           const sortedAttempts = sortResultsDesc(attempts);
           const bestPerSubject = new Map<SubjectId, QuizResultRecord>();
           for (const att of sortedAttempts) {
-            if (!bestPerSubject.has(att.subjectId)) {
-              bestPerSubject.set(att.subjectId, att);
+            if (att.subjectId === 'event-minggu') continue;
+            const subId = att.subjectId as SubjectId;
+            if (!bestPerSubject.has(subId)) {
+              bestPerSubject.set(subId, att);
             }
           }
           const bestList = Array.from(bestPerSubject.values());
@@ -534,6 +556,7 @@ export function SubjectLeaderboard({
                 className="w-full min-h-[44px] appearance-none rounded-xl border-2 border-slate-200 bg-slate-50 pl-10 pr-10 py-2 font-display text-xs sm:text-sm font-bold text-slate-900 hover:border-sky-300 hover:bg-white focus:border-sky-500 focus:bg-white focus:outline-none transition cursor-pointer"
               >
                 <option value="all">Semua Mapel (Gabungan)</option>
+                <option value={SUNDAY_EVENT_ID}>Event: {SUNDAY_EVENT_SHORT_TITLE}</option>
                 {SUBJECTS.map((subj) => (
                   <option key={subj.id} value={subj.id}>
                     Mapel: {subj.shortTitle}
@@ -679,7 +702,11 @@ export function SubjectLeaderboard({
                     : undefined;
                 const earnedSubjectIds = entry.completedSubjects || [];
                 const entrySubjectMeta =
-                  entry.subjectId !== 'all' ? getSubjectById(entry.subjectId) : null;
+                  entry.subjectId === 'all'
+                    ? null
+                    : entry.subjectId === SUNDAY_EVENT_ID
+                      ? { shortTitle: SUNDAY_EVENT_SHORT_TITLE }
+                      : getSubjectById(entry.subjectId);
                 const rarityVis = getLoadoutRarityVisuals(avatarCfg, entry.equippedFrame);
                 const isOwnEntry = Boolean(
                   normalizedStudent &&

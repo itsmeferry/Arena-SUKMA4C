@@ -16,7 +16,10 @@ const SHOP_PRICE_MAP: Record<string, number> = Object.fromEntries(
   SHOP_CATALOG.map((item) => [item.id, item.price]),
 );
 
-export function computeUnlockedSpendCoins(unlockedItems: string[]): number {
+export function computeUnlockedSpendCoins(
+  unlockedItems: string[],
+  shopDiscountSaved: number = 0,
+): number {
   const set = new Set(unlockedItems);
   let total = 0;
   for (const id of set) {
@@ -25,10 +28,10 @@ export function computeUnlockedSpendCoins(unlockedItems: string[]): number {
     }
     total += SHOP_PRICE_MAP[id] || 0;
   }
-  return total;
+  return Math.max(0, total - Math.max(0, Math.round(Number(shopDiscountSaved) || 0)));
 }
 
-export const LATEST_CSV_FILENAME = 'rapor-belajar-kelas4-2026-11-27_ed85fd7c.csv';
+export const LATEST_CSV_FILENAME = 'rapor-belajar-kelas4-2026-11-28.csv';
 export const DELETED_STUDENTS_FILENAME = 'deleted-students.json';
 
 export interface Avatar3DRecord {
@@ -49,6 +52,7 @@ export interface StudentProfileRecord {
   name: string;
   coins: number;
   totalCoinsEarned: number;
+  shopDiscountSaved?: number;
   totalXp: number;
   unlockedItems: string[];
   equippedAccessory: string;
@@ -78,7 +82,7 @@ export interface QuizResultPayload {
   xpStatus?: 'completed_first_attempt' | 'repeat_no_xp';
   xpCappedReason?: 'stage_claimed' | 'subject_completed';
   coinsEarned?: number;
-  coinsCappedReason?: 'repeat_stage_no_farm';
+  coinsCappedReason?: 'repeat_stage_no_farm' | 'event_cap_5000';
   improvementDelta?: number;
   rankingPoints?: number;
   maxStreak: number;
@@ -429,6 +433,7 @@ export function syncStudentsAndResultsByUsername(
         0,
         Math.round(Number(raw.totalCoinsEarned ?? raw.coins) || 0),
       ),
+      shopDiscountSaved: Math.max(0, Math.round(Number(raw.shopDiscountSaved) || 0)),
       totalXp: Math.max(0, Math.round(Number(raw.totalXp) || 0)),
       unlockedItems: Array.from(
         new Set(Array.isArray(raw.unlockedItems) ? raw.unlockedItems.map(String) : []),
@@ -478,6 +483,10 @@ export function syncStudentsAndResultsByUsername(
         name: existing.name.length >= normalized.name.length ? existing.name : normalized.name,
         coins: Math.max(existing.coins, normalized.coins),
         totalCoinsEarned: Math.max(existing.totalCoinsEarned, normalized.totalCoinsEarned),
+        shopDiscountSaved: Math.max(
+          existing.shopDiscountSaved || 0,
+          normalized.shopDiscountSaved || 0,
+        ),
         unlockedItems: mergedItems,
         equippedFrame: preferIncomingFrame ? normalized.equippedFrame : existing.equippedFrame,
         avatar3d: preferIncomingAvatar ? normalized.avatar3d : existing.avatar3d,
@@ -721,7 +730,10 @@ export function syncStudentsAndResultsByUsername(
         ? audit.totalFairXp
         : Math.max(0, stu.totalXp || 0);
 
-    const spentCoins = computeUnlockedSpendCoins(stu.unlockedItems || []);
+    const spentCoins = computeUnlockedSpendCoins(
+      stu.unlockedItems || [],
+      stu.shopDiscountSaved || 0,
+    );
     const fairTotalCoinsEarned =
       audit.normalizedAttempts.length > 0
         ? audit.totalFairCoinsEarned
@@ -937,7 +949,11 @@ export function mergeStudentPassportByUsername(
       audit.normalizedAttempts.length > 0
         ? audit.totalFairXp
         : Math.max(0, existing.totalXp || 0);
-    const spentCoins = computeUnlockedSpendCoins(mergedItems);
+    const mergedDiscountSaved = Math.max(
+      existing.shopDiscountSaved || 0,
+      passportMatchesUser ? Math.max(0, Math.round(Number(passportStu?.shopDiscountSaved) || 0)) : 0,
+    );
+    const spentCoins = computeUnlockedSpendCoins(mergedItems, mergedDiscountSaved);
     const fairTotalCoinsEarned =
       audit.normalizedAttempts.length > 0
         ? audit.totalFairCoinsEarned
@@ -963,6 +979,7 @@ export function mergeStudentPassportByUsername(
         : existing.avatar3d,
       coins: fairCoins,
       totalCoinsEarned: fairTotalCoinsEarned,
+      shopDiscountSaved: mergedDiscountSaved,
       clearedLevels: mergeClearedLevels(
         existing.clearedLevels,
         passportMatchesUser ? passportStu?.clearedLevels : undefined,

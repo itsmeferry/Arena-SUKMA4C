@@ -7,6 +7,12 @@ import { QuizSession } from './components/QuizSession';
 import { StudentArena } from './components/StudentArena';
 import { getSubjectById } from './data/subjects';
 import {
+  SUNDAY_EVENT_ID,
+  buildSundayEventStages,
+  buildSundayEventSubjectConfig,
+  getSundayEventStatus,
+} from './data/sundayEvent';
+import {
   deleteStudentFromFirestore,
   subscribeToFirebaseAuth,
   syncWorkspaceWithFirestore,
@@ -72,13 +78,18 @@ function writeLocalPassport(passport: PortablePassport | null) {
 type AppRoute =
   | { kind: 'arena' }
   | { kind: 'parent' }
+  | { kind: 'sunday' }
   | { kind: 'subject'; subjectId: SubjectId };
 
 function resolveRouteFromLocation(): AppRoute {
   if (typeof window === 'undefined') return { kind: 'arena' };
 
   const params = new URLSearchParams(window.location.search);
-  const queryMapel = getSubjectById(params.get('mapel'));
+  const rawQueryMapel = params.get('mapel')?.trim().toLowerCase();
+  if (rawQueryMapel === SUNDAY_EVENT_ID) {
+    return { kind: 'sunday' };
+  }
+  const queryMapel = getSubjectById(rawQueryMapel);
   if (queryMapel) {
     return { kind: 'subject', subjectId: queryMapel.id };
   }
@@ -86,6 +97,9 @@ function resolveRouteFromLocation(): AppRoute {
   const pathSeg = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0]?.toLowerCase() || '';
   if (pathSeg === 'pantau' || pathSeg === 'orangtua') {
     return { kind: 'parent' };
+  }
+  if (pathSeg === SUNDAY_EVENT_ID) {
+    return { kind: 'sunday' };
   }
 
   const pathMapel = getSubjectById(pathSeg);
@@ -802,10 +816,38 @@ export default function App() {
       }
       onStudentUpdated={handleStudentUpdated}
       onStartSubject={(id) => navigateToSubject(id)}
+      onStartSundayEvent={() => navigateToPath(`/${SUNDAY_EVENT_ID}`, { kind: 'sunday' })}
     />
   );
 
-  if (route.kind === 'subject') {
+  if (route.kind === 'sunday') {
+    const sundayStatus = getSundayEventStatus();
+    const { subject: sundaySubject, stages: sundayStages } = buildSundayEventSubjectConfig(
+      sundayStatus.eventDateIso,
+    );
+    mainView = (
+      <QuizSession
+        key={SUNDAY_EVENT_ID}
+        subject={sundaySubject}
+        isSundayEvent
+        customStages={sundayStages}
+        parentConfig={parentConfig}
+        results={results}
+        students={students}
+        selectedStudent={lockedStudent}
+        studentLockToken={studentLockToken}
+        isDarkMode={isDarkMode}
+        onToggleDarkMode={() => setIsDarkMode((prev) => !prev)}
+        onAddStudent={(name, avatar, confirmSync) =>
+          handleAddStudent(name, avatar, false, confirmSync)
+        }
+        onStudentUpdated={handleStudentUpdated}
+        onGoHome={(hash) => navigateToArena(hash)}
+        onSwitchSubject={(nextId) => navigateToSubject(nextId)}
+        onResultSaved={handleResultSaved}
+      />
+    );
+  } else if (route.kind === 'subject') {
     const activeSubject = getSubjectById(route.subjectId);
     if (activeSubject) {
       mainView = (

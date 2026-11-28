@@ -72,13 +72,14 @@ export function ActivityCalendar({ results, studentName }: ActivityCalendarProps
     for (const r of results) {
       const dateIso = toJakartaDateIso(r.completedAt);
       if (!dateIso) continue;
+      const sid = r.subjectId === 'event-minggu' ? null : (r.subjectId as SubjectId);
       const existing = map.get(dateIso);
       if (existing) {
         existing.count += 1;
         existing.bestScore = Math.max(existing.bestScore, r.score || 0);
         existing.totalXp += r.xpEarned || 0;
-        if (!existing.subjectIds.includes(r.subjectId)) {
-          existing.subjectIds.push(r.subjectId);
+        if (sid && !existing.subjectIds.includes(sid)) {
+          existing.subjectIds.push(sid);
         }
       } else {
         map.set(dateIso, {
@@ -86,7 +87,7 @@ export function ActivityCalendar({ results, studentName }: ActivityCalendarProps
           count: 1,
           bestScore: r.score || 0,
           totalXp: r.xpEarned || 0,
-          subjectIds: [r.subjectId],
+          subjectIds: sid ? [sid] : [],
         });
       }
     }

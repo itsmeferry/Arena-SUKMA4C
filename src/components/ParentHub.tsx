@@ -379,9 +379,11 @@ export function ParentHub({
 
     const bestBySubject = new Map<SubjectId, QuizResultRecord>();
     for (const r of monitoredResults) {
-      const prev = bestBySubject.get(r.subjectId);
+      if (r.subjectId === 'event-minggu') continue;
+      const sid = r.subjectId as SubjectId;
+      const prev = bestBySubject.get(sid);
       if (!prev || r.score > prev.score) {
-        bestBySubject.set(r.subjectId, r);
+        bestBySubject.set(sid, r);
       }
     }
 

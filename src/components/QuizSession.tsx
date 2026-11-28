@@ -8,6 +8,7 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  Clock,
   Coins,
   Flame,
   Gift,
@@ -19,6 +20,7 @@ import {
   MapPin,
   Moon,
   Palette,
+  Percent,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
@@ -51,11 +53,24 @@ import {
   resolveStudentAvatar3d,
 } from '../data/shopCatalog';
 import { MASCOT_OWL_IMAGE, getSubjectById } from '../data/subjects';
+import {
+  SUNDAY_EVENT_ID,
+  SUNDAY_EVENT_MAX_COINS,
+  SUNDAY_EVENT_MAX_QUESTIONS,
+  SUNDAY_EVENT_MAX_STAGES,
+  formatCountdownWib,
+  getDiscountTierForLevel,
+  getStudentSundayEventEarnedCoins,
+  getSundayEventStatus,
+  getSundayStageBlueprint,
+} from '../data/sundayEvent';
 import type {
   AddStudentResult,
+  AnySubjectConfig,
   Avatar3DConfig,
   LeaderboardEntry,
   LevelId,
+  LevelStage,
   ParentConfig,
   QuizQuestion,
   QuizResultRecord,
@@ -88,7 +103,9 @@ import { SukmaLogoBadge } from './SukmaLogoBadge';
 import { VisualAidDiagram } from './VisualAidDiagram';
 
 interface QuizSessionProps {
-  subject: SubjectConfig;
+  subject: AnySubjectConfig;
+  isSundayEvent?: boolean;
+  customStages?: LevelStage[];
   parentConfig: ParentConfig;
   results: QuizResultRecord[];
   students: StudentProfile[];
@@ -133,6 +150,8 @@ function shuffleArray<T>(items: T[]): T[] {
 
 export function QuizSession({
   subject,
+  isSundayEvent = false,
+  customStages,
   parentConfig,
   results,
   students,
@@ -146,7 +165,28 @@ export function QuizSession({
   onSwitchSubject,
   onResultSaved,
 }: QuizSessionProps) {
-  const levelStages = useMemo(() => buildSubjectLevelMap(subject), [subject]);
+  const [sundayClockMs, setSundayClockMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!isSundayEvent) return;
+    const timer = window.setInterval(() => {
+      setSundayClockMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isSundayEvent]);
+
+  const sundayStatus = useMemo(
+    () => getSundayEventStatus(new Date(sundayClockMs)),
+    [sundayClockMs],
+  );
+
+  const levelStages = useMemo(
+    () =>
+      isSundayEvent && customStages && customStages.length > 0
+        ? customStages
+        : buildSubjectLevelMap(subject as SubjectConfig),
+    [isSundayEvent, customStages, subject],
+  );
   const clearedForSubject = useMemo(
     () => selectedStudent?.clearedLevels?.[subject.id] || [],
     [selectedStudent, subject.id],
@@ -159,15 +199,40 @@ export function QuizSession({
     () => getStudentCompletedSubjects(selectedStudent?.name, selectedStudent?.id, results),
     [selectedStudent, results],
   );
-  const scheduleStatus = useMemo(
-    () =>
-      getSubjectScheduleStatus(
-        subject.id,
-        completedSubjects,
-        parentConfig.enforceSchedule !== false,
-      ),
-    [subject.id, completedSubjects, parentConfig.enforceSchedule],
+  const scheduleStatus = useMemo(() => {
+    if (isSundayEvent || subject.id === SUNDAY_EVENT_ID) {
+      return {
+        subjectId: 'matematika' as SubjectId,
+        scheduleDay: {
+          dayIndex: -1,
+          examDate: sundayStatus.eventDateIso,
+          unlockDate: sundayStatus.eventDateIso,
+          dayLabel: 'Minggu Spesial · 06:00–17:00 WIB',
+          subjects: [],
+        },
+        isDateReached: sundayStatus.isActive,
+        isCompleted: false,
+        missingPrereqs: [] as SubjectId[],
+        isUnlocked: sundayStatus.isActive,
+        statusKind: (sundayStatus.isActive ? 'ready' : 'date_locked') as
+          | 'completed'
+          | 'ready'
+          | 'prereq_locked'
+          | 'date_locked',
+      };
+    }
+    return getSubjectScheduleStatus(
+      subject.id as SubjectId,
+      completedSubjects,
+      parentConfig.enforceSchedule !== false,
+    );
+  }, [isSundayEvent, subject.id, sundayStatus, completedSubjects, parentConfig.enforceSchedule]);
+
+  const sundayEarnedCoins = useMemo(
+    () => getStudentSundayEventEarnedCoins(studentOnlyResults, sundayStatus.eventDateIso),
+    [studentOnlyResults, sundayStatus.eventDateIso],
   );
+  const sundayRemainingCoins = Math.max(0, SUNDAY_EVENT_MAX_COINS - sundayEarnedCoins);
   const studentEarnedBadges = useMemo(
     () =>
       selectedStudent
@@ -178,12 +243,15 @@ export function QuizSession({
 
   const recommendedLevelId = useMemo<LevelId>(() => {
     for (const st of levelStages) {
-      if (isLevelUnlocked(st.id, clearedForSubject) && !clearedForSubject.includes(st.id)) {
+      if (isLevelUnlocked(st.id, clearedForSubject, isSundayEvent) && !clearedForSubject.includes(st.id)) {
         return st.id;
       }
     }
+    if (isSundayEvent) {
+      return clearedForSubject.includes('pos-4') ? 'boss' : 'pos-1';
+    }
     return clearedForSubject.includes('pos-3') ? 'boss' : 'pos-1';
-  }, [levelStages, clearedForSubject]);
+  }, [levelStages, clearedForSubject, isSundayEvent]);
 
   const [stage, setStage] = useState<Stage>('START');
   const [selectedLevelId, setSelectedLevelId] = useState<LevelId>(recommendedLevelId);
@@ -216,13 +284,17 @@ export function QuizSession({
       : selectedStudent.totalXp || 0
     : 0;
   const studentLevelInfo = useMemo(() => getLevelInfo(studentFairXp), [studentFairXp]);
+  const sundayDiscountTier = useMemo(
+    () => getDiscountTierForLevel(studentLevelInfo.level),
+    [studentLevelInfo.level],
+  );
 
   // Sync recommended level when switching child roster if current choice is locked
   useEffect(() => {
-    if (!isLevelUnlocked(selectedLevelId, clearedForSubject)) {
+    if (!isLevelUnlocked(selectedLevelId, clearedForSubject, isSundayEvent)) {
       setSelectedLevelId(recommendedLevelId);
     }
-  }, [clearedForSubject, recommendedLevelId, selectedLevelId]);
+  }, [clearedForSubject, recommendedLevelId, selectedLevelId, isSundayEvent]);
 
   const activeStageMeta = useMemo(
     () => levelStages.find((l) => l.id === selectedLevelId) || null,
@@ -239,13 +311,19 @@ export function QuizSession({
 
   const hasHearts = selectedLevelId !== 'komplit';
 
-  const xpEligibility = useMemo(
-    () =>
-      selectedStudent
-        ? checkXpEligibilityForAttempt(studentOnlyResults, subject.id, selectedLevelId)
-        : { eligible: true, reason: 'ok' as const, message: '' },
-    [selectedStudent, studentOnlyResults, subject.id, selectedLevelId],
-  );
+  const xpEligibility = useMemo(() => {
+    if (isSundayEvent) {
+      return {
+        eligible: false,
+        reason: 'subject_completed' as const,
+        message:
+          'Event Minggu khusus panen KOIN ekstra (maks. 5.000 koin/anak) tanpa tambahan XP agar persaingan Level kelas tetap adil!',
+      };
+    }
+    return selectedStudent
+      ? checkXpEligibilityForAttempt(studentOnlyResults, subject.id, selectedLevelId)
+      : { eligible: true, reason: 'ok' as const, message: '' };
+  }, [isSundayEvent, selectedStudent, studentOnlyResults, subject.id, selectedLevelId]);
 
   // Active gameplay state
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -285,6 +363,7 @@ export function QuizSession({
 
   // Result persistence & rank state
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [savedRecord, setSavedRecord] = useState<QuizResultRecord | null>(null);
   const [achievedRank, setAchievedRank] = useState<number | null>(null);
   const [showRankShareModal, setShowRankShareModal] = useState(false);
@@ -366,6 +445,7 @@ export function QuizSession({
     setHintLeft(2);
     setStartedAt(Date.now());
     setSavedRecord(null);
+    setSubmitError(null);
     setAchievedRank(null);
     setSessionLevelTransition(null);
     resetQuestionInputs();
@@ -558,12 +638,14 @@ export function QuizSession({
     const safeTotal = Math.max(1, totalPossiblePoints);
     const finalScore = Math.round((correctPoints / safeTotal) * 100);
     const stars = finalScore >= 85 ? 3 : finalScore >= 60 ? 2 : 1;
-    const wasSubjectCompletedBefore = completedSubjects.has(subject.id);
+    const wasSubjectCompletedBefore = isSundayEvent
+      ? false
+      : completedSubjects.has(subject.id as SubjectId);
     const isPassedPos = finalScore >= 60;
     const isBossCleared = selectedLevelId === 'boss' && isPassedPos;
 
     setSessionCelebration({
-      newSubjectBadge: !wasSubjectCompletedBefore,
+      newSubjectBadge: !wasSubjectCompletedBefore && !isSundayEvent,
       passedPos: isPassedPos,
       isBossCleared,
       levelTitle: activeStageTitle,
@@ -600,7 +682,7 @@ export function QuizSession({
       xpEarned: effectiveLocalXp,
       xpStatus: xpEligibility.eligible ? 'completed_first_attempt' : 'repeat_no_xp',
       xpCappedReason:
-        xpEligibility.eligible || xpEligibility.reason === 'ok'
+        isSundayEvent || xpEligibility.eligible || xpEligibility.reason === 'ok'
           ? undefined
           : xpEligibility.reason,
       maxStreak,
@@ -667,6 +749,12 @@ export function QuizSession({
           });
         }
         onResultSaved(authoritativeRecord, json.student);
+      } else if (res.status === 403) {
+        const errJson = await res.json().catch(() => ({}));
+        setSubmitError(
+          errJson?.error ||
+            'Waktu Event Spesial Minggu (06:00–17:00 WIB) sudah berakhir. Sesi ini tidak dapat disimpan.',
+        );
       } else {
         onResultSaved(localRecord);
       }
@@ -1108,26 +1196,45 @@ export function QuizSession({
                 </div>
                 <div className="space-y-1.5">
                   <div className="text-xs font-bold text-amber-700">
-                    Jadwal Resmi ASAS · {scheduleStatus.scheduleDay.dayLabel}
+                    {isSundayEvent
+                      ? 'Event Spesial Minggu · Buka Pukul 06:00 – 17:00 WIB'
+                      : `Jadwal Resmi ASAS · ${scheduleStatus.scheduleDay.dayLabel}`}
                   </div>
                   <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
                     {!selectedStudent
                       ? `Masukkan Namamu Dulu untuk Membuka ${subject.shortTitle}`
-                      : scheduleStatus.missingPrereqs.length > 0
-                        ? `Selesaikan Mapel Jadwal Sebelumnya Dulu ya, ${selectedStudent.name}!`
-                        : `${subject.shortTitle} Belum Masuk Jadwal Ujian Besok`}
+                      : isSundayEvent
+                        ? sundayStatus.phase === 'closed_after_today'
+                          ? 'Event Minggu Hari Ini Sudah Berakhir (17:00 WIB)'
+                          : `Event Minggu Berkah Koin Belum Dibuka, ${selectedStudent.name}`
+                        : scheduleStatus.missingPrereqs.length > 0
+                          ? `Selesaikan Mapel Jadwal Sebelumnya Dulu ya, ${selectedStudent.name}!`
+                          : `${subject.shortTitle} Belum Masuk Jadwal Ujian Besok`}
                   </h2>
                   <p className="text-sm text-slate-600 leading-relaxed">
                     {!selectedStudent
-                      ? 'Ketik namamu atau pilih namamu di kartu atas supaya profil koin, medali, dan urutan jadwal ujianmu tersimpan rapi.'
-                      : scheduleStatus.missingPrereqs.length > 0
-                        ? 'Sesuai aturan jadwal ujian harian, kamu wajib menyelesaikan mapel dari hari sebelumnya terlebih dahulu sebelum melanjutkan ke mapel berikutnya.'
-                        : `Mapel ${subject.shortTitle} dijadwalkan pada ${scheduleStatus.scheduleDay.dayLabel} dan otomatis terbuka mulai H-1 (${scheduleStatus.scheduleDay.unlockDate}).`}
+                      ? 'Ketik namamu atau pilih namamu di kartu atas supaya profil koin, medali, dan progresmu tersimpan rapi.'
+                      : isSundayEvent
+                        ? `Event spesial ini berlangsung khusus setiap hari Minggu pukul 06:00 – 17:00 WIB (maksimal 60 soal acak dalam 5 Pos, bonus hingga 5.000 koin + diskon Toko Avatar Lv.1-4: 10%, Lv.5-8: 25%, Lv.9-10+: 50%).`
+                        : scheduleStatus.missingPrereqs.length > 0
+                          ? 'Sesuai aturan jadwal ujian harian, kamu wajib menyelesaikan mapel dari hari sebelumnya terlebih dahulu sebelum melanjutkan ke mapel berikutnya.'
+                          : `Mapel ${subject.shortTitle} dijadwalkan pada ${scheduleStatus.scheduleDay.dayLabel} dan otomatis terbuka mulai H-1 (${scheduleStatus.scheduleDay.unlockDate}).`}
                   </p>
+                  {isSundayEvent && (
+                    <div className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 font-mono text-xs font-bold text-amber-900 mt-1">
+                      <Clock className="h-4 w-4 text-amber-600" />
+                      <span>
+                        {sundayStatus.phase === 'closed_after_today'
+                          ? 'Sesi Minggu Berikutnya dibuka dalam '
+                          : 'Dibuka otomatis dalam '}
+                        {formatCountdownWib(sundayStatus.secondsUntilChange)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {selectedStudent && scheduleStatus.missingPrereqs.length > 0 && (
+              {!isSundayEvent && selectedStudent && scheduleStatus.missingPrereqs.length > 0 && (
                 <div className="space-y-2.5">
                   <div className="text-xs font-bold text-slate-700">
                     Mapel yang wajib kamu selesaikan terlebih dahulu:
@@ -1161,11 +1268,11 @@ export function QuizSession({
 
               <button
                 type="button"
-                onClick={() => onGoHome('#jadwal-ujian')}
+                onClick={() => onGoHome(isSundayEvent ? undefined : '#jadwal-ujian')}
                 className="min-h-[46px] rounded-xl border border-slate-200 bg-slate-50 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-100 inline-flex items-center gap-2"
               >
                 <ArrowLeft className="h-4 w-4" />
-                <span>Lihat Peta Jadwal Ujian</span>
+                <span>{isSundayEvent ? 'Kembali ke Beranda Arena' : 'Lihat Peta Jadwal Ujian'}</span>
               </button>
             </section>
           ) : (
@@ -1173,10 +1280,14 @@ export function QuizSession({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
-                    Peta Petualangan Kisi-Kisi {subject.shortTitle}
+                    {isSundayEvent
+                      ? `Peta Event Minggu · ${SUNDAY_EVENT_MAX_STAGES} Pos (${subject.questions.length}/${SUNDAY_EVENT_MAX_QUESTIONS} Soal Acak)`
+                      : `Peta Petualangan Kisi-Kisi ${subject.shortTitle}`}
                   </h2>
                   <p className="text-sm text-slate-600">
-                    Selesaikan tiap Pos dengan nilai minimal 60 untuk membuka Pos berikutnya & menantang Bos Akhir!
+                    {isSundayEvent
+                      ? `Selesaikan tiap Pos untuk memanen koin melimpah (maks. ${SUNDAY_EVENT_MAX_COINS.toLocaleString('id-ID')} Koin)! Tutup ${formatCountdownWib(sundayStatus.secondsUntilChange)}.`
+                      : 'Selesaikan tiap Pos dengan nilai minimal 60 untuk membuka Pos berikutnya & menantang Bos Akhir!'}
                   </p>
                 </div>
                 <button
@@ -1185,11 +1296,56 @@ export function QuizSession({
                   className="min-h-[42px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 self-start whitespace-nowrap"
                 >
                   <BookOpen className="h-4 w-4" />
-                  <span>{showKisiPreview ? 'Tutup Kisi-Kisi' : 'Lihat Kisi-Kisi'}</span>
+                  <span>
+                    {showKisiPreview
+                      ? isSundayEvent
+                        ? 'Tutup Daftar Mapel'
+                        : 'Tutup Kisi-Kisi'
+                      : isSundayEvent
+                        ? 'Lihat Mapel Acak'
+                        : 'Lihat Kisi-Kisi'}
+                  </span>
                 </button>
               </div>
 
-              {(completedSubjects.has(subject.id) || sessionCelebration?.passedPos) && (
+              {isSundayEvent && (
+                <div className="rounded-2xl border border-amber-300 bg-amber-50/80 p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-900">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Coins className="h-4 w-4 text-amber-600" />
+                      <span>
+                        Kuota Koin Event Minggu Hari Ini: {sundayEarnedCoins.toLocaleString('id-ID')} /{' '}
+                        {SUNDAY_EVENT_MAX_COINS.toLocaleString('id-ID')} Koin
+                      </span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-emerald-900 font-mono">
+                      <Percent className="h-3.5 w-3.5" />
+                      Diskon Toko Aktif Lv.{studentLevelInfo.level}: -{sundayDiscountTier.discountPct}%
+                    </span>
+                  </div>
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-amber-100">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.max(
+                            sundayEarnedCoins > 0 ? 4 : 0,
+                            Math.round((sundayEarnedCoins / SUNDAY_EVENT_MAX_COINS) * 100),
+                          ),
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                  {sundayRemainingCoins === 0 && (
+                    <p className="text-xs font-bold text-amber-900">
+                      Hebat! Kamu sudah mencapai batas maksimal {SUNDAY_EVENT_MAX_COINS.toLocaleString('id-ID')} Koin untuk Event Minggu ini. Jangan lupa gunakan diskon -{sundayDiscountTier.discountPct}% di Toko Avatar sebelum pukul 17:00 WIB!
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {!isSundayEvent && (completedSubjects.has(subject.id as SubjectId) || sessionCelebration?.passedPos) && (
                 <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-badge-pop">
                   <div className="flex items-center gap-3 min-w-0">
                     <div
@@ -1251,7 +1407,7 @@ export function QuizSession({
               {/* Stepped Adventure Map Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {levelStages.map((lvl) => {
-                  const unlocked = isLevelUnlocked(lvl.id, clearedForSubject);
+                  const unlocked = isLevelUnlocked(lvl.id, clearedForSubject, isSundayEvent);
                   const cleared = clearedForSubject.includes(lvl.id);
                   const isSelected = selectedLevelId === lvl.id;
 
@@ -1329,31 +1485,33 @@ export function QuizSession({
                 })}
               </div>
 
-              {/* Optional Full-Review Safe Mode */}
-              <button
-                type="button"
-                onClick={() => {
-                  sfx.playTap();
-                  setSelectedLevelId('komplit');
-                }}
-                className={`w-full rounded-2xl border-2 p-4 text-left transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                  selectedLevelId === 'komplit'
-                    ? `${subject.accentBorderClass} ${subject.softBgClass} ring-2 ring-sky-500/25`
-                    : 'border-slate-200 bg-slate-50/70 hover:border-slate-300'
-                }`}
-              >
-                <div>
-                  <div className="font-display text-base font-bold text-slate-900">
-                    Mode Santai · Paket Komplit ({subject.questions.length} Soal)
+              {/* Optional Full-Review Safe Mode (regular subjects only; Sunday Event is capped at 5 Pos / 60 random questions) */}
+              {!isSundayEvent && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.playTap();
+                    setSelectedLevelId('komplit');
+                  }}
+                  className={`w-full rounded-2xl border-2 p-4 text-left transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    selectedLevelId === 'komplit'
+                      ? `${subject.accentBorderClass} ${subject.softBgClass} ring-2 ring-sky-500/25`
+                      : 'border-slate-200 bg-slate-50/70 hover:border-slate-300'
+                  }`}
+                >
+                  <div>
+                    <div className="font-display text-base font-bold text-slate-900">
+                      Mode Santai · Paket Komplit ({subject.questions.length} Soal)
+                    </div>
+                    <p className="text-xs text-slate-600 mt-0.5">
+                      Latih seluruh soal termasuk Isian Singkat & Uraian Panduan tanpa batas nyawa hati.
+                    </p>
                   </div>
-                  <p className="text-xs text-slate-600 mt-0.5">
-                    Latih seluruh soal termasuk Isian Singkat & Uraian Panduan tanpa batas nyawa hati.
-                  </p>
-                </div>
-                <span className="text-xs font-mono font-bold text-sky-700 shrink-0">
-                  Tanpa Batas Nyawa ✓
-                </span>
-              </button>
+                  <span className="text-xs font-mono font-bold text-sky-700 shrink-0">
+                    Tanpa Batas Nyawa ✓
+                  </span>
+                </button>
+              )}
 
               {(() => {
                 const eligibility = checkXpEligibilityForAttempt(
@@ -1466,13 +1624,15 @@ export function QuizSession({
                 <span>Coba Ulang Pos Ini (3 Nyawa Baru)</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => launchLevel('komplit')}
-                className="w-full min-h-[50px] rounded-2xl border-2 border-slate-200 bg-white px-5 py-3 font-display text-sm font-bold text-slate-800 hover:bg-slate-50"
-              >
-                Beralih ke Mode Santai (Tanpa Nyawa Hati)
-              </button>
+              {!isSundayEvent && (
+                <button
+                  type="button"
+                  onClick={() => launchLevel('komplit')}
+                  className="w-full min-h-[50px] rounded-2xl border-2 border-slate-200 bg-white px-5 py-3 font-display text-sm font-bold text-slate-800 hover:bg-slate-50"
+                >
+                  Beralih ke Mode Santai (Tanpa Nyawa Hati)
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1551,7 +1711,11 @@ export function QuizSession({
                   )}
                   frame={selectedStudent?.equippedFrame}
                   emote={finalScore >= 85 ? 'cheer' : 'dance'}
-                  orbitBadges={Array.from(new Set([...Array.from(completedSubjects), subject.id]))}
+                  orbitBadges={
+                    isSundayEvent
+                      ? Array.from(completedSubjects)
+                      : Array.from(new Set([...Array.from(completedSubjects), subject.id as SubjectId]))
+                  }
                   levelBadge={{
                     level: studentLevelInfo.level,
                     title: studentLevelInfo.title,
@@ -1671,19 +1835,37 @@ export function QuizSession({
                   </span>
                   <span
                     className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1 font-mono text-xs font-bold ${
-                      savedRecord?.xpCappedReason || !xpEligibility.eligible
+                      isSundayEvent || savedRecord?.xpCappedReason || !xpEligibility.eligible
                         ? 'bg-slate-100 border-slate-300 text-slate-700'
                         : 'bg-sky-100 border-sky-200 text-sky-900'
                     }`}
                   >
                     <Award className="h-3.5 w-3.5 text-sky-600" />
-                    +{savedRecord?.xpEarned ?? (xpEligibility.eligible ? xp : 0)} XP
-                    {savedRecord?.xpCappedReason || !xpEligibility.eligible ? ' (Sudah Diklaim 1x)' : ''}
+                    +{isSundayEvent ? 0 : savedRecord?.xpEarned ?? (xpEligibility.eligible ? xp : 0)} XP
+                    {isSundayEvent
+                      ? ' (Event Koin Minggu)'
+                      : savedRecord?.xpCappedReason || !xpEligibility.eligible
+                        ? ' (Sudah Diklaim 1x)'
+                        : ''}
                   </span>
                 </div>
               </div>
 
-              {(savedRecord?.xpCappedReason || !xpEligibility.eligible) && (
+              {submitError && (
+                <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 px-4 py-3 text-xs sm:text-sm font-bold text-rose-900">
+                  {submitError}
+                </div>
+              )}
+
+              {isSundayEvent && (
+                <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950">
+                  {savedRecord?.coinsCappedReason === 'event_cap_5000'
+                    ? `Kuota maksimal ${SUNDAY_EVENT_MAX_COINS.toLocaleString('id-ID')} Koin Event Minggu sudah terpenuhi! Gunakan diskon Toko Avatar sebelum pukul 17:00 WIB.`
+                    : `Total perolehan Koin Event Minggu hari ini: ${sundayEarnedCoins.toLocaleString('id-ID')} / ${SUNDAY_EVENT_MAX_COINS.toLocaleString('id-ID')} Koin (0 XP agar ranking kelas tetap adil).`}
+                </div>
+              )}
+
+              {!isSundayEvent && (savedRecord?.xpCappedReason || !xpEligibility.eligible) && (
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700">
                   Agar peringkat kelas tetap adil, tambahan XP hanya diberikan 1x setelah menyelesaikan mapel/tahap ini. Nilai terbaik &amp; bonus koin latihan tetap aktif!
                 </div>
@@ -1963,10 +2145,13 @@ export function QuizSession({
                 avatar3d: resolveStudentAvatar3d(
                   selectedStudent || { name: savedRecord?.studentName || 'Juara' },
                 ),
-                completedSubjects: Array.from(
-                  new Set([...Array.from(completedSubjects), subject.id]),
-                ),
-                earnedBadgeCount: new Set([...Array.from(completedSubjects), subject.id]).size,
+                completedSubjects: isSundayEvent
+                  ? Array.from(completedSubjects)
+                  : Array.from(new Set([...Array.from(completedSubjects), subject.id as SubjectId])),
+                earnedBadgeCount: (isSundayEvent
+                  ? completedSubjects
+                  : new Set([...Array.from(completedSubjects), subject.id as SubjectId])
+                ).size,
               }}
             />
           )}
@@ -2621,7 +2806,11 @@ export function QuizSession({
                         {lastCorrect ? (
                           <>
                             <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-                            <span>Benar! (+{lastPointsEarned * 10} XP · +5 Koin)</span>
+                            <span>
+                              {isSundayEvent
+                                ? `Benar! (+${getSundayStageBlueprint(selectedLevelId).coinPerCorrect} Koin Minggu · 0 XP)`
+                                : `Benar! (+${lastPointsEarned * 10} XP · +5 Koin)`}
+                            </span>
                           </>
                         ) : (
                           <>

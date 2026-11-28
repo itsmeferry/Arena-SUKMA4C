@@ -58,11 +58,15 @@ try {
 run('git branch -M main');
 run('git add -A');
 
+const commitMsg =
+  process.argv.slice(2).join(' ').trim() ||
+  'chore: Arena SUKMA4 · v0.5.0 Event Minggu Berkah Koin, Diskon Level & update data 2026-11-28';
+
 try {
   execSync('git diff --cached --quiet', { stdio: 'ignore' });
   console.log('Tidak ada perubahan baru untuk di-commit. Melanjutkan push...');
 } catch {
-  run('git commit -m "chore: Arena SUKMA4 · v0.4.0 launcher icons, PDF rapor & sync"');
+  run(`git commit -m "${commitMsg.replace(/"/g, '\\"')}"`);
 }
 
 const basicAuth = Buffer.from(`x-access-token:${token}`, 'utf8').toString('base64');

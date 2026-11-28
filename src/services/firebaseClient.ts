@@ -175,7 +175,7 @@ function sanitizeClearedLevels(raw?: Record<string, string[]> | null): Record<st
   return out;
 }
 
-const VALID_LEVEL_IDS: readonly LevelId[] = ['pos-1', 'pos-2', 'pos-3', 'boss', 'komplit'];
+const VALID_LEVEL_IDS: readonly LevelId[] = ['pos-1', 'pos-2', 'pos-3', 'pos-4', 'boss', 'komplit'];
 
 function normalizeLevelId(val: unknown): LevelId {
   return VALID_LEVEL_IDS.includes(val as LevelId) ? (val as LevelId) : 'komplit';
@@ -185,7 +185,10 @@ const SHOP_PRICE_MAP: Record<string, number> = Object.fromEntries(
   SHOP_CATALOG.map((item) => [item.id, item.price]),
 );
 
-function computeUnlockedSpendCoins(unlockedItems: string[]): number {
+function computeUnlockedSpendCoins(
+  unlockedItems: string[],
+  shopDiscountSaved: number = 0,
+): number {
   const set = new Set(unlockedItems);
   let total = 0;
   for (const id of set) {
@@ -194,7 +197,7 @@ function computeUnlockedSpendCoins(unlockedItems: string[]): number {
     }
     total += SHOP_PRICE_MAP[id] || 0;
   }
-  return total;
+  return Math.max(0, total - Math.max(0, Math.round(Number(shopDiscountSaved) || 0)));
 }
 
 function isCustomizedAvatarClient(av?: Partial<Avatar3DConfig> | null): boolean {
@@ -339,6 +342,7 @@ export async function syncWorkspaceWithFirestore(
         name: String(raw.name),
         coins: Number(raw.coins || 0),
         totalCoinsEarned: Number(raw.totalCoinsEarned || raw.coins || 0),
+        shopDiscountSaved: Number(raw.shopDiscountSaved || 0),
         totalXp: Number(raw.totalXp || 0),
         unlockedItems: Array.isArray(raw.unlockedItems) ? raw.unlockedItems.map(String) : [],
         equippedAccessory: String(raw.equippedAccessory || 'none'),
@@ -403,7 +407,10 @@ export async function syncWorkspaceWithFirestore(
             : undefined,
         coinsEarned: Number(raw.coinsEarned || 0),
         coinsCappedReason:
-          raw.coinsCappedReason === 'repeat_stage_no_farm' ? 'repeat_stage_no_farm' : undefined,
+          raw.coinsCappedReason === 'repeat_stage_no_farm' ||
+          raw.coinsCappedReason === 'event_cap_5000'
+            ? raw.coinsCappedReason
+            : undefined,
         improvementDelta: Number(raw.improvementDelta || 0),
         rankingPoints: Number(raw.rankingPoints || 0),
         maxStreak: Number(raw.maxStreak || 0),
@@ -506,7 +513,13 @@ export async function syncWorkspaceWithFirestore(
       1000000,
       0,
     );
-    const spentCoins = computeUnlockedSpendCoins(mergedUnlocked);
+    const mergedDiscountSaved = clampInt(
+      Math.max(stu.shopDiscountSaved || 0, existingMeta?.data.shopDiscountSaved || 0),
+      0,
+      1000000,
+      0,
+    );
+    const spentCoins = computeUnlockedSpendCoins(mergedUnlocked, mergedDiscountSaved);
     const fairCoins =
       stuResults.length > 0 || spentCoins > 0
         ? Math.max(0, mergedTotalCoinsEarned - spentCoins)
@@ -539,6 +552,7 @@ export async function syncWorkspaceWithFirestore(
       ownerUid: existingMeta ? existingMeta.ownerUid : user.uid,
       coins: clampInt(fairCoins, 0, 1000000, 0),
       totalCoinsEarned: mergedTotalCoinsEarned,
+      shopDiscountSaved: mergedDiscountSaved,
       totalXp: clampInt(fairXp, 0, 100000, 0),
       unlockedItems: mergedUnlocked,
       equippedAccessory: clampStr(stu.equippedAccessory || 'none', 64, 'none'),
@@ -628,7 +642,10 @@ export async function syncWorkspaceWithFirestore(
           : 'none',
       coinsEarned: clampInt(r.coinsEarned ?? 0, 0, 2000, 0),
       coinsCappedReason:
-        r.coinsCappedReason === 'repeat_stage_no_farm' ? 'repeat_stage_no_farm' : 'none',
+        r.coinsCappedReason === 'repeat_stage_no_farm' ||
+        r.coinsCappedReason === 'event_cap_5000'
+          ? r.coinsCappedReason
+          : 'none',
       improvementDelta: clampInt(r.improvementDelta ?? 0, 0, 100, 0),
       rankingPoints: clampInt(r.rankingPoints ?? r.score ?? 0, 0, 300, 0),
       maxStreak: clampInt(r.maxStreak, 0, 200, 0),

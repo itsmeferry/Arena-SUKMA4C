@@ -124,7 +124,9 @@ export function PerformanceChart({
   const activeSubjectConfigs = useMemo(() => {
     const counts = new Map<SubjectId, number>();
     for (const r of filteredResults) {
-      counts.set(r.subjectId, (counts.get(r.subjectId) || 0) + 1);
+      if (r.subjectId === 'event-minggu') continue;
+      const sid = r.subjectId as SubjectId;
+      counts.set(sid, (counts.get(sid) || 0) + 1);
     }
     return SUBJECTS.filter((s) => counts.has(s.id));
   }, [filteredResults]);
@@ -163,10 +165,12 @@ export function PerformanceChart({
   const subjectBarData = useMemo(() => {
     const bySubj = new Map<SubjectId, QuizResultRecord[]>();
     for (const r of results) {
+      if (r.subjectId === 'event-minggu') continue;
       if (selectedStudent !== 'all' && r.studentName.trim() !== selectedStudent) continue;
-      const arr = bySubj.get(r.subjectId) || [];
+      const sid = r.subjectId as SubjectId;
+      const arr = bySubj.get(sid) || [];
       arr.push(r);
-      bySubj.set(r.subjectId, arr);
+      bySubj.set(sid, arr);
     }
 
     return SUBJECTS.filter((s) => bySubj.has(s.id)).map((s) => {

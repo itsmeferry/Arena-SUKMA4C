@@ -4,6 +4,27 @@ Seluruh catatan pembaruan, perbaikan bug, dan penambahan fitur pada aplikasi **A
 
 ---
 
+## [v.0.5.0-Release] — 2026-11-28
+
+### Added
+- **Event Spesial Hari Minggu — Minggu Berkah Koin & Diskon Level (`/event-minggu`)**:
+  - **Jendela Waktu Otomatis (`06:00 – 17:00 WIB`)**: Event berlangsung khusus setiap hari Minggu pukul **06:00 hingga 17:00 WIB** (`Asia/Jakarta`). Di luar jam tersebut, gerbang kuis di UI maupun endpoint `POST /api/results` otomatis terkunci (`HTTP 403`) disertai penghitung waktu mundur (*live countdown WIB*).
+  - **Arena 5 Pos (Maks. 60 Soal Acak Mapel Hari Sebelumnya)**: Mengacak soal objektif secara merata dari seluruh mata pelajaran hari-hari ujian sebelumnya yang sudah terbuka (`Matematika, Akidah Akhlak, Bahasa Indonesia, SKI, Pendidikan Pancasila, Al-Qur'an Hadis`), dibagi menjadi `Pos 1` hingga `Pos 4` dan `Pos 5 Bos Akhir` tanpa mode `Paket Komplit`.
+  - **Panen Koin Melimpah Maks. 5.000 Koin / Anak (0 XP)**: Nilai hadiah koin per jawaban benar, kombo, dan penyelesaian Pos jauh lebih tinggi namun dibatasi maksimal **5.000 koin per anak per hari Minggu** dengan `0 XP` agar sistem Level dan peringkat kelas reguler tetap adil.
+  - **Diskon Toko Avatar Berdasarkan Level (`CoinShopModal` + `/api/students/:id/shop/buy`)**: Selama Event Minggu `06:00 – 17:00 WIB`, siswa memperoleh potongan harga otomatis di Toko Avatar sesuai level masing-masing:
+    - **Level 1–4**: Diskon **10%**
+    - **Level 5–8**: Diskon **25%**
+    - **Level 9–10+**: Diskon **50%**
+  - **Banner Utama Arena Minggu (`SundayEventBanner`)**: Banner interaktif tepat di bawah profil siswa pada halaman utama, menampilkan jam & hitung mundur WIB langsung, progres kuota `5.000 Koin`, badge sumber mapel acak, serta kartu tier diskon level yang sedang aktif.
+
+### Changed
+- **Pembaruan Data Siswa & Rapor Terbaru (`2026-11-28`)**:
+  - Menyinkronkan cadangan terbaru (`backup-kisi4-2026-11-28.json` dan `rapor-belajar-kelas4-2026-11-28.csv`) berisi pembaruan 15 profil siswa dan 222+ riwayat pengerjaan kuis beserta normalisasi XP adil dan `shopDiscountSaved`.
+- **Pembaruan Aturan Keamanan Firestore (`firestore.rules` & `firebase-blueprint.json`)**:
+  - Menambahkan validasi opsional `shopDiscountSaved`, dukungan `pos-4`, serta alasan batas koin `event_cap_5000`.
+
+---
+
 ## [v.0.4.0-Release] — 2026-11-27
 
 ### Added

@@ -14,6 +14,9 @@ export type SubjectId =
   | 'ski'
   | 'aswaja';
 
+export type EventSubjectId = 'event-minggu';
+export type QuizSubjectId = SubjectId | EventSubjectId;
+
 export type QuestionType =
   | 'pilihan_ganda'
   | 'pilihan_ganda_kompleks'
@@ -98,7 +101,11 @@ export interface SubjectConfig {
   questions: QuizQuestion[];
 }
 
-export type LevelId = 'pos-1' | 'pos-2' | 'pos-3' | 'boss' | 'komplit';
+export interface AnySubjectConfig extends Omit<SubjectConfig, 'id'> {
+  id: QuizSubjectId;
+}
+
+export type LevelId = 'pos-1' | 'pos-2' | 'pos-3' | 'pos-4' | 'boss' | 'komplit';
 
 export interface LevelStage {
   id: LevelId;
@@ -189,6 +196,7 @@ export interface StudentProfile {
   name: string;
   coins: number;
   totalCoinsEarned: number;
+  shopDiscountSaved?: number;
   totalXp: number;
   unlockedItems: string[];
   equippedAccessory?: string;
@@ -221,7 +229,7 @@ export interface QuizResultRecord {
   id: string;
   studentId?: string;
   studentName: string;
-  subjectId: SubjectId;
+  subjectId: QuizSubjectId;
   subjectTitle: string;
   mode: 'inti' | 'lengkap';
   levelId?: LevelId;
@@ -235,7 +243,7 @@ export interface QuizResultRecord {
   xpStatus?: 'completed_first_attempt' | 'repeat_no_xp';
   xpCappedReason?: 'stage_claimed' | 'subject_completed';
   coinsEarned?: number;
-  coinsCappedReason?: 'repeat_stage_no_farm';
+  coinsCappedReason?: 'repeat_stage_no_farm' | 'event_cap_5000';
   improvementDelta?: number;
   rankingPoints?: number;
   maxStreak: number;
@@ -278,7 +286,7 @@ export interface LeaderboardEntry {
   id: string;
   studentId?: string;
   studentName: string;
-  subjectId: SubjectId | 'all';
+  subjectId: QuizSubjectId | 'all';
   subjectTitle?: string;
   mode: 'inti' | 'lengkap';
   levelId?: LevelId;
@@ -334,7 +342,7 @@ export interface LiveActivityEvent {
   type: LiveActivityEventType;
   studentId: string;
   studentName: string;
-  subjectId?: SubjectId;
+  subjectId?: QuizSubjectId;
   subjectTitle?: string;
   levelTitle?: string;
   itemName?: string;

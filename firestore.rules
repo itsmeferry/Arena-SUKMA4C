@@ -1,0 +1,296 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 1 / Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'fsurya.windy@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidAvatar3d(av) {
+      return av is map
+        && av.keys().hasAll([
+          'skinTone', 'hairOrHat', 'glasses', 'face', 'shirt',
+          'pants', 'backItem', 'background', 'pet', 'equippedEmote'
+        ])
+        && av.keys().hasOnly([
+          'skinTone', 'hairOrHat', 'glasses', 'face', 'shirt',
+          'pants', 'backItem', 'background', 'pet', 'equippedEmote'
+        ])
+        && av.skinTone is string && av.skinTone.size() >= 1 && av.skinTone.size() <= 64
+        && av.hairOrHat is string && av.hairOrHat.size() >= 1 && av.hairOrHat.size() <= 64
+        && av.glasses is string && av.glasses.size() >= 1 && av.glasses.size() <= 64
+        && av.face is string && av.face.size() >= 1 && av.face.size() <= 64
+        && av.shirt is string && av.shirt.size() >= 1 && av.shirt.size() <= 64
+        && av.pants is string && av.pants.size() >= 1 && av.pants.size() <= 64
+        && av.backItem is string && av.backItem.size() >= 1 && av.backItem.size() <= 64
+        && av.background is string && av.background.size() >= 1 && av.background.size() <= 64
+        && av.pet is string && av.pet.size() >= 1 && av.pet.size() <= 64
+        && av.equippedEmote is string && av.equippedEmote.size() >= 1 && av.equippedEmote.size() <= 64;
+    }
+
+    function isValidStudent(data, docId) {
+      return data.keys().hasAll([
+          'id', 'name', 'usernameKey', 'ownerUid', 'coins', 'totalCoinsEarned',
+          'totalXp', 'unlockedItems', 'equippedAccessory', 'equippedFrame',
+          'avatar3d', 'clearedLevels', 'achievements', 'createdAt',
+          'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'usernameKey', 'ownerUid', 'coins', 'totalCoinsEarned',
+          'totalXp', 'unlockedItems', 'equippedAccessory', 'equippedFrame',
+          'avatar3d', 'clearedLevels', 'achievements', 'createdAt',
+          'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == docId
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 40
+        && data.usernameKey is string && data.usernameKey.size() >= 2 && data.usernameKey.size() <= 40
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && (isAdmin() || data.ownerUid == request.auth.uid)
+        && data.coins is int && data.coins >= 0 && data.coins <= 1000000
+        && data.totalCoinsEarned is int && data.totalCoinsEarned >= 0 && data.totalCoinsEarned <= 1000000
+        && data.totalXp is int && data.totalXp >= 0 && data.totalXp <= 100000
+        && data.unlockedItems is list && data.unlockedItems.size() <= 120
+        && (data.unlockedItems.size() == 0 || data.unlockedItems[0] is string)
+        && data.equippedAccessory is string && data.equippedAccessory.size() >= 1 && data.equippedAccessory.size() <= 64
+        && data.equippedFrame is string && data.equippedFrame.size() >= 1 && data.equippedFrame.size() <= 64
+        && isValidAvatar3d(data.avatar3d)
+        && data.clearedLevels is map && data.clearedLevels.size() <= 20
+        && data.achievements is list && data.achievements.size() <= 60
+        && (data.achievements.size() == 0 || data.achievements[0] is string)
+        && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 40
+        && data.serverCreatedAt is timestamp
+        && data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidResult(data, docId) {
+      return data.keys().hasAll([
+          'id', 'studentId', 'studentName', 'ownerUid', 'subjectId', 'subjectTitle',
+          'mode', 'levelId', 'levelTitle', 'score', 'correctCount', 'totalGraded',
+          'stars', 'xpEarned', 'baseXpAttempted', 'xpStatus', 'xpCappedReason',
+          'coinsEarned', 'coinsCappedReason', 'improvementDelta', 'rankingPoints',
+          'maxStreak', 'durationSeconds', 'weakTopics', 'strongTopics', 'uraianCount',
+          'completedAt', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'studentId', 'studentName', 'ownerUid', 'subjectId', 'subjectTitle',
+          'mode', 'levelId', 'levelTitle', 'score', 'correctCount', 'totalGraded',
+          'stars', 'xpEarned', 'baseXpAttempted', 'xpStatus', 'xpCappedReason',
+          'coinsEarned', 'coinsCappedReason', 'improvementDelta', 'rankingPoints',
+          'maxStreak', 'durationSeconds', 'weakTopics', 'strongTopics', 'uraianCount',
+          'completedAt', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == docId
+        && isValidId(data.studentId)
+        && data.studentName is string && data.studentName.size() >= 2 && data.studentName.size() <= 40
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && (isAdmin() || data.ownerUid == request.auth.uid)
+        && data.subjectId is string && data.subjectId.size() >= 2 && data.subjectId.size() <= 40
+        && data.subjectTitle is string && data.subjectTitle.size() >= 2 && data.subjectTitle.size() <= 80
+        && (data.mode == 'inti' || data.mode == 'lengkap')
+        && data.levelId in ['pos-1', 'pos-2', 'pos-3', 'boss', 'komplit']
+        && data.levelTitle is string && data.levelTitle.size() <= 80
+        && data.score is int && data.score >= 0 && data.score <= 100
+        && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 200
+        && data.totalGraded is int && data.totalGraded >= 1 && data.totalGraded <= 200
+        && data.stars is int && data.stars >= 1 && data.stars <= 3
+        && data.xpEarned is int && data.xpEarned >= 0 && data.xpEarned <= 5000
+        && data.baseXpAttempted is int && data.baseXpAttempted >= 0 && data.baseXpAttempted <= 5000
+        && data.xpStatus in ['completed_first_attempt', 'repeat_no_xp']
+        && data.xpCappedReason in ['none', 'stage_claimed', 'subject_completed']
+        && data.coinsEarned is int && data.coinsEarned >= 0 && data.coinsEarned <= 2000
+        && data.coinsCappedReason in ['none', 'repeat_stage_no_farm']
+        && data.improvementDelta is int && data.improvementDelta >= 0 && data.improvementDelta <= 100
+        && data.rankingPoints is int && data.rankingPoints >= 0 && data.rankingPoints <= 300
+        && data.maxStreak is int && data.maxStreak >= 0 && data.maxStreak <= 200
+        && data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 36000
+        && data.weakTopics is list && data.weakTopics.size() <= 30
+        && (data.weakTopics.size() == 0 || data.weakTopics[0] is string)
+        && data.strongTopics is list && data.strongTopics.size() <= 30
+        && (data.strongTopics.size() == 0 || data.strongTopics[0] is string)
+        && data.uraianCount is int && data.uraianCount >= 0 && data.uraianCount <= 50
+        && data.completedAt is string && data.completedAt.size() >= 10 && data.completedAt.size() <= 40
+        && data.serverCreatedAt is timestamp
+        && data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidConfig(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'parentName', 'targetScore', 'encouragementNote',
+          'enforceSchedule', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'parentName', 'targetScore', 'encouragementNote',
+          'enforceSchedule', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && (isAdmin() || data.ownerUid == request.auth.uid)
+        && data.parentName is string && data.parentName.size() >= 1 && data.parentName.size() <= 60
+        && data.targetScore is int && data.targetScore >= 50 && data.targetScore <= 100
+        && data.encouragementNote is string && data.encouragementNote.size() <= 200
+        && data.enforceSchedule is bool
+        && data.serverCreatedAt is timestamp
+        && data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidAdminDoc(data) {
+      return data.keys().hasAll(['role', 'addedBy', 'serverCreatedAt'])
+        && data.keys().hasOnly(['role', 'addedBy', 'serverCreatedAt'])
+        && data.role == 'admin'
+        && data.addedBy is string && data.addedBy.size() >= 1 && data.addedBy.size() <= 128
+        && data.serverCreatedAt is timestamp;
+    }
+
+    // Collection: /students/{studentId}
+    match /students/{studentId} {
+      allow get: if isValidId(studentId)
+        && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+
+      allow list: if isAdmin()
+        || (isVerifiedUser() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(studentId)
+        && isValidStudent(incoming(), studentId)
+        && incoming().serverCreatedAt == request.time
+        && incoming().serverUpdatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(studentId)
+        && isValidStudent(incoming(), studentId)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().serverCreatedAt == existing().serverCreatedAt
+        && incoming().serverUpdatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'usernameKey', 'coins', 'totalCoinsEarned', 'totalXp',
+            'unlockedItems', 'equippedAccessory', 'equippedFrame', 'avatar3d',
+            'clearedLevels', 'achievements', 'serverUpdatedAt'
+          ])) ||
+          (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'usernameKey', 'coins', 'totalCoinsEarned', 'totalXp',
+            'unlockedItems', 'equippedAccessory', 'equippedFrame', 'avatar3d',
+            'clearedLevels', 'achievements', 'serverUpdatedAt'
+          ]))
+        );
+
+      allow delete: if isValidId(studentId)
+        && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+    }
+
+    // Collection: /results/{resultId}
+    match /results/{resultId} {
+      allow get: if isValidId(resultId)
+        && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+
+      allow list: if isAdmin()
+        || (isVerifiedUser() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(resultId)
+        && isValidResult(incoming(), resultId)
+        && incoming().serverCreatedAt == request.time
+        && incoming().serverUpdatedAt == request.time
+        && (
+          exists(/databases/$(database)/documents/students/$(incoming().studentId)) ||
+          existsAfter(/databases/$(database)/documents/students/$(incoming().studentId))
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(resultId)
+        && isValidResult(incoming(), resultId)
+        && incoming().id == existing().id
+        && incoming().studentId == existing().studentId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().completedAt == existing().completedAt
+        && incoming().serverCreatedAt == existing().serverCreatedAt
+        && incoming().serverUpdatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'studentName', 'xpEarned', 'baseXpAttempted', 'xpStatus', 'xpCappedReason',
+            'coinsEarned', 'coinsCappedReason', 'serverUpdatedAt'
+          ])) ||
+          (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'studentName', 'serverUpdatedAt'
+          ]))
+        );
+
+      allow delete: if isValidId(resultId)
+        && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+    }
+
+    // Collection: /configs/{configId}
+    match /configs/{configId} {
+      allow get: if isValidId(configId)
+        && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+
+      allow list: if isAdmin()
+        || (isVerifiedUser() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(configId)
+        && isValidConfig(incoming())
+        && incoming().serverCreatedAt == request.time
+        && incoming().serverUpdatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(configId)
+        && isValidConfig(incoming())
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().serverCreatedAt == existing().serverCreatedAt
+        && incoming().serverUpdatedAt == request.time
+        && (
+          isAdmin() || existing().ownerUid == request.auth.uid
+        )
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'parentName', 'targetScore', 'encouragementNote', 'enforceSchedule', 'serverUpdatedAt'
+        ]);
+
+      allow delete: if isValidId(configId)
+        && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+    }
+
+    // Collection: /admins/{uid}
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(uid)
+        && isAdmin()
+        && isValidAdminDoc(incoming())
+        && incoming().serverCreatedAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(uid) && isAdmin() && uid != request.auth.uid;
+    }
+  }
+}

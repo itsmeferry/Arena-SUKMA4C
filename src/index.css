@@ -1,0 +1,395 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Fredoka", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
+  html.dark body {
+    background-color: #0b1120;
+    color: #f1f5f9;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+
+  /* Safe-area padding helpers for iPadOS Safari */
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .pt-safe {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}
+
+/* Low-light Night Study Dark Mode Palette */
+html.dark .bg-\[\#F7F9FC\],
+html.dark .bg-\[\#F4F7FC\] {
+  background-color: #0b1120;
+}
+
+html.dark .bg-white {
+  background-color: #111827;
+}
+
+html.dark .bg-white\/95 {
+  background-color: rgba(17, 24, 39, 0.95);
+}
+
+html.dark .bg-white\/80 {
+  background-color: rgba(17, 24, 39, 0.85);
+}
+
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/90,
+html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/40 {
+  background-color: #162032;
+}
+
+html.dark .bg-slate-100,
+html.dark .bg-slate-100\/70,
+html.dark .bg-slate-200,
+html.dark .bg-slate-200\/75,
+html.dark .bg-slate-200\/80 {
+  background-color: #1e293b;
+}
+
+html.dark .bg-slate-900 {
+  background-color: #1d4ed8;
+}
+
+html.dark .hover\:bg-slate-800:hover {
+  background-color: #2563eb;
+}
+
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-100:hover {
+  background-color: #243247;
+}
+
+html.dark .border-slate-200,
+html.dark .border-slate-200\/80,
+html.dark .border-slate-200\/70,
+html.dark .border-slate-300,
+html.dark .border-slate-100 {
+  border-color: #334155;
+}
+
+html.dark .text-slate-900 {
+  color: #f8fafc;
+}
+
+html.dark .text-slate-800 {
+  color: #e2e8f0;
+}
+
+html.dark .text-slate-700 {
+  color: #cbd5e1;
+}
+
+html.dark .text-slate-600,
+html.dark .text-slate-500 {
+  color: #94a3b8;
+}
+
+html.dark .bg-sky-50,
+html.dark .bg-sky-50\/80,
+html.dark .bg-sky-50\/70,
+html.dark .bg-sky-50\/65,
+html.dark .bg-sky-50\/60,
+html.dark .bg-sky-50\/50,
+html.dark .bg-sky-50\/40,
+html.dark .bg-sky-50\/30,
+html.dark .bg-sky-100 {
+  background-color: rgba(14, 165, 233, 0.14);
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/80,
+html.dark .bg-emerald-50\/70,
+html.dark .bg-emerald-50\/60,
+html.dark .bg-emerald-50\/50,
+html.dark .bg-emerald-50\/30,
+html.dark .bg-emerald-100,
+html.dark .bg-emerald-100\/80 {
+  background-color: rgba(16, 185, 129, 0.16);
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/90,
+html.dark .bg-amber-50\/80,
+html.dark .bg-amber-50\/75,
+html.dark .bg-amber-50\/70,
+html.dark .bg-amber-50\/60,
+html.dark .bg-amber-50\/55,
+html.dark .bg-amber-50\/50,
+html.dark .bg-amber-50\/40,
+html.dark .bg-amber-50\/30,
+html.dark .bg-amber-100,
+html.dark .bg-amber-100\/70 {
+  background-color: rgba(245, 158, 11, 0.16);
+}
+
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/80,
+html.dark .bg-rose-50\/70,
+html.dark .bg-rose-50\/40,
+html.dark .bg-rose-100 {
+  background-color: rgba(244, 63, 94, 0.15);
+}
+
+html.dark .bg-violet-50,
+html.dark .bg-violet-50\/80,
+html.dark .bg-violet-50\/70,
+html.dark .bg-indigo-50\/80 {
+  background-color: rgba(139, 92, 246, 0.16);
+}
+
+html.dark .bg-orange-50,
+html.dark .bg-orange-50\/60 {
+  background-color: rgba(249, 115, 22, 0.15);
+}
+
+html.dark .text-sky-700,
+html.dark .text-sky-800,
+html.dark .text-sky-900,
+html.dark .text-sky-950 {
+  color: #7dd3fc;
+}
+
+html.dark .text-emerald-700,
+html.dark .text-emerald-800,
+html.dark .text-emerald-900,
+html.dark .text-emerald-950 {
+  color: #6ee7b7;
+}
+
+html.dark .text-amber-700,
+html.dark .text-amber-800,
+html.dark .text-amber-900,
+html.dark .text-amber-950 {
+  color: #fcd34d;
+}
+
+html.dark .text-rose-700,
+html.dark .text-rose-800,
+html.dark .text-rose-900,
+html.dark .text-rose-950,
+html.dark .text-rose-600 {
+  color: #fda4af;
+}
+
+html.dark .text-indigo-800,
+html.dark .text-violet-800 {
+  color: #c4b5fd;
+}
+
+html.dark .border-amber-200,
+html.dark .border-amber-200\/80,
+html.dark .border-amber-300 {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+html.dark .border-emerald-200,
+html.dark .border-emerald-300 {
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+html.dark .border-sky-200,
+html.dark .border-sky-300 {
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+html.dark .border-rose-200 {
+  border-color: rgba(244, 63, 94, 0.35);
+}
+
+html.dark .from-sky-50 {
+  --tw-gradient-from: #162238;
+  --tw-gradient-via: #111827;
+  --tw-gradient-to: #1f2433;
+}
+
+html.dark .from-amber-50 {
+  --tw-gradient-from: rgba(245, 158, 11, 0.16);
+}
+
+html.dark .via-white {
+  --tw-gradient-via: #111827;
+}
+
+html.dark .to-emerald-50 {
+  --tw-gradient-to: rgba(16, 185, 129, 0.14);
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: #0f172a;
+  color: #f8fafc;
+  border-color: #475569;
+}
+
+@keyframes coinFloatUp {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.8);
+  }
+  18% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.08);
+  }
+  75% {
+    opacity: 1;
+    transform: translateY(-14px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-24px) scale(0.95);
+  }
+}
+
+@keyframes coinCardPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(245, 158, 11, 0);
+  }
+  30% {
+    box-shadow: 0 0 0 6px rgba(245, 158, 11, 0.28);
+  }
+  65% {
+    box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.14);
+  }
+}
+
+@keyframes badgePopReveal {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) rotate(-8deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.08) rotate(3deg);
+  }
+  80% {
+    transform: scale(0.97) rotate(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.animate-coin-float {
+  animation: coinFloatUp 2.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-coin-pulse {
+  animation: coinCardPulse 1.2s ease-in-out 2;
+}
+
+.animate-badge-pop {
+  animation: badgePopReveal 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes liveChatGlideOnce {
+  0% {
+    transform: translate3d(100vw, 0, 0);
+    opacity: 0;
+  }
+  4% {
+    opacity: 1;
+  }
+  94% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(-115%, 0, 0);
+    opacity: 0;
+  }
+}
+
+.animate-livechat-glide {
+  animation-name: liveChatGlideOnce;
+  animation-timing-function: linear;
+  animation-iteration-count: 1;
+  animation-fill-mode: forwards;
+  will-change: transform;
+}
+
+.animate-livechat-glide:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .animate-livechat-glide {
+    display: none;
+  }
+}
+
+@page {
+  size: A4 portrait;
+  margin: 12mm 14mm;
+}
+
+@media print {
+  html,
+  body,
+  html.dark,
+  html.dark body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body.printing-parent-report .parent-hub-main-shell {
+    display: none !important;
+  }
+
+  body.printing-parent-report #parent-report-modal-shell {
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+  }
+
+  body.printing-parent-report #parent-report-print-root {
+    box-shadow: none !important;
+    border: none !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+  }
+
+  .report-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

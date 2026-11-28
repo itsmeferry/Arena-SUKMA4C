@@ -1,0 +1,787 @@
+[
+  {
+    "id": "stu-ferry",
+    "name": "Ferry",
+    "coins": 0,
+    "totalCoinsEarned": 0,
+    "totalXp": 0,
+    "unlockedItems": [],
+    "equippedAccessory": "none",
+    "equippedFrame": "frame_default",
+    "avatar3d": {
+      "skinTone": "tone_mint_bot",
+      "hairOrHat": "hair_spiky",
+      "glasses": "glasses_none",
+      "face": "face_smile_blush",
+      "shirt": "shirt_rose",
+      "pants": "pants_sukma_magenta",
+      "backItem": "back_none",
+      "background": "bg_night_stars",
+      "pet": "pet_none",
+      "equippedEmote": "idle"
+    },
+    "clearedLevels": {},
+    "achievements": [],
+    "lockToken": "eca410d767703239bd111660522254c0",
+    "createdAt": "2026-11-26T09:09:16.390Z"
+  },
+  {
+    "id": "stu-hafizah",
+    "name": "Hafizah",
+    "coins": 680,
+    "totalCoinsEarned": 2180,
+    "totalXp": 4775,
+    "unlockedItems": [
+      "av_pet_dragon_fire",
+      "av_bg_dragon_lair"
+    ],
+    "equippedAccessory": "none",
+    "equippedFrame": "frame_default",
+    "avatar3d": {
+      "skinTone": "tone_tan",
+      "hairOrHat": "hair_spiky",
+      "glasses": "glasses_none",
+      "face": "face_smile_blush",
+      "shirt": "shirt_amber",
+      "pants": "pants_sukma_oranye",
+      "backItem": "back_none",
+      "background": "bg_dragon_lair",
+      "pet": "pet_dragon_fire",
+      "equippedEmote": "idle"
+    },
+    "clearedLevels": {
+      "akidah-akhlak": [
+        "pos-1",
+        "pos-2",
+        "pos-3"
+      ],
+      "matematika": [
+        "pos-1",
+        "pos-2",
+        "pos-3",
+        "boss",
+        "komplit"
+      ],
+      "bahasa-indonesia": [
+        "pos-1",
+        "pos-2",
+        "pos-3",
+        "boss"
+      ],
+      "ski": [
+        "pos-1",
+        "pos-2",
+        "komplit",
+        "boss",
+        "pos-3"
+      ],
+      "pendidikan-pancasila": [
+        "pos-1",
+        "pos-2",
+        "pos-3",
+        "boss",
+        "komplit"
+      ],
+      "quran-hadis": [
+        "pos-1",
+        "pos-2",
+        "pos-3",
+        "boss"
+      ]
+    },
+    "achievements": [
+      "first-step",
+      "tunas-penjelajah",
+      "kilat-sempurna",
+      "improvement-hero",
+      "boss-slayer",
+      "combo-5",
+      "mega-streak-10",
+      "perfect-100",
+      "consistent-target",
+      "umum-explorer",
+      "pai-mulok-star",
+      "xp-hunter-500",
+      "komplit-finisher",
+      "speed-scholar",
+      "all-rounder-5",
+      "subject-full-pos",
+      "accuracy-90-club",
+      "unstoppable-streak-15",
+      "xp-legend-1500",
+      "pet-tamer",
+      "rare-legend",
+      "dragon-tamer",
+      "subject-all-questions-1",
+      "subject-all-questions-4",
+      "level-4-bronze",
+      "level-7-silver"
+    ],
+    "lockToken": "f2daa5c75c30e2c13072b9931aaa98d3",
+    "createdAt": "2026-11-26T09:11:57.379Z"
+  },
+  {
+    "id": "stu-adeeva",
+    "name": "Adeeva",
+    "coins": 1390,
+    "totalCoinsEarned": 1390,
+    "totalXp": 3085,
+    "unlockedItems": [],
+    "equippedAccessory": "none",
+    "equippedFrame": "frame_default",
+    "avatar3d": {
+      "skinTone": "tone_warm",
+      "hairOrHat": "hair_spiky",
+      "glasses": "glasses_none",
+      "face": "face_wink",
+      "shirt": "shirt_sky",
+      "pants": "pants_denim",
+      "backItem": "back_none",
+      "background": "bg_sky_arena",
+      "pet": "pet_none",
+      "equippedEmote": "idle"
+    },
+    "clearedLevels": {
+      "matematika": [
+        "pos-1",
+        "pos-2",
+        "boss",
+        "pos-3"
+      ],
+      "ski": [
+        "boss",
+        "pos-3",
+        "pos-2",
+        "pos-1"
+      ],
+      "bahasa-indonesia": [
+        "boss",
+        "pos-3",
+        "pos-2",
+        "pos-1"
+      ],
+      "akidah-akhlak": [
+        "pos-2",
+        "pos-1"
+      ]
+    },
+    "achievements": [
+      "first-step",
+      "tunas-penjelajah",
+      "kilat-sempurna",
+      "improvement-hero",
+      "boss-slayer",
+      "combo-5",
+      "mega-streak-10",
+      "perfect-100",
+      "consistent-target",
+      "xp-hunter-500",
+      "komplit-finisher",
+      "speed-scholar",
+      "subject-full-pos",
+      "accuracy-90-club",
+      "xp-legend-1500",
+      "subject-all-questions-1",
+      "level-4-bronze"
+    ],
+    "lockToken": "382edb5ca11b7a09bf98f12d1fdcc4da",
+    "createdAt": "2026-11-26T09:29:50.746Z"
+  },
+  {
+    "id": "stu-naura",
+    "name": "Naura",
+    "coins": 315,
+    "totalCoinsEarned": 315,
+    "totalXp": 765,
+    "unlockedItems": [],
+    "equippedAccessory": "none",
+    "equippedFrame": "frame_default",
+    "avatar3d": {
+      "skinTone": "tone_fair",
+      "hairOrHat": "hair_bob",
+      "glasses": "glasses_none",
+      "face": "face_smile_blush",
+      "shirt": "shirt_rose",
+      "pants": "pants_denim",
+      "backItem": "back_none",
+      "background": "bg_sky_arena",
+      "pet": "pet_none",
+      "equippedEmote": "idle"
+    },
+    "clearedLevels": {
+      "ski": [
+        "pos-1"
+      ],
+      "bahasa-indonesia": [
+        "pos-1"
+      ],
+      "akidah-akhlak": [
+        "pos-1"
+      ],
+      "matematika": [
+        "pos-1"
+      ]
+    },
+    "achievements": [
+      "first-step",
+      "tunas-penjelajah",
+      "kilat-sempurna",
+      "combo-5",
+      "perfect-100",
+      "consistent-target",
+      "xp-hunter-500",
+      "speed-scholar"
+    ],
+    "lockToken": "2628e12a704b77a7fd2223683a9e2707",
+    "createdAt": "2026-11-26T09:30:26.844Z"
+  },
+  {
+    "id": "stu-davito",
+    "name": "Davito",
+    "coins": 0,
+    "totalCoinsEarned": 0,
+    "totalXp": 0,
+    "unlockedItems": [],
+    "equippedAccessory": "none",
+    "equippedFrame": "frame_default",
+    "avatar3d": {
+      "skinTone": "tone_fair",
+      "hairOrHat": "hair_curly",
+      "glasses": "glasses_none",
+      "face": "face_smile_blush",
+      "shirt": "shirt_rose",
+      "pants": "pants_charcoal",
+      "backItem": "back_none",
+      "background": "bg_sky_arena",
+      "pet": "pet_none",
+      "equippedEmote": "idle"
+    },
+    "clearedLevels": {},
+    "achievements": [],
+    "lockToken": "04f4a7f2b57ca0f495fdcfa4706fbdb4",
+    "createdAt": "2026-11-26T10:00:08.407Z"
+  },
+  {
+    "id": "stu-davit",
+    "name": "Davit",
+    "coins": 190,
+    "totalCoinsEarned": 190,
+    "totalXp": 665,
+    "unlockedItems": [],
+    "equippedAccessory": "none",
+    "equippedFrame": "frame_default",
+    "avatar3d": {
+      "skinTone": "tone_warm",
+      "hairOrHat": "hair_spiky",
+      "glasses": "glasses_none",
+      "face": "face_happy",
+      "shirt": "shirt_sky",
+      "pants": "pants_navy",
+      "backItem": "back_none",
+      "background": "bg_sky_arena",
+      "pet": "pet_none",
+      "equippedEmote": "idle"
+    },
+    "clearedLevels": {
+      "akidah-akhlak": [
+        "komplit"
+      ]
+    },
+    "achievements": [
+      "first-step",
+      "tunas-penjelajah",
+      "combo-5",
+      "mega-streak-10",
+      "xp-hunter-500",
+      "komplit-finisher",
+      "subject-all-questions-1"
+    ],
+    "lockToken": "1c50ece9bc3a0a65b76eb04a850922a2",
+    "createdAt": "2026-11-26T10:01:07.621Z"
+  },
+  {
+    "id": "stu-nathan",
+    "name": "Nathan",
+    "coins": 1630,
+    "totalCoinsEarned": 1630,
+    "totalXp": 3635,
+    "unlockedItems": [],
+    "equippedAccessory": "none",
+    "equippedFrame": "frame_default",
+    "avatar3d": {
+      "skinTone": "tone_tan",
+      "hairOrHat": "hair_curly",
+      "glasses": "glasses_none",
+      "face": "face_happy",
+      "shirt": "shirt_sky",
+      "pants": "pants_navy",
+      "backItem": "back_none",
+      "background": "bg_sky_arena",
+      "pet": "pet_none",
+      "equippedEmote": "idle"
+    },
+    "clearedLevels": {
+      "akidah-akhlak": [
+        "pos-2",
+        "pos-1",
+        "boss",
+        "pos-3"
+      ],
+      "ski": [
+        "pos-1",
+        "komplit",
+        "boss",
+        "pos-3",
+        "pos-2"
+      ],
+      "bahasa-indonesia": [
+        "komplit",
+        "boss",
+        "pos-3",
+        "pos-2",
+        "pos-1"
+      ],
+      "matematika": [
+        "komplit",
+        "boss",
+        "pos-3",
+        "pos-2",
+        "pos-1"
+      ]
+    },
+    "achievements": [
+      "first-step",
+      "tunas-penjelajah",
+      "kilat-sempurna",
+      "boss-slayer",
+      "combo-5",
+      "mega-streak-10",
+      "perfect-100",
+      "consistent-target",
+      "xp-hunter-500",
+      "komplit-finisher",
+      "speed-scholar",
+      "subject-full-pos",
+      "accuracy-90-club",
+      "unstoppable-streak-15",
+      "xp-legend-1500",
+      "subject-all-questions-1",
+      "subject-all-questions-4",
+      "level-4-bronze",
+      "level-7-silver"
+    ],
+    "lockToken": "89e7dd838799a086376c2e98d94766b5",
+    "createdAt": "2026-11-26T14:50:12.000Z"
+  },
+  {
+    "id": "stu-arsakha",
+    "name": "Arsakha",
+    "coins": 1555,
+    "totalCoinsEarned": 1555,
+    "totalXp": 3620,
+    "unlockedItems": [],
+    "equippedAccessory": "none",
+    "equippedFrame": "frame_default",
+    "avatar3d": {
+      "skinTone": "tone_fair",
+      "hairOrHat": "hair_bob",
+      "glasses": "glasses_none",
+      "face": "face_happy",
+      "shirt": "shirt_emerald",
+      "pants": "pants_navy",
+      "backItem": "back_none",
+      "background": "bg_sky_arena",
+      "pet": "pet_none",
+      "equippedEmote": "idle"
+    },
+    "clearedLevels": {
+      "matematika": [
+        "komplit",
+        "boss",
+        "pos-3",
+        "pos-2",
+        "pos-1"
+      ],
+      "ski": [
+        "komplit",
+        "boss",
+        "pos-3",
+        "pos-2",
+        "pos-1"
+      ],
+      "bahasa-indonesia": [
+        "boss",
+        "pos-3",
+        "pos-2",
+        "pos-1"
+      ],
+      "akidah-akhlak": [
+        "boss",
+        "pos-3",
+        "pos-2",
+        "pos-1"
+      ]
+    },
+    "achievements": [
+      "first-step",
+      "tunas-penjelajah",
+      "kilat-sempurna",
+      "boss-slayer",
+      "combo-5",
+      "mega-streak-10",
+      "perfect-100",
+      "consistent-target",
+      "xp-hunter-500",
+      "komplit-finisher",
+      "speed-scholar",
+      "subject-full-pos",
+      "accuracy-90-club",
+      "unstoppable-streak-15",
+      "xp-legend-1500",
+      "subject-all-questions-1",
+      "subject-all-questions-4",
+      "level-4-bronze",
+      "level-7-silver"
+    ],
+    "lockToken": "d5aa8910f85cbb0fbf09f01268373e18",
+    "createdAt": "2026-11-26T14:22:03.000Z"
+  },
+  {
+    "id": "stu-azka",
+    "name": "Azka",
+    "coins": 1580,
+    "totalCoinsEarned": 1580,
+    "totalXp": 3395,
+    "unlockedItems": [],
+    "equippedAccessory": "none",
+    "equippedFrame": "frame_default",
+    "avatar3d": {
+      "skinTone": "tone_fair",
+      "hairOrHat": "hair_bob",
+      "glasses": "glasses_none",
+      "face": "face_happy",
+      "shirt": "shirt_rose",
+      "pants": "pants_navy",
+      "backItem": "back_none",
+      "background": "bg_sky_arena",
+      "pet": "pet_none",
+      "equippedEmote": "idle"
+    },
+    "clearedLevels": {
+      "ski": [
+        "komplit",
+        "pos-1",
+        "boss",
+        "pos-3",
+        "pos-2"
+      ],
+      "bahasa-indonesia": [
+        "boss",
+        "pos-3",
+        "pos-2",
+        "pos-1"
+      ],
+      "matematika": [
+        "boss",
+        "pos-1",
+        "pos-3",
+        "pos-2"
+      ],
+      "akidah-akhlak": [
+        "boss",
+        "pos-3",
+        "pos-2",
+        "pos-1"
+      ]
+    },
+    "achievements": [
+      "first-step",
+      "tunas-penjelajah",
+      "kilat-sempurna",
+      "improvement-hero",
+      "boss-slayer",
+      "combo-5",
+      "mega-streak-10",
+      "perfect-100",
+      "consistent-target",
+      "xp-hunter-500",
+      "komplit-finisher",
+      "speed-scholar",
+      "subject-full-pos",
+      "accuracy-90-club",
+      "unstoppable-streak-15",
+      "xp-legend-1500",
+      "subject-all-questions-1",
+      "subject-all-questions-4",
+      "level-4-bronze",
+      "level-7-silver"
+    ],
+    "lockToken": "1aee14d9161ae74848ec91cfc99a917a",
+    "createdAt": "2026-11-26T14:02:40.000Z"
+  },
+  {
+    "id": "stu-andra",
+    "name": "Andra",
+    "coins": 1280,
+    "totalCoinsEarned": 1280,
+    "totalXp": 2890,
+    "unlockedItems": [],
+    "equippedAccessory": "none",
+    "equippedFrame": "frame_default",
+    "avatar3d": {
+      "skinTone": "tone_warm",
+      "hairOrHat": "hair_spiky",
+      "glasses": "glasses_none",
+      "face": "face_happy",
+      "shirt": "shirt_amber",
+      "pants": "pants_navy",
+      "backItem": "back_none",
+      "background": "bg_sky_arena",
+      "pet": "pet_none",
+      "equippedEmote": "idle"
+    },
+    "clearedLevels": {
+      "matematika": [
+        "boss",
+        "pos-3",
+        "pos-2",
+        "pos-1"
+      ],
+      "akidah-akhlak": [
+        "boss",
+        "pos-3",
+        "pos-2",
+        "pos-1"
+      ],
+      "ski": [
+        "boss",
+        "pos-3",
+        "pos-2",
+        "pos-1"
+      ],
+      "bahasa-indonesia": [
+        "pos-1"
+      ]
+    },
+    "achievements": [
+      "first-step",
+      "tunas-penjelajah",
+      "kilat-sempurna",
+      "boss-slayer",
+      "combo-5",
+      "mega-streak-10",
+      "perfect-100",
+      "consistent-target",
+      "xp-hunter-500",
+      "komplit-finisher",
+      "speed-scholar",
+      "subject-full-pos",
+      "accuracy-90-club",
+      "xp-legend-1500",
+      "subject-all-questions-1",
+      "level-4-bronze"
+    ],
+    "lockToken": "2d4d32dc949f22cf031acee1fc10a089",
+    "createdAt": "2026-11-26T13:51:03.000Z"
+  },
+  {
+    "id": "stu-alfian-alfarizi",
+    "name": "Alfian Alfarizi",
+    "coins": 1575,
+    "totalCoinsEarned": 1575,
+    "totalXp": 3490,
+    "unlockedItems": [],
+    "equippedAccessory": "none",
+    "equippedFrame": "frame_default",
+    "avatar3d": {
+      "skinTone": "tone_tan",
+      "hairOrHat": "hair_curly",
+      "glasses": "glasses_none",
+      "face": "face_happy",
+      "shirt": "shirt_rose",
+      "pants": "pants_navy",
+      "backItem": "back_none",
+      "background": "bg_sky_arena",
+      "pet": "pet_none",
+      "equippedEmote": "idle"
+    },
+    "clearedLevels": {
+      "ski": [
+        "pos-1",
+        "boss",
+        "pos-3",
+        "pos-2"
+      ],
+      "bahasa-indonesia": [
+        "boss",
+        "pos-3",
+        "pos-2",
+        "pos-1"
+      ],
+      "akidah-akhlak": [
+        "boss",
+        "pos-3",
+        "pos-2",
+        "pos-1"
+      ],
+      "matematika": [
+        "boss",
+        "pos-3",
+        "pos-2",
+        "pos-1"
+      ]
+    },
+    "achievements": [
+      "first-step",
+      "tunas-penjelajah",
+      "kilat-sempurna",
+      "improvement-hero",
+      "boss-slayer",
+      "combo-5",
+      "mega-streak-10",
+      "perfect-100",
+      "consistent-target",
+      "xp-hunter-500",
+      "komplit-finisher",
+      "speed-scholar",
+      "subject-full-pos",
+      "accuracy-90-club",
+      "xp-legend-1500",
+      "subject-all-questions-1",
+      "subject-all-questions-4",
+      "level-4-bronze",
+      "level-7-silver"
+    ],
+    "lockToken": "f6c7c39b34e416a96c9830352b9deb2e",
+    "createdAt": "2026-11-26T13:06:03.000Z"
+  },
+  {
+    "id": "stu-chandra",
+    "name": "Chandra",
+    "coins": 225,
+    "totalCoinsEarned": 225,
+    "totalXp": 525,
+    "unlockedItems": [],
+    "equippedAccessory": "none",
+    "equippedFrame": "frame_default",
+    "avatar3d": {
+      "skinTone": "tone_fair",
+      "hairOrHat": "hair_bob",
+      "glasses": "glasses_none",
+      "face": "face_happy",
+      "shirt": "shirt_rose",
+      "pants": "pants_navy",
+      "backItem": "back_none",
+      "background": "bg_sky_arena",
+      "pet": "pet_none",
+      "equippedEmote": "idle"
+    },
+    "clearedLevels": {
+      "bahasa-indonesia": [
+        "pos-1"
+      ],
+      "akidah-akhlak": [
+        "pos-1"
+      ],
+      "matematika": [
+        "pos-1"
+      ]
+    },
+    "achievements": [
+      "first-step",
+      "tunas-penjelajah",
+      "combo-5",
+      "xp-hunter-500"
+    ],
+    "lockToken": "cef6a60f75277219a00aec3700b13ea2",
+    "createdAt": "2026-11-26T12:14:52.000Z"
+  },
+  {
+    "id": "stu-naathan",
+    "name": "Naathan",
+    "coins": 640,
+    "totalCoinsEarned": 1840,
+    "totalXp": 4315,
+    "unlockedItems": [
+      "av_hat_astro",
+      "av_back_backpack"
+    ],
+    "equippedAccessory": "none",
+    "equippedFrame": "frame_default",
+    "avatar3d": {
+      "skinTone": "tone_tan",
+      "hairOrHat": "hat_astro",
+      "glasses": "glasses_none",
+      "face": "face_happy",
+      "shirt": "shirt_sky",
+      "pants": "pants_navy",
+      "backItem": "back_backpack",
+      "background": "bg_sky_arena",
+      "pet": "pet_none",
+      "equippedEmote": "idle"
+    },
+    "clearedLevels": {
+      "matematika": [
+        "pos-1",
+        "pos-2",
+        "pos-3",
+        "boss",
+        "komplit"
+      ],
+      "akidah-akhlak": [
+        "pos-1"
+      ],
+      "bahasa-indonesia": [
+        "pos-1",
+        "pos-2",
+        "pos-3",
+        "boss",
+        "komplit"
+      ],
+      "ski": [
+        "pos-1",
+        "pos-2",
+        "pos-3",
+        "boss",
+        "komplit"
+      ],
+      "pendidikan-pancasila": [
+        "pos-1",
+        "pos-2",
+        "pos-3",
+        "boss"
+      ],
+      "quran-hadis": [
+        "pos-1",
+        "pos-2"
+      ]
+    },
+    "achievements": [
+      "first-step",
+      "tunas-penjelajah",
+      "kilat-sempurna",
+      "boss-slayer",
+      "combo-5",
+      "mega-streak-10",
+      "perfect-100",
+      "consistent-target",
+      "umum-explorer",
+      "pai-mulok-star",
+      "xp-hunter-500",
+      "komplit-finisher",
+      "speed-scholar",
+      "all-rounder-5",
+      "subject-full-pos",
+      "accuracy-90-club",
+      "unstoppable-streak-15",
+      "xp-legend-1500",
+      "exclusive-stylist",
+      "subject-all-questions-1",
+      "subject-all-questions-4",
+      "level-4-bronze",
+      "level-7-silver"
+    ],
+    "lockToken": "701b3c34b22c6728357684690cd0fe3d",
+    "createdAt": "2026-11-27T08:46:17.321Z"
+  }
+]

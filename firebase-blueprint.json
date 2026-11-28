@@ -1,0 +1,340 @@
+{
+  "entities": {
+    "StudentCloudProfile": {
+      "title": "StudentCloudProfile",
+      "description": "Portable username-bound student game profile synced across hosting domains (no lockToken or PII stored).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Canonical username slug ID (e.g. stu-nathan)",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display username of the student",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "usernameKey": {
+          "type": "string",
+          "description": "Lowercase normalized username key",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the parent or teacher managing this cloud sync",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "coins": {
+          "type": "integer",
+          "description": "Current spendable learning coins"
+        },
+        "totalCoinsEarned": {
+          "type": "integer",
+          "description": "Lifetime coins earned"
+        },
+        "totalXp": {
+          "type": "integer",
+          "description": "Fair 1x-per-stage/subject total XP determining level 1-15"
+        },
+        "unlockedItems": {
+          "type": "array",
+          "description": "Unlocked Coin Shop item IDs"
+        },
+        "equippedAccessory": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "equippedFrame": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "avatar3d": {
+          "type": "object",
+          "description": "3D Avatar configuration map"
+        },
+        "clearedLevels": {
+          "type": "object",
+          "description": "Map of subjectId to array of cleared stage IDs"
+        },
+        "achievements": {
+          "type": "array",
+          "description": "Earned achievement badge and medal IDs"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "serverCreatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "serverUpdatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "usernameKey",
+        "ownerUid",
+        "coins",
+        "totalCoinsEarned",
+        "totalXp",
+        "unlockedItems",
+        "equippedAccessory",
+        "equippedFrame",
+        "avatar3d",
+        "clearedLevels",
+        "achievements",
+        "createdAt",
+        "serverCreatedAt",
+        "serverUpdatedAt"
+      ]
+    },
+    "QuizCloudResult": {
+      "title": "QuizCloudResult",
+      "description": "Individual quiz attempt bound to canonical student username ID with fair 1x XP tracking.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "studentName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "subjectTitle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["inti", "lengkap"]
+        },
+        "levelId": {
+          "type": "string",
+          "enum": ["pos-1", "pos-2", "pos-3", "boss", "komplit"]
+        },
+        "levelTitle": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "score": {
+          "type": "integer"
+        },
+        "correctCount": {
+          "type": "integer"
+        },
+        "totalGraded": {
+          "type": "integer"
+        },
+        "stars": {
+          "type": "integer"
+        },
+        "xpEarned": {
+          "type": "integer"
+        },
+        "baseXpAttempted": {
+          "type": "integer"
+        },
+        "xpCappedReason": {
+          "type": "string",
+          "enum": ["none", "stage_claimed", "subject_completed"]
+        },
+        "xpStatus": {
+          "type": "string",
+          "enum": ["completed_first_attempt", "repeat_no_xp"]
+        },
+        "coinsEarned": {
+          "type": "integer"
+        },
+        "coinsCappedReason": {
+          "type": "string",
+          "enum": ["none", "repeat_stage_no_farm"]
+        },
+        "improvementDelta": {
+          "type": "integer"
+        },
+        "rankingPoints": {
+          "type": "integer"
+        },
+        "maxStreak": {
+          "type": "integer"
+        },
+        "durationSeconds": {
+          "type": "integer"
+        },
+        "weakTopics": {
+          "type": "array"
+        },
+        "strongTopics": {
+          "type": "array"
+        },
+        "uraianCount": {
+          "type": "integer"
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time",
+          "maxLength": 40
+        },
+        "serverCreatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "serverUpdatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "studentId",
+        "studentName",
+        "ownerUid",
+        "subjectId",
+        "subjectTitle",
+        "mode",
+        "levelId",
+        "levelTitle",
+        "score",
+        "correctCount",
+        "totalGraded",
+        "stars",
+        "xpEarned",
+        "xpStatus",
+        "coinsEarned",
+        "coinsCappedReason",
+        "improvementDelta",
+        "rankingPoints",
+        "maxStreak",
+        "durationSeconds",
+        "weakTopics",
+        "strongTopics",
+        "uraianCount",
+        "completedAt",
+        "serverCreatedAt",
+        "serverUpdatedAt"
+      ]
+    },
+    "ParentCloudConfig": {
+      "title": "ParentCloudConfig",
+      "description": "Parent monitor configuration synced across domains.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "parentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "targetScore": {
+          "type": "integer"
+        },
+        "encouragementNote": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "enforceSchedule": {
+          "type": "boolean"
+        },
+        "serverCreatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "serverUpdatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerUid",
+        "parentName",
+        "targetScore",
+        "encouragementNote",
+        "enforceSchedule",
+        "serverCreatedAt",
+        "serverUpdatedAt"
+      ]
+    },
+    "AdminUserRecord": {
+      "title": "AdminUserRecord",
+      "description": "Trusted class administrator registry.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "addedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "serverCreatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["role", "addedBy", "serverCreatedAt"]
+    }
+  },
+  "firestore": {
+    "/students/{studentId}": {
+      "schema": {
+        "$ref": "#/entities/StudentCloudProfile"
+      },
+      "description": "Canonical username-keyed student profiles (no lockToken or PII stored)."
+    },
+    "/results/{resultId}": {
+      "schema": {
+        "$ref": "#/entities/QuizCloudResult"
+      },
+      "description": "Student quiz attempts bound to canonical studentId with fair 1x XP metadata."
+    },
+    "/configs/{configId}": {
+      "schema": {
+        "$ref": "#/entities/ParentCloudConfig"
+      },
+      "description": "Parent portal target, note, and schedule enforcement settings."
+    },
+    "/admins/{uid}": {
+      "schema": {
+        "$ref": "#/entities/AdminUserRecord"
+      },
+      "description": "Verified administrator role documents."
+    }
+  }
+}

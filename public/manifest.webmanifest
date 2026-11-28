@@ -1,0 +1,40 @@
+{
+  "id": "/",
+  "name": "Arena SUKMA4 · Petualangan Kisi-Kisi Kelas 4 SD",
+  "short_name": "Arena SUKMA4",
+  "description": "Quiz interaktif gamifikasi ASAS Kelas 4 SD/MI SUKMA Malang dengan 14 mata pelajaran, XP adil, avatar 3D, dan papan peringkat.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F2EDFF",
+  "theme_color": "#0284C7",
+  "lang": "id",
+  "categories": ["education", "games"],
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/launcher-master-1024.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

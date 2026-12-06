@@ -12,16 +12,20 @@ import {
 } from 'lucide-react';
 import {
   SHOP_DISCOUNT_TIERS,
+  SUNDAY_EVENT_ID,
   SUNDAY_EVENT_MAX_COINS,
   SUNDAY_EVENT_MAX_QUESTIONS,
   SUNDAY_EVENT_MAX_STAGES,
+  SUNDAY_EVENT_MIN_SUBJECT_BADGES,
   formatCountdownWib,
   getDiscountTierForLevel,
   getEligiblePastSubjectsForSundayEvent,
   getJakartaClockParts,
   getStudentSundayEventEarnedCoins,
+  getSundayEventEligibility,
   getSundayEventStatus,
 } from '../data/sundayEvent';
+import { isSmpGrade } from '../data/subjects';
 import type { QuizResultRecord, StudentProfile } from '../types/quiz';
 import { computeFairSubjectXpSummary, getLevelInfo } from '../utils/leveling';
 import { sfx } from '../utils/sound';
@@ -60,7 +64,7 @@ export function SundayEventBanner({
     if (!student) return 1;
     const xpSummary = computeFairSubjectXpSummary(studentResults);
     const totalXp = studentResults.length > 0 ? xpSummary.totalFairXp : student.totalXp || 0;
-    return getLevelInfo(totalXp).level;
+    return getLevelInfo(totalXp, student.gradeId).level;
   }, [student, studentResults]);
 
   const activeTier = useMemo(() => getDiscountTierForLevel(studentLevel), [studentLevel]);
@@ -74,9 +78,33 @@ export function SundayEventBanner({
     Math.round((earnedSundayCoins / SUNDAY_EVENT_MAX_COINS) * 100),
   );
 
+  const completedMainBadgesCount = useMemo(() => {
+    const ids = new Set<string>();
+    for (const r of studentResults) {
+      if (r.subjectId !== SUNDAY_EVENT_ID) ids.add(r.subjectId);
+    }
+    if (student?.clearedLevels) {
+      for (const [sid, lvls] of Object.entries(student.clearedLevels)) {
+        if (sid !== SUNDAY_EVENT_ID && Array.isArray(lvls) && lvls.length > 0) {
+          ids.add(sid);
+        }
+      }
+    }
+    return ids.size;
+  }, [studentResults, student]);
+
+  const badgeEligibility = useMemo(
+    () => getSundayEventEligibility(completedMainBadgesCount, SUNDAY_EVENT_MIN_SUBJECT_BADGES),
+    [completedMainBadgesCount],
+  );
+
   const hh = String(wibClock.hour).padStart(2, '0');
   const mm = String(wibClock.minute).padStart(2, '0');
   const ss = String(wibClock.second).padStart(2, '0');
+
+  if (student && isSmpGrade(student.gradeId) && !student.isDeveloper) {
+    return null;
+  }
 
   return (
     <section
@@ -222,6 +250,27 @@ export function SundayEventBanner({
                     className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300"
                     style={{ width: `${Math.max(earnedSundayCoins > 0 ? 4 : 0, coinProgressPct)}%` }}
                   />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] font-bold">
+                  <span
+                    className={
+                      badgeEligibility.eligible
+                        ? status.isActive
+                          ? 'text-emerald-700'
+                          : 'text-emerald-300'
+                        : status.isActive
+                          ? 'text-rose-700'
+                          : 'text-amber-300'
+                    }
+                  >
+                    Syarat Wajib: {badgeEligibility.completedCount}/{badgeEligibility.requiredCount} Badge Mapel Utama{' '}
+                    {badgeEligibility.eligible
+                      ? '(Terpenuhi!)'
+                      : `(Kurang ${badgeEligibility.remainingCount} badge)`}
+                  </span>
+                  <span className={status.isActive ? 'text-amber-800' : 'text-amber-200'}>
+                    Hadiah 5/5 Pos (incl. Bos): {status.rewardBundle.title}
+                  </span>
                 </div>
               </div>
             )}

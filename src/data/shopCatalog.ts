@@ -186,6 +186,17 @@ export const BACKGROUND_THEMES: Record<string, BackgroundThemeMeta> = {
     stars: true,
     motif: 'dragon_lair',
   },
+  bg_palace_garden: {
+    id: 'bg_palace_garden',
+    label: 'Taman Istana Minggu Berkah',
+    topHex: '#1E3A8A',
+    bottomHex: '#0F172A',
+    spotlightHex: '#FDE047',
+    rimHex: '#FBBF24',
+    isDarkScene: true,
+    stars: true,
+    motif: 'park',
+  },
 };
 
 export interface PetMeta {
@@ -291,6 +302,26 @@ export const PET_META: Record<string, PetMeta> = {
     accentHex: '#FDE047',
     effectLabel: 'Pelana Lentera Zamrud & Bulan Sabit',
   },
+  pet_golden_lion: {
+    id: 'pet_golden_lion',
+    name: 'Singa Emas Minggu Berkah',
+    shortLabel: 'Singa Emas',
+    subjectLabel: 'Hadiah Khusus Minggu',
+    badgeHex: '#D97706',
+    accentHex: '#FDE047',
+    exclusive: true,
+    effectLabel: 'Surai Emas Berkilau & Aura Singa Juara',
+  },
+  pet_phoenix_prism: {
+    id: 'pet_phoenix_prism',
+    name: 'Phoenix Air Prisma Misteri',
+    shortLabel: 'Phoenix Air',
+    subjectLabel: 'Mystery Drop Jum’at',
+    badgeHex: '#0284C7',
+    accentHex: '#38BDF8',
+    exclusive: true,
+    effectLabel: 'Sayap Gelombang Air & Riak Ombak 3D',
+  },
 };
 
 export const SHIRT_EFFECT_META: Record<
@@ -332,13 +363,61 @@ export const SKIN_TONE_OPTIONS: { id: string; label: string; hex: string }[] = [
   { id: 'tone_mint_bot', label: 'Bloxy Cyan', hex: '#67E8F9' },
 ];
 
+export const FEMALE_HAIR_AND_HAT_IDS = new Set([
+  'hair_ponytail',
+  'hair_long_wavy',
+  'hair_twin_tails',
+  'hair_hijab_modern',
+  'hat_ribbon_bow',
+  'hat_tiara_princess',
+]);
+
+export function isFemaleSkinTone(skinTone?: string | null): boolean {
+  return String(skinTone || '').endsWith('_f');
+}
+
+export function stripSkinToneGender(skinTone?: string | null): string {
+  const clean = String(skinTone || 'tone_warm').replace(/_f$/, '');
+  return SKIN_TONE_OPTIONS.some((t) => t.id === clean) ? clean : 'tone_warm';
+}
+
+export function withSkinToneGender(skinTone: string | undefined | null, female: boolean): string {
+  const base = stripSkinToneGender(skinTone);
+  return female ? `${base}_f` : base;
+}
+
+export function isFemaleAvatarConfig(
+  cfg?: Pick<Avatar3DConfig, 'skinTone' | 'hairOrHat' | 'face' | 'shirt' | 'pants'> | null,
+): boolean {
+  if (!cfg) return false;
+  if (isFemaleSkinTone(cfg.skinTone)) return true;
+  if (FEMALE_HAIR_AND_HAT_IDS.has(cfg.hairOrHat || '')) return true;
+  if (String(cfg.face || '').startsWith('face_girl_')) return true;
+  if (
+    String(cfg.shirt || '').startsWith('shirt_girl_') ||
+    cfg.shirt === 'shirt_sakura_dress' ||
+    cfg.shirt === 'shirt_princess_royal'
+  ) {
+    return true;
+  }
+  if (String(cfg.pants || '').startsWith('pants_skirt_')) return true;
+  return false;
+}
+
 export const FREE_AVATAR_OPTIONS: Record<
   AvatarPartSlot,
   { value: string; label: string; hex?: string }[]
 > = {
-  skinTone: SKIN_TONE_OPTIONS.map((s) => ({ value: s.id, label: s.label, hex: s.hex })),
+  skinTone: [
+    ...SKIN_TONE_OPTIONS.map((s) => ({ value: s.id, label: s.label, hex: s.hex })),
+    ...SKIN_TONE_OPTIONS.map((s) => ({ value: `${s.id}_f`, label: `${s.label} (Putri)`, hex: s.hex })),
+  ],
   hairOrHat: [
-    { value: 'hair_spiky', label: 'Rambut Spiky', hex: '#1E293B' },
+    { value: 'hair_spiky', label: 'Rambut Pahlawan (Leon)', hex: '#3B281B' },
+    { value: 'hair_ponytail', label: 'Kuncir Tinggi (Claire)', hex: '#5C3A21' },
+    { value: 'hair_long_wavy', label: 'Rambut Panjang Wavy', hex: '#4A2C1D' },
+    { value: 'hair_twin_tails', label: 'Kuncir Dua Lucu', hex: '#1E293B' },
+    { value: 'hair_hijab_modern', label: 'Hijab Modern Rapi', hex: '#0284C7' },
     { value: 'hair_bob', label: 'Rambut Bob Rapi', hex: '#5C3A21' },
     { value: 'hair_curly', label: 'Rambut Keriting Lucu', hex: '#3B2314' },
     { value: 'hat_none', label: 'Polos', hex: '#CBD5E1' },
@@ -346,6 +425,9 @@ export const FREE_AVATAR_OPTIONS: Record<
   glasses: [{ value: 'glasses_none', label: 'Tanpa Kacamata', hex: '#94A3B8' }],
   face: [
     { value: 'face_happy', label: 'Senyum Ceria', hex: '#F59E0B' },
+    { value: 'face_girl_sweet', label: 'Putri Manis Bulu Mata', hex: '#F43F5E' },
+    { value: 'face_girl_wink', label: 'Putri Kedip Ceria', hex: '#EC4899' },
+    { value: 'face_girl_cool', label: 'Putri Berani Fokus', hex: '#0284C7' },
     { value: 'face_wink', label: 'Kedip Lucu', hex: '#0EA5E9' },
     { value: 'face_smile_blush', label: 'Senyum Manis', hex: '#FB7185' },
   ],
@@ -354,12 +436,18 @@ export const FREE_AVATAR_OPTIONS: Record<
     { value: 'shirt_emerald', label: 'Kaos Hijau Zamrud', hex: '#059669' },
     { value: 'shirt_amber', label: 'Kaos Kuning Juara', hex: '#D97706' },
     { value: 'shirt_rose', label: 'Kaos Merah Ceria', hex: '#E11D48' },
+    { value: 'shirt_girl_jacket', label: 'Jaket Merah Petualang', hex: '#B91C1C' },
+    { value: 'shirt_girl_pastel', label: 'Kardigan Pastel Manis', hex: '#EC4899' },
   ],
   pants: [
     { value: 'pants_navy', label: 'Celana Navy', hex: '#1E293B' },
     { value: 'pants_denim', label: 'Celana Jeans Biru', hex: '#2563EB' },
     { value: 'pants_charcoal', label: 'Celana Abu Gelap', hex: '#334155' },
     { value: 'pants_emerald', label: 'Celana Hijau Rimba', hex: '#065F46' },
+    { value: 'pants_skirt_denim', label: 'Rok Jeans & Sepatu Boot', hex: '#2563EB' },
+    { value: 'pants_skirt_pleated', label: 'Rok Lipit Sekolah', hex: '#1E3A8A' },
+    { value: 'pants_skirt_pink', label: 'Rok Pastel Manis', hex: '#DB2777' },
+    { value: 'pants_skirt_sukma', label: 'Rok Panjang SUKMA', hex: '#166534' },
     { value: 'pants_sukma_hijau', label: 'Hijau SUKMA', hex: '#166534' },
     { value: 'pants_sukma_oranye', label: 'Oranye SUKMA', hex: '#C2410C' },
     { value: 'pants_sukma_putih', label: 'Putih SUKMA', hex: '#F1F5F9' },
@@ -417,6 +505,13 @@ export const EMOTE_META: Record<
     shortLabel: 'Joget Super',
     rarity: 'rare',
     accentHex: '#E11D48',
+  },
+  emote_samba_juara: {
+    id: 'emote_samba_juara',
+    label: 'Joget Samba Juara Berkah',
+    shortLabel: 'Samba Juara',
+    rarity: 'rare',
+    accentHex: '#F59E0B',
   },
 };
 
@@ -484,6 +579,51 @@ export const SHOP_CATALOG: ShopItem[] = [
     rarity: 'rare',
     exclusive: true,
   },
+  {
+    id: 'av_hat_ribbon_bow',
+    slot: 'avatar',
+    avatarPart: 'hairOrHat',
+    avatarValue: 'hat_ribbon_bow',
+    name: 'Pita Besar Manis 3D',
+    description: 'Rambut bergelombang berponi dengan pita merah-pink besar ala karakter Putri R15.',
+    price: 200,
+    rarity: 'common',
+    themeTag: 'Gaya Putri · Baru',
+  },
+  {
+    id: 'av_hat_beret_paris',
+    slot: 'avatar',
+    avatarPart: 'hairOrHat',
+    avatarValue: 'hat_beret_paris',
+    name: 'Topi Baret Seniman 3D',
+    description: 'Topi baret merah anggur stylish lengkap dengan poni rambut 3D yang rapi.',
+    price: 350,
+    rarity: 'common',
+    themeTag: 'Gaya Modis · Baru',
+  },
+  {
+    id: 'av_hat_tactical_hair',
+    slot: 'avatar',
+    avatarPart: 'hairOrHat',
+    avatarValue: 'hat_tactical_hair',
+    name: 'Rambut Pahlawan R15 Berlapis',
+    description: 'Gaya rambut belah samping berhelai tajam ala karakter game Roblox R15!',
+    price: 450,
+    rarity: 'special',
+    themeTag: 'Gaya R15 · Baru',
+  },
+  {
+    id: 'av_hat_tiara_princess',
+    slot: 'avatar',
+    avatarPart: 'hairOrHat',
+    avatarValue: 'hat_tiara_princess',
+    name: 'Tiara Putri Juara 3D',
+    description: 'Rambut panjang ikal lembut dihiasi tiara emas bertahta permata biru-pink berkilau.',
+    price: 950,
+    rarity: 'exclusive',
+    exclusive: true,
+    themeTag: 'Eksklusif Putri · Baru',
+  },
 
   // ==================== 2. KACAMATA 3D (BISA DIPADUKAN DENGAN TOPI) ====================
   {
@@ -527,6 +667,28 @@ export const SHOP_CATALOG: ShopItem[] = [
     rarity: 'exclusive',
     exclusive: true,
   },
+  {
+    id: 'av_glasses_cat_eye',
+    slot: 'avatar',
+    avatarPart: 'glasses',
+    avatarValue: 'glasses_cat_eye',
+    name: 'Kacamata Cat-Eye Merah 3D',
+    description: 'Bingkai cat-eye merah modis yang cocok untuk karakter Putri maupun Putra!',
+    price: 250,
+    rarity: 'common',
+    themeTag: 'Aksesoris Modis · Baru',
+  },
+  {
+    id: 'av_glasses_heart',
+    slot: 'avatar',
+    avatarPart: 'glasses',
+    avatarValue: 'glasses_heart',
+    name: 'Kacamata Hati Pastel 3D',
+    description: 'Kacamata bingkai hati merah muda berkilau untuk tampilan ceria penuh gaya.',
+    price: 450,
+    rarity: 'special',
+    themeTag: 'Aksesoris Putri · Baru',
+  },
 
   // ==================== 3. EKSPRESI WAJAH 3D ====================
   {
@@ -560,6 +722,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     description: 'Kemeja hijau mint dengan rompi kotak-kotak hijau zamrud khas MI Islamiyah Malang.',
     price: 500,
     rarity: 'special',
+    tierOnly: 'sd',
     themeTag: 'Seragam Anak SUKMA · Senin-Selasa',
     effectLabel: 'Efek Daun Zamrud Berkilau',
   },
@@ -572,6 +735,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     description: 'Kemeja kuning lembut berbalut rompi kotak oranye-emas & emblem sekolah.',
     price: 550,
     rarity: 'special',
+    tierOnly: 'sd',
     themeTag: 'Seragam Anak SUKMA · Rabu',
     effectLabel: 'Efek Kunang-Kunang Mentari Rabu',
   },
@@ -585,6 +749,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     price: 1000,
     rarity: 'exclusive',
     exclusive: true,
+    tierOnly: 'sd',
     themeTag: 'Seragam Anak SUKMA · Kamis',
     effectLabel: 'Efek Kembang Api Batik Nusantara',
   },
@@ -597,6 +762,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     description: 'Baju lengan panjang pink pastel dengan list & saku garis magenta elegan.',
     price: 600,
     rarity: 'special',
+    tierOnly: 'sd',
     themeTag: 'Seragam Anak SUKMA · Jum’at',
     effectLabel: 'Efek Kelopak Sakura Bersinar',
   },
@@ -610,6 +776,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     price: 1000,
     rarity: 'exclusive',
     exclusive: true,
+    tierOnly: 'sd',
     themeTag: 'Seragam Anak SUKMA · Sabtu',
     effectLabel: 'Efek Api Unggun & Bintang Pandu',
   },
@@ -676,6 +843,51 @@ export const SHOP_CATALOG: ShopItem[] = [
     rarity: 'exclusive',
     exclusive: true,
   },
+  {
+    id: 'av_shirt_biker_red',
+    slot: 'avatar',
+    avatarPart: 'shirt',
+    avatarValue: 'shirt_biker_red',
+    name: 'Jaket Merah Ikonik 3D',
+    description: 'Jaket merah berkerah resleting perak & emblem punggung bergaya R15 Petualang!',
+    price: 500,
+    rarity: 'special',
+    themeTag: 'Koleksi R15 · Baru',
+  },
+  {
+    id: 'av_shirt_tactical_blue',
+    slot: 'avatar',
+    avatarPart: 'shirt',
+    avatarValue: 'shirt_tactical_blue',
+    name: 'Seragam Taktis Biru Juara 3D',
+    description: 'Rompi pelindung biru tua bergaya hero R15 lengkap dengan saku, sabuk & lencana!',
+    price: 650,
+    rarity: 'special',
+    themeTag: 'Koleksi R15 · Baru',
+  },
+  {
+    id: 'av_shirt_sakura_dress',
+    slot: 'avatar',
+    avatarPart: 'shirt',
+    avatarValue: 'shirt_sakura_dress',
+    name: 'Gaun Sakura Putri 3D',
+    description: 'Blus & kerah pita sakura pink-putih manis yang serasi dipadukan dengan rok 3D.',
+    price: 750,
+    rarity: 'special',
+    themeTag: 'Gaya Putri · Baru',
+  },
+  {
+    id: 'av_shirt_princess_royal',
+    slot: 'avatar',
+    avatarPart: 'shirt',
+    avatarValue: 'shirt_princess_royal',
+    name: 'Gaun Kerajaan Emas 3D',
+    description: 'Kostum kerajaan biru langit beraksen renda emas & permata kristal berkilau!',
+    price: 1250,
+    rarity: 'exclusive',
+    exclusive: true,
+    themeTag: 'Eksklusif Putri · Baru',
+  },
 
   // ==================== 5. SAYAP & ITEM PUNGGUNG 3D ====================
   {
@@ -730,6 +942,40 @@ export const SHOP_CATALOG: ShopItem[] = [
     rarity: 'rare',
     exclusive: true,
   },
+  {
+    id: 'av_back_sling_bag',
+    slot: 'avatar',
+    avatarPart: 'backItem',
+    avatarValue: 'back_sling_bag',
+    name: 'Tas Selempang Modis 3D',
+    description: 'Tas selempang trendi warna krem-coklat dengan gantungan bintang emas.',
+    price: 300,
+    rarity: 'common',
+    themeTag: 'Aksesoris Baru',
+  },
+  {
+    id: 'av_back_cat_plush',
+    slot: 'avatar',
+    avatarPart: 'backItem',
+    avatarValue: 'back_cat_plush',
+    name: 'Tas Boneka Kucing 3D',
+    description: 'Tas punggung berbentuk boneka kucing pastel super imut yang menempel di punggung!',
+    price: 650,
+    rarity: 'special',
+    themeTag: 'Aksesoris Putri · Baru',
+  },
+  {
+    id: 'av_back_butterfly_wings',
+    slot: 'avatar',
+    avatarPart: 'backItem',
+    avatarValue: 'back_butterfly_wings',
+    name: 'Sayap Kupu-Kupu Kristal 3D',
+    description: 'Sepasang sayap kupu-kupu ungu-pink berkilau yang mengepak anggun di punggung!',
+    price: 1150,
+    rarity: 'exclusive',
+    exclusive: true,
+    themeTag: 'Eksklusif Putri · Baru',
+  },
 
   // ==================== 6. LATAR BELAKANG PROFIL 3D ====================
   {
@@ -741,6 +987,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     description: 'Latar studio biru ikonik khas foto seragam MI Islamiyah Malang!',
     price: 250,
     rarity: 'common',
+    tierOnly: 'sd',
     themeTag: 'Latar Resmi SUKMA',
   },
   {
@@ -752,6 +999,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     description: 'Pemandangan langit biru & taman hijau segar tempat anak SUKMA belajar.',
     price: 350,
     rarity: 'common',
+    tierOnly: 'sd',
     themeTag: 'Latar Ceria SUKMA',
   },
   {
@@ -785,6 +1033,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     price: 1100,
     rarity: 'exclusive',
     exclusive: true,
+    tierOnly: 'sd',
   },
   {
     id: 'av_bg_dragon_lair',
@@ -931,9 +1180,89 @@ export const SHOP_CATALOG: ShopItem[] = [
     price: 1000,
     rarity: 'exclusive',
     exclusive: true,
+    tierOnly: 'sd',
     subjectId: 'akidah-akhlak',
     themeTag: 'Pet Mapel Eksklusif · PAI & Bahasa Arab',
     effectLabel: 'Pelana Lentera & Bulan Sabit',
+  },
+  {
+    id: 'av_pet_golden_lion',
+    slot: 'avatar',
+    avatarPart: 'pet',
+    avatarValue: 'pet_golden_lion',
+    name: 'Singa Emas Minggu Berkah 3D',
+    description:
+      'Pet sahabat langka hadiah gratis penakluk tuntas 5/5 Pos Event Minggu Berkah Koin. Berjalan gagah dengan surai emas bercahaya!',
+    price: 0,
+    rarity: 'rare',
+    exclusive: true,
+    rewardOnly: true,
+    tierOnly: 'sd',
+    themeTag: 'Hadiah Khusus Event Minggu',
+    effectLabel: 'Surai Emas & Aura Juara Minggu',
+  },
+  {
+    id: 'av_bg_palace_garden',
+    slot: 'avatar',
+    avatarPart: 'background',
+    avatarValue: 'bg_palace_garden',
+    name: 'Latar Taman Istana Minggu Berkah',
+    description:
+      'Latar taman malam berbintang & cahaya lentera emas khusus penakluk Event Minggu Pekan Genap.',
+    price: 0,
+    rarity: 'rare',
+    exclusive: true,
+    rewardOnly: true,
+    tierOnly: 'sd',
+    themeTag: 'Hadiah Khusus Event Minggu (Genap)',
+    effectLabel: 'Sorotan Istana Berkah Emas',
+  },
+
+  // ==================== 6C. ITEM MISTERI MINGGUAN HARI JUM'AT (FRIDAY DROP) ====================
+  {
+    id: 'av_hat_cyber_helm',
+    slot: 'avatar',
+    avatarPart: 'hairOrHat',
+    avatarValue: 'hat_cyber_helm',
+    name: 'Helm Cyber Prism Misteri 3D',
+    description:
+      'Item Langka Misteri Hari Jum’at! Helm futuristik bercahaya cyan-magenta khusus penuntas Misi Jum’at.',
+    price: 0,
+    rarity: 'rare',
+    exclusive: true,
+    fridayDrop: true,
+    themeTag: 'Mystery Drop · Khusus Hari Jum’at',
+    effectLabel: 'Visor Prism Hologram 3D',
+  },
+  {
+    id: 'av_pet_phoenix_prism',
+    slot: 'avatar',
+    avatarPart: 'pet',
+    avatarValue: 'pet_phoenix_prism',
+    name: 'Pet Phoenix Air Prisma 3D',
+    description:
+      'Pet Eksklusif Misteri Hari Jum’at! Burung phoenix bertema air dengan sayap kristal ombak & efek riak gelombang air yang mengawal avatarmu.',
+    price: 0,
+    rarity: 'exclusive',
+    exclusive: true,
+    fridayDrop: true,
+    themeTag: 'Mystery Drop · Khusus Hari Jum’at',
+    effectLabel: 'Gelombang Air 3D & Butiran Embun',
+  },
+  {
+    id: 'av_back_quantum_cape',
+    slot: 'avatar',
+    avatarPart: 'backItem',
+    avatarValue: 'back_quantum_cape',
+    name: 'Sayap Kuantum Cahaya 3D',
+    description:
+      'Item Langka Misteri Hari Jum’at! Sayap energi kuantum bercahaya neon yang berkibar indah di belakang avatar.',
+    price: 0,
+    rarity: 'rare',
+    exclusive: true,
+    fridayDrop: true,
+    themeTag: 'Mystery Drop · Khusus Hari Jum’at',
+    effectLabel: 'Sayap Energi Kuantum Berkibar',
   },
 
   // ==================== 7. BINGKAI PROFIL EKSKLUSIF (TERMASUK 5 BINGKAI SUKMA) ====================
@@ -944,6 +1273,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     description: 'Bahan bingkai hijau kotak-kotak segar khas seragam Senin-Selasa Anak SUKMA.',
     price: 500,
     rarity: 'special',
+    tierOnly: 'sd',
     themeTag: '5 Bahan Bingkai Baru · SUKMA',
   },
   {
@@ -953,6 +1283,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     description: 'Bahan bingkai oranye-kuning cerah penuh semangat belajar hari Rabu.',
     price: 550,
     rarity: 'special',
+    tierOnly: 'sd',
     themeTag: '5 Bahan Bingkai Baru · SUKMA',
   },
   {
@@ -963,6 +1294,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     price: 1000,
     rarity: 'exclusive',
     exclusive: true,
+    tierOnly: 'sd',
     themeTag: '5 Bahan Bingkai Baru · SUKMA',
   },
   {
@@ -972,6 +1304,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     description: 'Bahan bingkai pink pastel & magenta manis serasi dengan seragam Jum’at.',
     price: 600,
     rarity: 'special',
+    tierOnly: 'sd',
     themeTag: '5 Bahan Bingkai Baru · SUKMA',
   },
   {
@@ -982,6 +1315,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     price: 1000,
     rarity: 'exclusive',
     exclusive: true,
+    tierOnly: 'sd',
     themeTag: '5 Bahan Bingkai Baru · SUKMA',
   },
   {
@@ -1038,7 +1372,7 @@ export const SHOP_CATALOG: ShopItem[] = [
     id: 'frame_champion',
     slot: 'frame',
     name: 'Bingkai Piala Agung Pelangi',
-    description: 'Bingkai kolektor tinggi untuk sang Juara Kisi-Kisi Kelas 4.',
+    description: 'Bingkai kolektor tinggi untuk sang Juara Arena.',
     price: 1500,
     rarity: 'rare',
     exclusive: true,
@@ -1051,6 +1385,33 @@ export const SHOP_CATALOG: ShopItem[] = [
     price: 1750,
     rarity: 'rare',
     exclusive: true,
+  },
+  {
+    id: 'frame_sunday_champion',
+    slot: 'frame',
+    name: 'Bingkai Langka Juara Minggu Berkah',
+    description:
+      'Hadiah langka khusus bagi penakluk lengkap 5 Pos Event Minggu Berkah Koin. Tidak dijual di toko!',
+    price: 0,
+    rarity: 'rare',
+    exclusive: true,
+    rewardOnly: true,
+    tierOnly: 'sd',
+    themeTag: 'Hadiah Khusus Event Minggu',
+    effectLabel: 'Aura Kerajaan Emas Minggu Berkah',
+  },
+  {
+    id: 'frame_quantum_prism',
+    slot: 'frame',
+    name: 'Bingkai Prisma Kuantum Misteri',
+    description:
+      'Bingkai Eksklusif Mystery Drop Hari Jum’at! Berkilau gradasi cyan-violet khusus penuntas Misi Jum’at.',
+    price: 0,
+    rarity: 'exclusive',
+    exclusive: true,
+    fridayDrop: true,
+    themeTag: 'Mystery Drop · Khusus Hari Jum’at',
+    effectLabel: 'Bingkai Prisma Hologram Eksklusif',
   },
 
   // ==================== 8. JOGET VIRAL & GERAKAN KARAKTER 3D ====================
@@ -1103,6 +1464,21 @@ export const SHOP_CATALOG: ShopItem[] = [
     exclusive: true,
     themeTag: 'Joget Langka Bintang Kelas',
     effectLabel: 'Putaran 360° + Aura Bintang Ganda Langka',
+  },
+  {
+    id: 'av_emote_samba_juara',
+    slot: 'avatar',
+    avatarPart: 'emote',
+    avatarValue: 'emote_samba_juara',
+    name: 'Joget Samba Juara Berkah',
+    description: 'Tarian kemenangan berenergi tinggi hadiah tuntas 5/5 Pos Event Minggu (Pekan Genap).',
+    price: 0,
+    rarity: 'rare',
+    exclusive: true,
+    rewardOnly: true,
+    tierOnly: 'sd',
+    themeTag: 'Hadiah Khusus Event Minggu (Genap)',
+    effectLabel: 'Gerakan Samba Cepat + Aura Emas',
   },
 ];
 
@@ -1236,10 +1612,34 @@ export const FRAME_STYLES: Record<
     ringHex: '#EA580C',
     exclusive: true,
   },
+  frame_sunday_champion: {
+    label: 'Juara Minggu Berkah',
+    borderClass: 'border-amber-400',
+    bgClass: 'bg-[#1D1633]',
+    badgeClass: 'bg-gradient-to-r from-amber-500 to-orange-500 text-white',
+    accentText: 'text-amber-300',
+    ringHex: '#F59E0B',
+    exclusive: true,
+  },
+  frame_quantum_prism: {
+    label: 'Prisma Kuantum',
+    borderClass: 'border-cyan-400',
+    bgClass: 'bg-[#0B1120]',
+    badgeClass: 'bg-gradient-to-r from-cyan-500 to-violet-600 text-white',
+    accentText: 'text-cyan-300',
+    ringHex: '#22D3EE',
+    exclusive: true,
+  },
 };
 
 export function isDarkThemedFrame(frame?: FrameId): boolean {
-  return frame === 'frame_neon_cyber' || frame === 'frame_sukma_batik' || frame === 'frame_dragon_fire';
+  return (
+    frame === 'frame_neon_cyber' ||
+    frame === 'frame_sukma_batik' ||
+    frame === 'frame_dragon_fire' ||
+    frame === 'frame_sunday_champion' ||
+    frame === 'frame_quantum_prism'
+  );
 }
 
 export function getShopItemById(id: string): ShopItem | undefined {
@@ -1285,16 +1685,16 @@ export function resolveStudentAvatar3d(
 }
 
 const RARE_PARTS = {
-  hairOrHat: new Set(['hat_crown']),
-  backItem: new Set(['back_jetpack']),
-  background: new Set(['bg_dragon_lair']),
-  pet: new Set(['pet_dragon_fire']),
-  emote: new Set(['emote_viral_hop']),
-  frame: new Set<FrameId>(['frame_dragon_fire', 'frame_champion']),
+  hairOrHat: new Set(['hat_crown', 'hat_cyber_helm']),
+  backItem: new Set(['back_jetpack', 'back_quantum_cape']),
+  background: new Set(['bg_dragon_lair', 'bg_palace_garden']),
+  pet: new Set(['pet_dragon_fire', 'pet_golden_lion']),
+  emote: new Set(['emote_viral_hop', 'emote_samba_juara']),
+  frame: new Set<FrameId>(['frame_dragon_fire', 'frame_champion', 'frame_sunday_champion']),
 };
 
 const EXCLUSIVE_PARTS = {
-  hairOrHat: new Set(['hat_astro']),
+  hairOrHat: new Set(['hat_astro', 'hat_tiara_princess']),
   glasses: new Set(['glasses_vr']),
   shirt: new Set([
     'shirt_sukma_batik',
@@ -1302,16 +1702,18 @@ const EXCLUSIVE_PARTS = {
     'shirt_batik_gold',
     'shirt_superhero',
     'shirt_astronaut',
+    'shirt_princess_royal',
   ]),
-  backItem: new Set(['back_wings']),
+  backItem: new Set(['back_wings', 'back_butterfly_wings']),
   background: new Set(['bg_galaxy_stars', 'bg_gold_podium']),
-  pet: new Set(['pet_garuda_pkn', 'pet_camel_pai']),
+  pet: new Set(['pet_garuda_pkn', 'pet_camel_pai', 'pet_phoenix_prism']),
   emote: new Set(['emote_jedag_jedug']),
   frame: new Set<FrameId>([
     'frame_sukma_batik',
     'frame_sukma_pramuka',
     'frame_neon_cyber',
     'frame_royal_batik',
+    'frame_quantum_prism',
   ]),
 };
 
@@ -1494,5 +1896,37 @@ export function getAvatarLoadoutRarity(
     secondaryHex,
   };
 }
+
+export const FRIDAY_DROP_ITEMS: ShopItem[] = SHOP_CATALOG.filter((item) => Boolean(item.fridayDrop));
+
+export function isSukmaBrandedShopItem(item: Pick<ShopItem, 'id' | 'name' | 'themeTag' | 'tierOnly'>): boolean {
+  if (item.tierOnly === 'sd') return true;
+  const hay = `${item.id} ${item.name} ${item.themeTag || ''}`.toLowerCase();
+  return hay.includes('sukma');
+}
+
+export function filterShopItemsForGrade(
+  items: ShopItem[],
+  gradeId?: string | null,
+  isDeveloper: boolean = false,
+): ShopItem[] {
+  const isSmp = String(gradeId || '').toLowerCase().startsWith('smp');
+  if (!isSmp) {
+    return items.filter((it) => it.tierOnly !== 'smp');
+  }
+  if (isDeveloper) {
+    return items.filter((it) => !isSukmaBrandedShopItem(it));
+  }
+  return items.filter((it) => !isSukmaBrandedShopItem(it));
+}
+
+export function getFreePantsOptionsForGrade(gradeId?: string | null) {
+  const isSmp = String(gradeId || '').toLowerCase().startsWith('smp');
+  if (!isSmp) return FREE_AVATAR_OPTIONS.pants;
+  return FREE_AVATAR_OPTIONS.pants.filter(
+    (opt) => !opt.value.includes('sukma') && !opt.label.toLowerCase().includes('sukma'),
+  );
+}
+
 
 

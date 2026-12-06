@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Award,
   BookCheck,
   ChevronDown,
@@ -10,6 +11,7 @@ import {
   Medal,
   Music,
   PawPrint,
+  RotateCcw,
   Star,
   TrendingUp,
   Trophy,
@@ -22,7 +24,8 @@ import {
   getLoadoutRarityVisuals,
   resolveStudentAvatar3d,
 } from '../data/shopCatalog';
-import { SUBJECTS, getSubjectById } from '../data/subjects';
+import { FRIDAY_MISSION_ID, buildFridayMissionSubjectConfig } from '../data/fridayDrop';
+import { SUBJECTS, getSubjectById, getSubjectsForGrade, isSmpGrade } from '../data/subjects';
 import {
   SUNDAY_EVENT_ID,
   SUNDAY_EVENT_SHORT_TITLE,
@@ -39,6 +42,7 @@ import type {
 } from '../types/quiz';
 import { apiFetch } from '../utils/apiBase';
 import { serializeAvatarKey } from '../utils/avatarSnapshotCache';
+import { isDeveloperStudent } from '../utils/developer';
 import { computeFairSubjectXpSummary, getLevelInfo } from '../utils/leveling';
 import { FrameMiniEmblem } from './KakKikoAvatar';
 import { RankShare3DModal } from './RankShare3DModal';
@@ -49,6 +53,7 @@ export type LeaderboardSubjectFilter = 'all' | QuizSubjectId;
 
 interface SubjectLeaderboardProps {
   subject?: AnySubjectConfig;
+  gradeId?: string;
   defaultFilter?: LeaderboardSubjectFilter;
   onFilterChange?: (next: LeaderboardSubjectFilter) => void;
   results: QuizResultRecord[];
@@ -61,7 +66,7 @@ interface SubjectLeaderboardProps {
 type ModeFilter = 'all' | 'inti' | 'lengkap';
 type ScopeFilter = 'best' | 'attempts';
 
-const SUBJECT_BADGE_CODES: Record<SubjectId, string> = {
+const SUBJECT_BADGE_CODES: Record<string, string> = {
   matematika: 'MTK',
   'bahasa-indonesia': 'IND',
   ipas: 'IPA',
@@ -76,6 +81,10 @@ const SUBJECT_BADGE_CODES: Record<SubjectId, string> = {
   'bahasa-arab': 'ARB',
   ski: 'SKI',
   aswaja: 'ASW',
+  'smp8-biologi-sel': 'BIO1',
+  'smp8-ekologi-biotek': 'BIO2',
+  'smp8-mekanika-fluida': 'FIS1',
+  'smp8-listrik-optik-antariksa': 'FIS2',
 };
 
 function formatShortDuration(seconds: number): string {
@@ -104,6 +113,7 @@ function sortResultsDesc(items: QuizResultRecord[]): QuizResultRecord[] {
 
 export function SubjectLeaderboard({
   subject,
+  gradeId,
   defaultFilter,
   onFilterChange,
   results,
@@ -112,12 +122,50 @@ export function SubjectLeaderboard({
   highlightResultId,
   compact = false,
 }: SubjectLeaderboardProps) {
+  const effectiveGradeId = gradeId || subject?.gradeId || 'sd-4';
+  const isSmp = isSmpGrade(effectiveGradeId);
+  const gradeSubjects = useMemo(() => getSubjectsForGrade(effectiveGradeId), [effectiveGradeId]);
+  const gradeSubjectIdSet = useMemo(
+    () => new Set<string>(gradeSubjects.map((s) => s.id)),
+    [gradeSubjects],
+  );
+
+  const publicStudents = useMemo(
+    () =>
+      students.filter(
+        (s) => !isDeveloperStudent(s) && (isSmp ? isSmpGrade(s.gradeId) : !isSmpGrade(s.gradeId)),
+      ),
+    [students, isSmp],
+  );
+
+  const publicResults = useMemo(
+    () =>
+      results.filter((r) => {
+        if (isDeveloperStudent(r)) return false;
+        if (r.subjectId === FRIDAY_MISSION_ID) {
+          const owner = students.find(
+            (s) =>
+              s.id === r.studentId ||
+              s.name.trim().toLowerCase() === r.studentName.trim().toLowerCase(),
+          );
+          if (owner) {
+            return isSmp ? isSmpGrade(owner.gradeId) : !isSmpGrade(owner.gradeId);
+          }
+          return !isSmp;
+        }
+        return isSmp ? r.subjectId.startsWith('smp8-') : !r.subjectId.startsWith('smp8-');
+      }),
+    [results, students, isSmp],
+  );
+
   const resolvedDefault: LeaderboardSubjectFilter = defaultFilter ?? subject?.id ?? 'all';
   const [subjectFilter, setSubjectFilter] = useState<LeaderboardSubjectFilter>(resolvedDefault);
   const [modeFilter, setModeFilter] = useState<ModeFilter>('all');
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('best');
   const [serverEntries, setServerEntries] = useState<LeaderboardEntry[] | null>(null);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
   const [selectedShareEntry, setSelectedShareEntry] = useState<LeaderboardEntry | null>(null);
 
   useEffect(() => {
@@ -132,8 +180,12 @@ export function SubjectLeaderboard({
           ? subject?.id === SUNDAY_EVENT_ID
             ? subject
             : buildSundayEventSubjectConfig(getSundayEventStatus().eventDateIso).subject
-          : getSubjectById(subjectFilter) || subject || null,
-    [subjectFilter, subject],
+          : subjectFilter === FRIDAY_MISSION_ID
+            ? subject?.id === FRIDAY_MISSION_ID
+              ? subject
+              : buildFridayMissionSubjectConfig({ gradeId: effectiveGradeId }).subject
+            : getSubjectById(subjectFilter) || subject || null,
+    [subjectFilter, subject, effectiveGradeId],
   );
 
   const handleSubjectDropdownChange = (nextValue: string) => {
@@ -142,7 +194,9 @@ export function SubjectLeaderboard({
         ? 'all'
         : nextValue === SUNDAY_EVENT_ID
           ? SUNDAY_EVENT_ID
-          : (getSubjectById(nextValue)?.id ?? 'all');
+          : nextValue === FRIDAY_MISSION_ID
+            ? FRIDAY_MISSION_ID
+            : (getSubjectById(nextValue)?.id ?? 'all');
     setSubjectFilter(nextFilter);
     setServerEntries(null);
     onFilterChange?.(nextFilter);
@@ -150,7 +204,7 @@ export function SubjectLeaderboard({
 
   const studentAvatarStamp = useMemo(
     () =>
-      students
+      publicStudents
         .map(
           (s) =>
             `${s.id}:${s.equippedFrame}:${serializeAvatarKey(
@@ -158,27 +212,42 @@ export function SubjectLeaderboard({
             )}`,
         )
         .join('|'),
-    [students],
+    [publicStudents],
   );
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setFetchError(null);
     setServerEntries(null);
 
     const fetchBoard = async () => {
       try {
         const res = await apiFetch(
-          `/api/leaderboard/${encodeURIComponent(subjectFilter)}?mode=${modeFilter}&scope=${scopeFilter}`,
+          `/api/leaderboard/${encodeURIComponent(subjectFilter)}?mode=${modeFilter}&scope=${scopeFilter}&grade=${encodeURIComponent(effectiveGradeId)}`,
         );
-        if (res.ok && active) {
+        if (!res.ok) {
+          if (active) {
+            setFetchError(
+              'Gagal menyinkronkan peringkat terbaru dari server. Menampilkan rekaman lokal terverifikasi.',
+            );
+          }
+          return;
+        }
+        if (active) {
           const data = await res.json();
           if (Array.isArray(data.entries)) {
-            setServerEntries(data.entries);
+            setServerEntries(
+              (data.entries as LeaderboardEntry[]).filter((e) => !isDeveloperStudent(e)),
+            );
           }
         }
       } catch {
-        // Fallback to local results computation below
+        if (active) {
+          setFetchError(
+            'Koneksi ke server peringkat terganggu. Menampilkan data terverifikasi sementara.',
+          );
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -187,21 +256,30 @@ export function SubjectLeaderboard({
     return () => {
       active = false;
     };
-  }, [subjectFilter, modeFilter, scopeFilter, results.length, studentAvatarStamp]);
+  }, [
+    subjectFilter,
+    modeFilter,
+    scopeFilter,
+    effectiveGradeId,
+    publicResults.length,
+    studentAvatarStamp,
+    retryNonce,
+  ]);
 
   const studentByName = useMemo(() => {
     const map = new Map<string, StudentProfile>();
-    for (const s of students) {
+    for (const s of publicStudents) {
       map.set(s.name.trim().toLowerCase(), s);
     }
     return map;
-  }, [students]);
+  }, [publicStudents]);
 
   const completedSubjectsByStudent = useMemo(() => {
     const map = new Map<string, SubjectId[]>();
     const setMap = new Map<string, Set<SubjectId>>();
-    for (const r of results) {
-      if (r.subjectId === 'event-minggu') continue;
+    for (const r of publicResults) {
+      if (r.subjectId === SUNDAY_EVENT_ID || r.subjectId === FRIDAY_MISSION_ID) continue;
+      if (!gradeSubjectIdSet.has(r.subjectId)) continue;
       const key = r.studentName.trim().toLowerCase();
       if (!key) continue;
       let s = setMap.get(key);
@@ -215,12 +293,12 @@ export function SubjectLeaderboard({
       map.set(key, Array.from(set));
     });
     return map;
-  }, [results]);
+  }, [publicResults, gradeSubjectIdSet]);
 
   const entries: LeaderboardEntry[] = useMemo(() => {
     const fairXpByStudentKey = new Map<string, number>();
     const resultsByStudentKey = new Map<string, QuizResultRecord[]>();
-    for (const r of results) {
+    for (const r of publicResults) {
       const k = r.studentName.trim().toLowerCase();
       if (!k) continue;
       const arr = resultsByStudentKey.get(k);
@@ -237,10 +315,10 @@ export function SubjectLeaderboard({
       const localCompleted = completedSubjectsByStudent.get(key) || [];
       const mergedBadges =
         entry.completedSubjects && entry.completedSubjects.length >= localCompleted.length
-          ? entry.completedSubjects
+          ? entry.completedSubjects.filter((sid) => gradeSubjectIdSet.has(sid))
           : localCompleted;
       const fairXp = fairXpByStudentKey.get(key) ?? live?.totalXp ?? entry.xpEarned ?? 0;
-      const lvl = getLevelInfo(fairXp);
+      const lvl = getLevelInfo(fairXp, effectiveGradeId);
 
       if (!live) {
         return {
@@ -266,12 +344,17 @@ export function SubjectLeaderboard({
     };
 
     if (serverEntries && serverEntries.length > 0) {
-      return serverEntries.map(mergeLiveProfile);
+      return serverEntries.filter((e) => !isDeveloperStudent(e)).map(mergeLiveProfile);
     }
 
     const isCombined = subjectFilter === 'all';
-    const filtered = results.filter((r) => {
-      if (isCombined && r.subjectId === 'event-minggu') return false;
+    const filtered = publicResults.filter((r) => {
+      if (
+        isCombined &&
+        (r.subjectId === SUNDAY_EVENT_ID || r.subjectId === FRIDAY_MISSION_ID)
+      ) {
+        return false;
+      }
       if (!isCombined && r.subjectId !== subjectFilter) return false;
       if (modeFilter !== 'all' && r.mode !== modeFilter) return false;
       return true;
@@ -292,7 +375,7 @@ export function SubjectLeaderboard({
           const sortedAttempts = sortResultsDesc(attempts);
           const bestPerSubject = new Map<SubjectId, QuizResultRecord>();
           for (const att of sortedAttempts) {
-            if (att.subjectId === 'event-minggu') continue;
+            if (att.subjectId === SUNDAY_EVENT_ID || att.subjectId === FRIDAY_MISSION_ID) continue;
             const subId = att.subjectId as SubjectId;
             if (!bestPerSubject.has(subId)) {
               bestPerSubject.set(subId, att);
@@ -329,9 +412,13 @@ export function SubjectLeaderboard({
             id: `combined-${live?.id || nameKey}`,
             studentName: live?.name || attempts[0].studentName,
             subjectId: 'all',
-            subjectTitle: `Gabungan ${bestList.length} Mapel`,
+            subjectTitle: isSmp
+              ? `Gabungan ${bestList.length} Modul`
+              : `Gabungan ${bestList.length} Mapel`,
             mode: modeFilter === 'lengkap' ? 'lengkap' : 'inti',
-            levelTitle: `Gabungan ${bestList.length} Mapel`,
+            levelTitle: isSmp
+              ? `Gabungan ${bestList.length} Modul`
+              : `Gabungan ${bestList.length} Mapel`,
             score: avgScore,
             rankingPoints: totalRankingPoints,
             improvementDelta: totalImprovement,
@@ -361,7 +448,7 @@ export function SubjectLeaderboard({
       const seenNames = new Set(
         aggregated.map((e) => e.studentName.trim().toLowerCase()),
       );
-      const remainingStudents = [...students]
+      const remainingStudents = [...publicStudents]
         .filter((s) => !seenNames.has(s.name.trim().toLowerCase()))
         .sort(
           (a, b) =>
@@ -443,7 +530,7 @@ export function SubjectLeaderboard({
       const seenNames = new Set(
         mapped.map((e) => e.studentName.trim().toLowerCase()),
       );
-      const remainingStudents = [...students]
+      const remainingStudents = [...publicStudents]
         .filter((s) => !seenNames.has(s.name.trim().toLowerCase()))
         .sort(
           (a, b) =>
@@ -482,11 +569,14 @@ export function SubjectLeaderboard({
     }));
   }, [
     serverEntries,
-    results,
-    students,
+    publicResults,
+    publicStudents,
     subjectFilter,
     modeFilter,
     scopeFilter,
+    effectiveGradeId,
+    isSmp,
+    gradeSubjectIdSet,
     studentByName,
     completedSubjectsByStudent,
   ]);
@@ -505,13 +595,19 @@ export function SubjectLeaderboard({
 
   const headerTitle = activeSubjectMeta
     ? `Papan Peringkat ${activeSubjectMeta.shortTitle}`
-    : 'Papan Peringkat Gabungan Semua Mapel';
+    : isSmp
+      ? 'Papan Peringkat Gabungan Modul OSN IPA'
+      : 'Papan Peringkat Gabungan Semua Mapel';
 
   const headerSubtitle =
     subjectFilter === 'all'
       ? isCombinedBest
-        ? 'Akumulasi skor sehat terbaik dari seluruh mapel yang sudah diselesaikan'
-        : 'Seluruh sesi pengerjaan dari semua mata pelajaran'
+        ? isSmp
+          ? 'Akumulasi skor sehat terbaik dari modul sains SMP yang sudah diselesaikan'
+          : 'Akumulasi skor sehat terbaik dari seluruh mapel yang sudah diselesaikan'
+        : isSmp
+          ? 'Seluruh sesi pengerjaan dari semua modul Sains SMP'
+          : 'Seluruh sesi pengerjaan dari semua mata pelajaran'
       : 'Peringkat sehat = Nilai Akhir + Bonus Streak (maks +20)';
 
   return (
@@ -544,22 +640,31 @@ export function SubjectLeaderboard({
           {/* Subject Dropdown Filter */}
           <div className="w-full lg:w-auto lg:min-w-[260px]">
             <label htmlFor="leaderboard-subject-filter" className="sr-only">
-              Filter Papan Peringkat berdasarkan Mata Pelajaran
+              {isSmp
+                ? 'Filter Papan Peringkat berdasarkan Modul Sains'
+                : 'Filter Papan Peringkat berdasarkan Mata Pelajaran'}
             </label>
             <div className="relative">
               <Filter className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-sky-600" />
               <select
                 id="leaderboard-subject-filter"
-                aria-label="Filter Mata Pelajaran Papan Peringkat"
+                aria-label={
+                  isSmp
+                    ? 'Filter Modul Sains Papan Peringkat'
+                    : 'Filter Mata Pelajaran Papan Peringkat'
+                }
                 value={subjectFilter}
                 onChange={(e) => handleSubjectDropdownChange(e.target.value)}
                 className="w-full min-h-[44px] appearance-none rounded-xl border-2 border-slate-200 bg-slate-50 pl-10 pr-10 py-2 font-display text-xs sm:text-sm font-bold text-slate-900 hover:border-sky-300 hover:bg-white focus:border-sky-500 focus:bg-white focus:outline-none transition cursor-pointer"
               >
-                <option value="all">Semua Mapel (Gabungan)</option>
-                <option value={SUNDAY_EVENT_ID}>Event: {SUNDAY_EVENT_SHORT_TITLE}</option>
-                {SUBJECTS.map((subj) => (
+                <option value="all">
+                  {isSmp ? 'Semua Modul OSN (Gabungan)' : 'Semua Mapel (Gabungan)'}
+                </option>
+                {!isSmp && <option value={SUNDAY_EVENT_ID}>Event: {SUNDAY_EVENT_SHORT_TITLE}</option>}
+                <option value={FRIDAY_MISSION_ID}>Event: Misi Mystery Drop Jum’at</option>
+                {gradeSubjects.map((subj) => (
                   <option key={subj.id} value={subj.id}>
-                    Mapel: {subj.shortTitle}
+                    {isSmp ? 'Modul' : 'Mapel'}: {subj.shortTitle}
                   </option>
                 ))}
               </select>
@@ -629,6 +734,27 @@ export function SubjectLeaderboard({
             </button>
           )}
         </div>
+
+        <div className="flex justify-end px-1 text-[11px] font-semibold text-emerald-700">
+          <span>Data publik resmi &amp; bebas akun Developer</span>
+        </div>
+
+        {fetchError && (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-amber-950">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+              <span>{fetchError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setRetryNonce((n) => n + 1)}
+              className="rounded-xl border border-amber-400 bg-white px-3 py-1 text-xs font-bold text-amber-900 hover:bg-amber-100 inline-flex items-center gap-1.5"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>Muat Ulang Peringkat</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {loading && entries.length === 0 ? (
@@ -653,8 +779,9 @@ export function SubjectLeaderboard({
         <div className="space-y-4">
           <RobloxPodium3D
             entries={top3PodiumEntries}
-            accentHex={activeSubjectMeta?.accentHex || '#F59E0B'}
+            accentHex={activeSubjectMeta?.accentHex || (isSmp ? '#06B6D4' : '#F59E0B')}
             currentStudentName={currentStudentName}
+            variant={isSmp ? 'smp' : 'sd'}
             onShareEntry={setSelectedShareEntry}
           />
 
@@ -706,7 +833,9 @@ export function SubjectLeaderboard({
                     ? null
                     : entry.subjectId === SUNDAY_EVENT_ID
                       ? { shortTitle: SUNDAY_EVENT_SHORT_TITLE }
-                      : getSubjectById(entry.subjectId);
+                      : entry.subjectId === FRIDAY_MISSION_ID
+                        ? { shortTitle: 'Misi Jum’at' }
+                        : getSubjectById(entry.subjectId);
                 const rarityVis = getLoadoutRarityVisuals(avatarCfg, entry.equippedFrame);
                 const isOwnEntry = Boolean(
                   normalizedStudent &&
@@ -753,6 +882,7 @@ export function SubjectLeaderboard({
                           config={avatarCfg}
                           frame={entry.equippedFrame}
                           size="md"
+                          hideSukmaBranding={isSmp}
                           alt={`Avatar 3D ${entry.studentName}`}
                         />
 
@@ -850,7 +980,7 @@ export function SubjectLeaderboard({
                                 }`}
                               />
                               <span className="font-mono tabular-nums">
-                                {earnedSubjectIds.length}/{SUBJECTS.length} Badge
+                                {earnedSubjectIds.length}/{gradeSubjects.length} Badge
                               </span>
                             </span>
                             {earnedSubjectIds.length === 0 ? (
@@ -929,7 +1059,9 @@ export function SubjectLeaderboard({
                                 )}
                                 <span>
                                   {isCombinedBest
-                                    ? `Gabungan ${entry.completedSubjectCount || earnedSubjectIds.length} Mapel`
+                                    ? isSmp
+                                      ? `Gabungan ${entry.completedSubjectCount || earnedSubjectIds.length} Modul`
+                                      : `Gabungan ${entry.completedSubjectCount || earnedSubjectIds.length} Mapel`
                                     : entry.levelTitle || (entry.mode === 'lengkap' ? 'Paket Komplit' : 'Petualangan')}
                                 </span>
                                 <span aria-hidden="true">·</span>
@@ -1024,12 +1156,14 @@ export function SubjectLeaderboard({
         <RankShare3DModal
           isOpen={Boolean(selectedShareEntry)}
           entry={selectedShareEntry}
-          results={results}
+          results={publicResults}
           student={studentByName.get(selectedShareEntry.studentName.trim().toLowerCase()) || null}
           subjectLabel={
             activeSubjectMeta
               ? `Papan Peringkat ${activeSubjectMeta.shortTitle}`
-              : 'Peringkat Gabungan Semua Mapel'
+              : isSmp
+                ? 'Peringkat Gabungan Modul OSN IPA'
+                : 'Peringkat Gabungan Semua Mapel'
           }
           onClose={() => setSelectedShareEntry(null)}
         />

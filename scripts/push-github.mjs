@@ -39,7 +39,7 @@ try {
 try {
   execSync('git config user.name', { stdio: 'ignore' });
 } catch {
-  run('git config user.name "Arena SUKMA4"');
+  run('git config user.name "ARENA SUKMA"');
 }
 
 try {
@@ -60,7 +60,7 @@ run('git add -A');
 
 const commitMsg =
   process.argv.slice(2).join(' ').trim() ||
-  'chore: Arena SUKMA4 · v0.5.0 Event Minggu Berkah Koin, Diskon Level & update data 2026-11-28';
+  'feat: ARENA SUKMA · THE LEARNING ADVENTURE (3D World, Academy, Exam Arena, Content Studio & Sunday Event)';
 
 try {
   execSync('git diff --cached --quiet', { stdio: 'ignore' });

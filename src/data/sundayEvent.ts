@@ -19,6 +19,147 @@ export const SUNDAY_EVENT_MAX_STAGES = 5;
 export const SUNDAY_EVENT_START_HOUR = 6; // 06:00 WIB
 export const SUNDAY_EVENT_END_HOUR = 17; // 17:00 WIB (berakhir tepat pukul 17:00:00)
 export const SUNDAY_EVENT_WINDOW_LABEL = 'Minggu, 06:00 – 17:00 WIB';
+export const SUNDAY_EVENT_MIN_SUBJECT_BADGES = 6;
+export const SUNDAY_EVENT_REWARD_FRAME_ID = 'frame_sunday_champion' as const;
+export const SUNDAY_EVENT_REWARD_PET_ID = 'av_pet_golden_lion' as const;
+export const SUNDAY_EVENT_ACHIEVEMENT_ID = 'sunday-champion';
+export const SUNDAY_FULL_STAGE_IDS: Extract<LevelId, 'pos-1' | 'pos-2' | 'pos-3' | 'pos-4' | 'boss'>[] = [
+  'pos-1',
+  'pos-2',
+  'pos-3',
+  'pos-4',
+  'boss',
+];
+export const SUNDAY_EVEN_WEEK_REWARD_IDS: string[] = [
+  'av_emote_samba_juara',
+  'av_bg_palace_garden',
+];
+
+export function isSundayAllStagesCleared(clearedLevels?: string[] | null): boolean {
+  if (!Array.isArray(clearedLevels) || clearedLevels.length === 0) return false;
+  return SUNDAY_FULL_STAGE_IDS.every((stageId) => clearedLevels.includes(stageId));
+}
+
+const SUNDAY_ANCHOR_DATE_ISO = '2026-11-29';
+
+export function getSundayWeekIndex(eventDateIso: string): number {
+  const anchorMs = new Date(`${SUNDAY_ANCHOR_DATE_ISO}T12:00:00+07:00`).getTime();
+  const targetMs = new Date(`${eventDateIso}T12:00:00+07:00`).getTime();
+  if (Number.isNaN(anchorMs) || Number.isNaN(targetMs)) return 1;
+  const diffWeeks = Math.round((targetMs - anchorMs) / (7 * 86400 * 1000));
+  return Math.max(1, diffWeeks + 1);
+}
+
+export interface SundayWeeklyRewardBundle {
+  weekIndex: number;
+  isEvenWeek: boolean;
+  title: string;
+  subtitle: string;
+  itemIds: string[];
+  primaryFrameId?: 'frame_sunday_champion';
+  primaryPetItemId?: 'av_pet_golden_lion';
+}
+
+export function getSundayRewardBundle(weekIndex: number): SundayWeeklyRewardBundle {
+  const safeWeek = Math.max(1, Math.round(Number(weekIndex) || 1));
+  const isEvenWeek = safeWeek % 2 === 0;
+  if (isEvenWeek) {
+    return {
+      weekIndex: safeWeek,
+      isEvenWeek: true,
+      title: 'Paket Koleksi Langka Minggu Genap',
+      subtitle: 'Pet Singa Emas + Bingkai Juara + Joget Samba Juara + Latar Taman Istana!',
+      itemIds: [
+        SUNDAY_EVENT_REWARD_FRAME_ID,
+        SUNDAY_EVENT_REWARD_PET_ID,
+        ...SUNDAY_EVEN_WEEK_REWARD_IDS,
+      ],
+      primaryFrameId: SUNDAY_EVENT_REWARD_FRAME_ID,
+      primaryPetItemId: SUNDAY_EVENT_REWARD_PET_ID,
+    };
+  }
+  return {
+    weekIndex: safeWeek,
+    isEvenWeek: false,
+    title: 'Bingkai & Pet Singa Emas Minggu Berkah',
+    subtitle: 'Bingkai Langka + Pet Singa Emas 3D eksklusif penakluk 5/5 Pos Event Minggu!',
+    itemIds: [SUNDAY_EVENT_REWARD_FRAME_ID, SUNDAY_EVENT_REWARD_PET_ID],
+    primaryFrameId: SUNDAY_EVENT_REWARD_FRAME_ID,
+    primaryPetItemId: SUNDAY_EVENT_REWARD_PET_ID,
+  };
+}
+
+export function getEarnedSundayRewardBundles(
+  results: Array<Pick<QuizResultRecord, 'subjectId' | 'score' | 'completedAt'>>,
+  clearedSundayStages?: string[] | null,
+): {
+  clearedAll: boolean;
+  earnedWeekIndices: number[];
+  earnedItemIds: string[];
+  hasEvenWeekClear: boolean;
+} {
+  const clearedAll = isSundayAllStagesCleared(clearedSundayStages);
+  if (!clearedAll) {
+    return {
+      clearedAll: false,
+      earnedWeekIndices: [],
+      earnedItemIds: [],
+      hasEvenWeekClear: false,
+    };
+  }
+
+  const weekSet = new Set<number>();
+  for (const r of results) {
+    if (r.subjectId !== SUNDAY_EVENT_ID || (Number(r.score) || 0) < 60) continue;
+    const d = r.completedAt ? new Date(r.completedAt) : null;
+    if (!d || Number.isNaN(d.getTime())) continue;
+    const dateIso = getTodayJakartaIso(d);
+    weekSet.add(getSundayWeekIndex(dateIso));
+  }
+  if (weekSet.size === 0) {
+    weekSet.add(1);
+  }
+
+  const earnedWeekIndices = Array.from(weekSet).sort((a, b) => a - b);
+  const itemSet = new Set<string>();
+  let hasEvenWeekClear = false;
+  for (const w of earnedWeekIndices) {
+    const bundle = getSundayRewardBundle(w);
+    if (bundle.isEvenWeek) hasEvenWeekClear = true;
+    for (const id of bundle.itemIds) {
+      itemSet.add(id);
+    }
+  }
+
+  return {
+    clearedAll: true,
+    earnedWeekIndices,
+    earnedItemIds: Array.from(itemSet),
+    hasEvenWeekClear,
+  };
+}
+
+export interface SundayEventEligibility {
+  eligible: boolean;
+  completedCount: number;
+  requiredCount: number;
+  remainingCount: number;
+}
+
+export function getSundayEventEligibility(
+  completedMainSubjectsCount: number,
+  requiredCount: number = SUNDAY_EVENT_MIN_SUBJECT_BADGES,
+): SundayEventEligibility {
+  const safeCompleted = Math.max(0, Math.round(Number(completedMainSubjectsCount) || 0));
+  const safeReq = Math.max(1, Math.round(Number(requiredCount) || SUNDAY_EVENT_MIN_SUBJECT_BADGES));
+  const remainingCount = Math.max(0, safeReq - safeCompleted);
+  return {
+    eligible: safeCompleted >= safeReq,
+    completedCount: safeCompleted,
+    requiredCount: safeReq,
+    remainingCount,
+  };
+}
 
 export interface ShopDiscountTier {
   id: string;
@@ -160,6 +301,8 @@ export interface SundayEventStatus {
   todayIso: string;
   eventDateIso: string; // Active Sunday date (or upcoming Sunday date for preview/countdown)
   eventDateLabel: string;
+  weekIndex: number;
+  rewardBundle: SundayWeeklyRewardBundle;
   clockWibLabel: string;
   windowLabel: string;
   secondsUntilChange: number;
@@ -231,6 +374,9 @@ export function getSundayEventStatus(now: Date = new Date()): SundayEventStatus 
     year: 'numeric',
   }).format(new Date(`${eventDateIso}T12:00:00+07:00`));
 
+  const weekIndex = getSundayWeekIndex(eventDateIso);
+  const rewardBundle = getSundayRewardBundle(weekIndex);
+
   return {
     isSunday: clk.isSunday,
     isActive,
@@ -238,6 +384,8 @@ export function getSundayEventStatus(now: Date = new Date()): SundayEventStatus 
     todayIso: clk.dateIso,
     eventDateIso,
     eventDateLabel,
+    weekIndex,
+    rewardBundle,
     clockWibLabel: clk.wibTimeLabel,
     windowLabel: SUNDAY_EVENT_WINDOW_LABEL,
     secondsUntilChange,
@@ -286,6 +434,7 @@ export function getDiscountedShopPrice(basePrice: number, discountPct: number): 
 export function getEligiblePastSubjectsForSundayEvent(
   eventDateIso: string = getSundayEventStatus().eventDateIso,
 ): SubjectConfig[] {
+  const weekIndex = getSundayWeekIndex(eventDateIso);
   const eligibleIds = new Set<SubjectId>();
   for (const day of EXAM_SCHEDULE) {
     if (day.examDate < eventDateIso) {
@@ -299,7 +448,11 @@ export function getEligiblePastSubjectsForSundayEvent(
       eligibleIds.add(sid);
     }
   }
-  return SUBJECTS.filter((s) => eligibleIds.has(s.id));
+  const pool = SUBJECTS.filter((s) => eligibleIds.has(s.id));
+  if (weekIndex > 1 && pool.length > 4) {
+    return seededShuffle(pool, `${eventDateIso}:week-${weekIndex}:rotate`);
+  }
+  return pool;
 }
 
 function hashSeed(str: string): number {
@@ -545,7 +698,9 @@ export function buildSundayEventSubjectConfig(
 export function getStudentSundayEventEarnedCoins(
   results: Pick<QuizResultRecord, 'subjectId' | 'coinsEarned' | 'completedAt'>[],
   eventDateIso: string = getSundayEventStatus().eventDateIso,
+  maxDailyCoins: number = SUNDAY_EVENT_MAX_COINS,
 ): number {
+  const safeMax = Math.max(500, Math.min(20000, Math.round(Number(maxDailyCoins) || SUNDAY_EVENT_MAX_COINS)));
   let sum = 0;
   for (const r of results) {
     if (r.subjectId !== SUNDAY_EVENT_ID) continue;
@@ -555,7 +710,7 @@ export function getStudentSundayEventEarnedCoins(
       sum += Math.max(0, Math.round(Number(r.coinsEarned) || 0));
     }
   }
-  return Math.min(SUNDAY_EVENT_MAX_COINS, sum);
+  return Math.min(safeMax, sum);
 }
 
 export function computeSundayEventAttemptCoins(params: {
@@ -564,13 +719,22 @@ export function computeSundayEventAttemptCoins(params: {
   score: number;
   stageId: LevelId | string;
   earnedTodaySoFar: number;
+  maxDailyCoins?: number;
 }): {
   rawEventCoins: number;
   coinsEarned: number;
   cappedByLimit: boolean;
   remainingAfter: number;
 } {
-  const { correctCount, maxStreak, score, stageId, earnedTodaySoFar } = params;
+  const {
+    correctCount,
+    maxStreak,
+    score,
+    stageId,
+    earnedTodaySoFar,
+    maxDailyCoins = SUNDAY_EVENT_MAX_COINS,
+  } = params;
+  const safeMax = Math.max(500, Math.min(20000, Math.round(Number(maxDailyCoins) || SUNDAY_EVENT_MAX_COINS)));
   const bp = getSundayStageBlueprint(stageId);
 
   let rawEventCoins = Math.max(0, Math.round(correctCount)) * bp.coinPerCorrect;
@@ -586,10 +750,10 @@ export function computeSundayEventAttemptCoins(params: {
     rawEventCoins += bp.perfectBonus;
   }
 
-  // Cap single result <= 2000 to satisfy Firestore rule ceiling, and total Sunday coins <= 5000
+  // Cap single result <= 2000 to satisfy Firestore rule ceiling, and total Sunday coins <= safeMax
   const singleAttemptClamped = Math.min(2000, Math.max(0, rawEventCoins));
   const safeEarnedBefore = Math.max(0, Math.round(earnedTodaySoFar));
-  const remainingBefore = Math.max(0, SUNDAY_EVENT_MAX_COINS - safeEarnedBefore);
+  const remainingBefore = Math.max(0, safeMax - safeEarnedBefore);
   const coinsEarned = Math.min(singleAttemptClamped, remainingBefore);
   const cappedByLimit = singleAttemptClamped > remainingBefore;
 

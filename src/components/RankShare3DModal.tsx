@@ -25,7 +25,7 @@ import {
   isDarkThemedFrame,
   resolveStudentAvatar3d,
 } from '../data/shopCatalog';
-import { SUBJECTS, getSubjectById } from '../data/subjects';
+import { SMP8_SUBJECTS, SUBJECTS, getSubjectById, isSmpGrade } from '../data/subjects';
 import type {
   AvatarEmote,
   LeaderboardEntry,
@@ -67,6 +67,8 @@ interface ComputedShareStats {
   totalMedalCount: number;
   topMedalTitles: string[];
   earnedSubjectIds: SubjectId[];
+  subjectTotal: number;
+  badgeLabel: string;
 }
 
 const CONFETTI_SPECS = Array.from({ length: 24 }, (_, i) => ({
@@ -236,7 +238,7 @@ function drawShareCompositeFrame(
   ctx.fillText('SUKMA MALANG', W - 232, 60);
   ctx.fillStyle = '#475569';
   ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('Kisi-Kisi Juara Kelas 4', W - 232, 80);
+  ctx.fillText('THE LEARNING ADVENTURE', W - 232, 80);
 
   // Live 3D Character WebGL canvas composite (including Larger Dragon & Readable Orbiting Badges)
   if (webglCanvas && webglCanvas.width > 0 && webglCanvas.height > 0) {
@@ -278,8 +280,8 @@ function drawShareCompositeFrame(
       color: '#7C3AED',
     },
     {
-      label: 'BADGE MAPEL',
-      val: `${stats.earnedSubjectIds.length}/${SUBJECTS.length}`,
+      label: stats.badgeLabel.toUpperCase(),
+      val: `${stats.earnedSubjectIds.length}/${stats.subjectTotal}`,
       color: '#0284C7',
     },
   ];
@@ -481,6 +483,12 @@ export function RankShare3DModal({
       highlights = list.slice(0, 4);
     }
 
+    const isSmpStudent =
+      isSmpGrade(student?.gradeId) ||
+      earnedSubjectIds.some((id) => String(id).startsWith('smp8-'));
+    const subjectTotal = isSmpStudent ? SMP8_SUBJECTS.length : SUBJECTS.length;
+    const badgeLabel = isSmpStudent ? 'Badge Modul' : 'Badge Mapel';
+
     return {
       globalRank: computedGlobalRank,
       totalParticipants,
@@ -489,6 +497,8 @@ export function RankShare3DModal({
       totalMedalCount: evaluatedBadges.length,
       topMedalTitles: earnedMedals.map((m) => m.title),
       earnedSubjectIds,
+      subjectTotal,
+      badgeLabel,
     };
   }, [entry, results, student, targetScore, globalRankProp, subjectHighlightsProp]);
 
@@ -525,7 +535,7 @@ export function RankShare3DModal({
   const shareSummaryText =
     `Kado Juara 3D SUKMA Malang! ${entry.studentName} meraih Peringkat #${entry.rank} di ${subjectLabel}` +
     `${shareStats.globalRank ? ` (Global #${shareStats.globalRank})` : ''} ` +
-    `(${entry.rankingPoints} pts · Nilai ${entry.score}/100 · ${shareStats.earnedMedalCount} Medali Prestasi · ${badgeCount}/${SUBJECTS.length} Badge Mapel` +
+    `(${entry.rankingPoints} pts · Nilai ${entry.score}/100 · ${shareStats.earnedMedalCount} Medali Prestasi · ${badgeCount}/${shareStats.subjectTotal} ${shareStats.badgeLabel}` +
     `${petMeta ? ` · Pet ${petMeta.name}` : ''})!`;
 
   const handleDownloadOrSharePng = async () => {
@@ -971,9 +981,9 @@ export function RankShare3DModal({
                       </div>
                     </div>
                     <div className="rounded-xl border border-sky-200 bg-sky-50/70 px-2.5 py-2">
-                      <div className="text-[10px] font-bold uppercase text-sky-800">Badge Mapel</div>
+                      <div className="text-[10px] font-bold uppercase text-sky-800">{shareStats.badgeLabel}</div>
                       <div className="font-mono text-base sm:text-lg font-bold tabular-nums text-sky-700">
-                        {badgeCount}/{SUBJECTS.length}
+                        {badgeCount}/{shareStats.subjectTotal}
                       </div>
                     </div>
                   </div>
@@ -1034,7 +1044,7 @@ export function RankShare3DModal({
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-600">
                       <BookCheck className="h-3.5 w-3.5 text-emerald-600" />
-                      <span>Badge Mapel Mengorbit ({badgeCount}/{SUBJECTS.length})</span>
+                      <span>{shareStats.badgeLabel} Mengorbit ({badgeCount}/{shareStats.subjectTotal})</span>
                     </div>
                     {shareStats.earnedSubjectIds.length > 0 ? (
                       <div className="flex flex-wrap gap-1.5">

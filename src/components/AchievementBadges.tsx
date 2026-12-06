@@ -201,7 +201,7 @@ export function AchievementBadges({ results, targetScore, student }: Achievement
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(210px,1fr))] gap-3.5 sm:gap-4">
           {visibleBadges.map((badge) => {
             const palette = PALETTE_STYLES[badge.palette];
             const pct = Math.min(
@@ -218,24 +218,24 @@ export function AchievementBadges({ results, targetScore, student }: Achievement
             return (
               <div
                 key={badge.id}
-                className={`flex flex-col justify-between rounded-2xl border p-4 transition ${
+                className={`min-w-0 flex flex-col justify-between rounded-2xl border p-4 transition ${
                   badge.earned
                     ? `${palette.border} ${palette.bg}`
                     : 'border-slate-200 bg-slate-50/70'
                 }`}
               >
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-start justify-between gap-2">
                     {/* Emblem: circular for sticker, shield/rounded-xl for medal */}
                     <div
-                      className={`flex h-12 w-12 items-center justify-center shadow-sm ${
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center shadow-sm ${
                         badge.kind === 'sticker' ? 'rounded-full' : 'rounded-2xl'
                       } ${badge.earned ? palette.emblem : 'bg-slate-200 text-slate-500'}`}
                     >
-                      <BadgeIcon iconKey={badge.iconKey} className="h-6 w-6" />
+                      <BadgeIcon iconKey={badge.iconKey} className="h-5.5 w-5.5" />
                     </div>
 
-                    <span className="text-[11px] font-bold text-slate-500">
+                    <span className="rounded-md bg-white/80 px-2 py-0.5 text-[11px] font-bold text-slate-600 border border-slate-200/70 shrink-0">
                       {badge.kind === 'medal' ? 'Medali' : 'Stiker'}
                     </span>
                   </div>
@@ -262,19 +262,19 @@ export function AchievementBadges({ results, targetScore, student }: Achievement
                     />
                   </div>
 
-                  <div className="flex items-center justify-between gap-1 text-[11px] font-bold">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] font-bold">
                     {badge.earned ? (
-                      <span className="inline-flex items-center gap-1 text-emerald-700">
+                      <span className="inline-flex items-center gap-1 text-emerald-700 whitespace-nowrap">
                         <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
                         <span>Diraih{unlockedLabel ? ` · ${unlockedLabel}` : ''}</span>
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-slate-500">
+                      <span className="inline-flex items-center gap-1 text-slate-500 whitespace-nowrap">
                         <Lock className="h-3 w-3 shrink-0" />
                         <span>Terkunci</span>
                       </span>
                     )}
-                    <span className="font-mono tabular-nums text-slate-700">
+                    <span className="font-mono tabular-nums text-slate-700 whitespace-nowrap">
                       {badge.progressLabel}
                     </span>
                   </div>

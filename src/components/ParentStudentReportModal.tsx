@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { getStudentCompletedSubjects, getStudentResults } from '../data/examSchedule';
 import { resolveStudentAvatar3d } from '../data/shopCatalog';
-import { SUBJECTS } from '../data/subjects';
+import { ALL_SUBJECTS, SUBJECTS, getSubjectById, getSubjectsForGrade, isSmpGrade } from '../data/subjects';
 import type { ParentConfig, QuizResultRecord, StudentProfile, SubjectId } from '../types/quiz';
 import { evaluateAchievements } from '../utils/achievements';
 import { computeFairSubjectXpSummary, getLevelInfo } from '../utils/leveling';
@@ -88,6 +88,27 @@ export function ParentStudentReportModal({
       .sort((a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
   }, [activeStudent, results, studentFilter, subjectFilter]);
 
+  const isSmpStudent = useMemo(() => {
+    if (activeStudent) return isSmpGrade(activeStudent.gradeId);
+    return (
+      filteredChronological.length > 0 &&
+      filteredChronological.every((r) => String(r.subjectId || '').startsWith('smp8-'))
+    );
+  }, [activeStudent, filteredChronological]);
+
+  const gradeSubjects = useMemo(() => {
+    if (activeStudent) return getSubjectsForGrade(activeStudent.gradeId);
+    const activeIds = new Set(results.map((r) => r.subjectId));
+    const matched = ALL_SUBJECTS.filter((s) => activeIds.has(s.id));
+    return matched.length > 0 ? matched : SUBJECTS;
+  }, [activeStudent, results]);
+
+  useEffect(() => {
+    if (subjectFilter !== 'all' && !gradeSubjects.some((s) => s.id === subjectFilter)) {
+      setSubjectFilter('all');
+    }
+  }, [gradeSubjects, subjectFilter]);
+
   const filteredNewestFirst = useMemo(
     () => [...filteredChronological].reverse(),
     [filteredChronological],
@@ -135,7 +156,7 @@ export function ParentStudentReportModal({
           return sum;
         })();
 
-    const levelMeta = activeStudent ? getLevelInfo(fairXp) : null;
+    const levelMeta = activeStudent ? getLevelInfo(fairXp, activeStudent.gradeId) : null;
     const badges = evaluateAchievements(
       activeStudent
         ? getStudentResults(activeStudent.name, activeStudent.id, results)
@@ -148,7 +169,7 @@ export function ParentStudentReportModal({
       ? getStudentCompletedSubjects(activeStudent.name, activeStudent.id, results).size
       : new Set(filteredChronological.map((r) => r.subjectId)).size;
 
-    const perSubject = SUBJECTS.map((subj) => {
+    const perSubject = gradeSubjects.map((subj) => {
       const list = filteredChronological.filter((r) => r.subjectId === subj.id);
       if (list.length === 0) {
         return {
@@ -209,7 +230,7 @@ export function ParentStudentReportModal({
       topStrong,
       topWeak,
     };
-  }, [activeStudent, filteredChronological, parentConfig.targetScore, results]);
+  }, [activeStudent, filteredChronological, gradeSubjects, parentConfig.targetScore, results]);
 
   // SVG Trend Chart Geometry (print-safe, deterministic coordinates)
   const svgTrend = useMemo(() => {
@@ -227,7 +248,7 @@ export function ParentStudentReportModal({
     const coords = pointsSlice.map((item, idx) => {
       const x = n === 1 ? padL + plotW / 2 : padL + (idx / Math.max(1, n - 1)) * plotW;
       const y = padT + (1 - Math.max(0, Math.min(100, item.score)) / 100) * plotH;
-      const subj = SUBJECTS.find((s) => s.id === item.subjectId);
+      const subj = getSubjectById(item.subjectId);
       return {
         x: Number(x.toFixed(1)),
         y: Number(y.toFixed(1)),
@@ -265,9 +286,13 @@ export function ParentStudentReportModal({
   );
 
   const reportSubjectLabel = useMemo(() => {
-    if (subjectFilter === 'all') return `Semua Mata Pelajaran (${SUBJECTS.length} Mapel)`;
-    return SUBJECTS.find((s) => s.id === subjectFilter)?.title || subjectFilter;
-  }, [subjectFilter]);
+    if (subjectFilter === 'all') {
+      return isSmpStudent
+        ? `Semua Modul Sains (${gradeSubjects.length} Modul)`
+        : `Semua Mata Pelajaran (${gradeSubjects.length} Mapel)`;
+    }
+    return getSubjectById(subjectFilter)?.title || subjectFilter;
+  }, [gradeSubjects.length, isSmpStudent, subjectFilter]);
 
   const reportSubjectAttempted = useMemo(
     () => reportStats.perSubject.filter((row) => row.attempts > 0),
@@ -359,7 +384,7 @@ export function ParentStudentReportModal({
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1.0" />
-<title>Rapor Belajar ${escapeHtml(titleName)} - Arena SUKMA4</title>
+<title>Rapor Belajar ${escapeHtml(titleName)} - ARENA SUKMA</title>
 <style>
   @page { size: A4 portrait; margin: 12mm 14mm; }
   body { font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; color: #0f172a; background: #f8fafc; margin: 0; padding: 24px; line-height: 1.5; }
@@ -392,18 +417,18 @@ export function ParentStudentReportModal({
     <button class="print-btn" onclick="window.print()">Cetak / Simpan PDF</button>
     <div class="head">
       <div>
-        <div class="kicker">ARENA SUKMA4 · RAPOR PERKEMBANGAN BELAJAR ASAS KELAS 4</div>
+        <div class="kicker">ARENA SUKMA · THE LEARNING ADVENTURE · RAPOR PERKEMBANGAN BELAJAR</div>
         <h1>Laporan Progres: ${escapeHtml(titleName)}</h1>
         <div class="meta">Cakupan: ${escapeHtml(reportSubjectLabel)} · Dicetak: ${escapeHtml(generatedDateText)} · Target KKM: ${parentConfig.targetScore}/100</div>
         ${
           activeStudent && reportStats.levelMeta
-            ? `<div class="meta" style="margin-top:4px;"><strong>Lv.${reportStats.levelMeta.level} (${escapeHtml(reportStats.levelMeta.title)})</strong> · ${reportStats.fairXp} XP Adil · ${activeStudent.coins} Koin · ${reportStats.completedSubjectsCount}/${SUBJECTS.length} Mapel · ${reportStats.earnedBadges}/${reportStats.totalBadges} Medali</div>`
+            ? `<div class="meta" style="margin-top:4px;"><strong>Lv.${reportStats.levelMeta.level} (${escapeHtml(reportStats.levelMeta.title)})</strong> · ${reportStats.fairXp} XP Adil · ${activeStudent.coins} Koin · ${reportStats.completedSubjectsCount}/${gradeSubjects.length} ${isSmpStudent ? 'Modul' : 'Mapel'} · ${reportStats.earnedBadges}/${reportStats.totalBadges} Medali</div>`
             : ''
         }
       </div>
       <div class="meta" style="text-align:right;">
         <div><strong>${escapeHtml(parentConfig.parentName)}</strong></div>
-        <div>MI Islamiyah Malang</div>
+        <div>${isSmpStudent ? 'Arena Olimpiade Sains SMP' : 'SUKMA Malang'}</div>
       </div>
     </div>
 
@@ -519,14 +544,16 @@ export function ParentStudentReportModal({
             </label>
 
             <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700">
-              <span>Mapel:</span>
+              <span>{isSmpStudent ? 'Modul:' : 'Mapel:'}</span>
               <select
                 value={subjectFilter}
                 onChange={(e) => setSubjectFilter(e.target.value as 'all' | SubjectId)}
                 className="min-h-[38px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-bold text-slate-900 focus:border-sky-500 focus:outline-none"
               >
-                <option value="all">Semua Mapel ({SUBJECTS.length})</option>
-                {SUBJECTS.map((s) => (
+                <option value="all">
+                  {isSmpStudent ? `Semua Modul (${gradeSubjects.length})` : `Semua Mapel (${gradeSubjects.length})`}
+                </option>
+                {gradeSubjects.map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.shortTitle}
                   </option>
@@ -597,12 +624,12 @@ export function ParentStudentReportModal({
           <div className="flex items-start gap-3.5">
             <img
               src="/pwa-192x192.png"
-              alt="Logo Arena SUKMA4"
+              alt="Logo ARENA SUKMA"
               className="h-14 w-14 rounded-2xl border border-slate-200 object-cover shrink-0"
             />
             <div className="space-y-1">
               <div className="text-[11px] font-bold uppercase tracking-wide text-sky-700">
-                Arena SUKMA4 · Rapor Perkembangan Belajar ASAS Kelas 4 SD/MI
+                ARENA SUKMA · THE LEARNING ADVENTURE · Rapor Perkembangan Belajar
               </div>
               <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">
                 {activeStudent ? `Laporan Belajar: ${activeStudent.name}` : 'Rekap Laporan Belajar Siswa'}
@@ -619,7 +646,7 @@ export function ParentStudentReportModal({
 
           <div className="text-left sm:text-right text-xs text-slate-600 shrink-0">
             <div className="font-bold text-slate-900">{parentConfig.parentName}</div>
-            <div>MI Islamiyah Malang</div>
+            <div>{isSmpStudent ? 'Arena Olimpiade Sains SMP' : 'SUKMA Malang'}</div>
           </div>
         </header>
 
@@ -647,7 +674,8 @@ export function ParentStudentReportModal({
                   <span>{activeStudent.coins} Koin</span>
                   <span aria-hidden="true">·</span>
                   <span>
-                    {reportStats.completedSubjectsCount}/{SUBJECTS.length} Mapel
+                    {reportStats.completedSubjectsCount}/{gradeSubjects.length}{' '}
+                    {isSmpStudent ? 'Modul' : 'Mapel'}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
@@ -1092,7 +1120,7 @@ export function ParentStudentReportModal({
           <div className="space-y-1 max-w-md">
             <div className="font-bold text-slate-800">Catatan Evaluasi Orang Tua / Wali</div>
             <p className="leading-relaxed">
-              Rapor ini dihasilkan otomatis oleh sistem Arena SUKMA4 berdasarkan catatan sesi quiz validasi server dan skor KKM {parentConfig.targetScore}/100.
+              Rapor ini dihasilkan otomatis oleh sistem ARENA SUKMA berdasarkan catatan sesi quiz validasi server dan target KKM {parentConfig.targetScore}/100.
             </p>
           </div>
           <div className="text-left sm:text-right shrink-0">

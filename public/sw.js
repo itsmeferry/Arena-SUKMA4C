@@ -1,5 +1,5 @@
-const CACHE_NAME = 'arena-sukma4-shell-v3';
-const FONT_CACHE_NAME = 'arena-sukma4-fonts-v1';
+const CACHE_NAME = 'arena-sukma-shell-v13';
+const FONT_CACHE_NAME = 'arena-sukma-fonts-v2';
 
 const APP_SHELL_ASSETS = [
   '/',

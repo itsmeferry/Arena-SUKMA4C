@@ -1,6 +1,6 @@
 {
-  "name": "Arena SUKMA4 · Petualangan Kisi-Kisi Kelas 4 SD",
-  "description": "Quiz interaktif gamifikasi untuk siswa kelas 4 SD/MI berisi 14 mata pelajaran lengkap dengan pembahasan langkah demi langkah, papan peringkat tiap mapel, grafik perkembangan, dan lencana prestasi untuk pantauan orang tua.",
+  "name": "ARENA SUKMA · THE LEARNING ADVENTURE",
+  "description": "ARENA SUKMA — THE LEARNING ADVENTURE. Belajar Lebih Seru, Raih Prestasi Lebih Tinggi! Platform petualangan belajar 3D dengan SUKMA World, SUKMA Academy, Arena Ujian, Avatar & Pet 3D, serta Portal Orang Tua & Guru.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

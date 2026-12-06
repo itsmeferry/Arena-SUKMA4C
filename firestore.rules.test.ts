@@ -27,6 +27,7 @@ export function verifyRulesStructuralAssertions(): boolean {
     'isValidId(',
     'isValidStudent(',
     'isValidResult(',
+    'isValidLearning(',
     'isValidConfig(',
     'email_verified == true',
     'affectedKeys().hasOnly(',

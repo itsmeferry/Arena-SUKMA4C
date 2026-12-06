@@ -1,4 +1,5 @@
-import { SUBJECTS } from '../data/subjects';
+import { SMP8_SUBJECTS, SUBJECTS, isSmpGrade } from '../data/subjects';
+import { SUNDAY_FULL_STAGE_IDS, isSundayAllStagesCleared } from '../data/sundayEvent';
 import type { QuizResultRecord, StudentProfile, SubjectId } from '../types/quiz';
 import { computeFairSubjectXpSummary, getLevelInfo } from './leveling';
 
@@ -72,7 +73,9 @@ export function evaluateAchievements(
   results: QuizResultRecord[],
   targetScore: number = 80,
   student?: StudentProfile | null,
+  gradeIdOverride?: string | null,
 ): AchievementBadge[] {
+  const isSmp = isSmpGrade(gradeIdOverride ?? student?.gradeId);
   const chronological = [...results].sort(
     (a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime(),
   );
@@ -82,7 +85,7 @@ export function evaluateAchievements(
   const fairTotalXp =
     totalSessions > 0 ? fairSummary.totalFairXp : Math.max(0, student?.totalXp || 0);
   const totalXp = fairTotalXp;
-  const levelInfo = getLevelInfo(fairTotalXp);
+  const levelInfo = getLevelInfo(fairTotalXp, isSmp ? 'smp-8' : 'sd-4');
   const completedXpSubjectCount = fairSummary.completedXpSubjects.length;
 
   const findFairXpUnlockTime = (minXp: number): string | null => {
@@ -117,7 +120,9 @@ export function evaluateAchievements(
     (r) => r.levelId === 'boss' && r.score >= 60,
   );
 
-  const regularChronological = chronological.filter((r) => r.subjectId !== 'event-minggu');
+  const regularChronological = chronological.filter(
+    (r) => r.subjectId !== 'event-minggu' && r.subjectId !== 'misi-jumat',
+  );
   const passedSubjects = new Set(
     regularChronological
       .filter((r) => r.score >= 75)
@@ -197,8 +202,19 @@ export function evaluateAchievements(
     'frame_royal_batik',
   ].filter((id) => unlockedSet.has(id)).length;
   const viralEmoteCount = VIRAL_EMOTE_ITEM_IDS.filter((id) => unlockedSet.has(id)).length;
+  const sundayClearedArr = student?.clearedLevels?.['event-minggu'] || [];
+  const passedSundayStagesCount = SUNDAY_FULL_STAGE_IDS.filter(
+    (stageId) =>
+      sundayClearedArr.includes(stageId) ||
+      chronological.some(
+        (r) => r.subjectId === 'event-minggu' && r.levelId === stageId && r.score >= 60,
+      ),
+  ).length;
+  const allSundayStagesCleared =
+    passedSundayStagesCount >= SUNDAY_FULL_STAGE_IDS.length ||
+    isSundayAllStagesCleared(sundayClearedArr);
 
-  return [
+  const badges: AchievementBadge[] = [
     {
       id: 'first-step',
       kind: 'sticker',
@@ -575,8 +591,10 @@ export function evaluateAchievements(
     {
       id: 'crown-monarch',
       kind: 'medal',
-      title: 'Bangsawan Podium SUKMA',
-      criteria: 'Kumpulkan minimal 2 koleksi kerajaan: Mahkota Raja, Bingkai Agung, atau Panggung Emas.',
+      title: isSmp ? 'Bangsawan Podium Juara' : 'Bangsawan Podium SUKMA',
+      criteria: isSmp
+        ? 'Kumpulkan minimal 2 koleksi kerajaan: Mahkota Raja, Bingkai Agung, atau Bingkai Batik Emas.'
+        : 'Kumpulkan minimal 2 koleksi kerajaan: Mahkota Raja, Bingkai Agung, atau Panggung Emas.',
       earned: monarchCount >= 2,
       currentProgress: Math.min(2, monarchCount),
       targetProgress: 2,
@@ -693,7 +711,9 @@ export function evaluateAchievements(
       id: 'level-13-diamond',
       kind: 'medal',
       title: 'Lencana Berlian Lv.13',
-      criteria: 'Naik ke Level 13 (Mahaguru Kelas 4) dengan minimal 9.500 XP adil.',
+      criteria: isSmp
+        ? 'Naik ke Level 13 (Mahaguru Kelas 8) dengan minimal 9.500 XP adil.'
+        : 'Naik ke Level 13 (Mahaguru Kelas 4) dengan minimal 9.500 XP adil.',
       earned: levelInfo.level >= 13,
       currentProgress: Math.min(9500, totalXp),
       targetProgress: 9500,
@@ -706,7 +726,7 @@ export function evaluateAchievements(
       id: 'level-15-legend',
       kind: 'medal',
       title: 'Mahkota Legenda Lv.15',
-      criteria: 'Capai Level puncak Lv.15 (Legenda Para Juara ASAS) dengan 11.000+ XP adil.',
+      criteria: 'Capai Level puncak Lv.15 (Legenda Para Juara Arena) dengan 11.000+ XP adil.',
       earned: levelInfo.level >= 15,
       currentProgress: Math.min(11000, totalXp),
       targetProgress: 11000,
@@ -715,7 +735,53 @@ export function evaluateAchievements(
       palette: 'rose',
       iconKey: 'crown',
     },
+    {
+      id: 'sunday-champion',
+      kind: 'medal',
+      title: 'Penakluk Minggu Berkah',
+      criteria:
+        'Selesaikan seluruh Pos 1 sampai Pos 5 (Bos) pada Event Spesial Minggu Berkah Koin (nilai >= 60) untuk membuka hadiah langka mingguan.',
+      earned: allSundayStagesCleared,
+      currentProgress: Math.min(SUNDAY_FULL_STAGE_IDS.length, passedSundayStagesCount),
+      targetProgress: SUNDAY_FULL_STAGE_IDS.length,
+      progressLabel: `${Math.min(SUNDAY_FULL_STAGE_IDS.length, passedSundayStagesCount)}/${SUNDAY_FULL_STAGE_IDS.length} Pos Minggu`,
+      unlockedAt: allSundayStagesCleared
+        ? findFirstUnlockTime(
+            chronological,
+            (r) => r.subjectId === 'event-minggu' && r.levelId === 'boss' && r.score >= 60,
+          ) || student?.createdAt || null
+        : null,
+      palette: 'amber',
+      iconKey: 'crown',
+    },
   ];
+
+  if (isSmp) {
+    const SMP_HIDDEN_IDS = new Set([
+      'pai-mulok-star',
+      'grand-champion-14',
+      'sunday-champion',
+      'subject-all-questions-7',
+      'subject-all-questions-14',
+      'all-rounder-5',
+      'umum-explorer',
+    ]);
+    const smpFiltered = badges
+      .filter((b) => !SMP_HIDDEN_IDS.has(b.id))
+      .map((b) => {
+        if (b.id === 'subject-all-questions-4') {
+          return {
+            ...b,
+            title: 'Juara 4 Modul OSN IPA SMP',
+            criteria: `Tuntaskan seluruh 4 Modul OSN IPA SMP (${SMP8_SUBJECTS.length} Modul lengkap).`,
+          };
+        }
+        return b;
+      });
+    return smpFiltered;
+  }
+
+  return badges;
 }
 
 /**
@@ -736,7 +802,7 @@ export function detectEarnedAchievementIds(
 
   if (student?.achievements) {
     for (const id of student.achievements) {
-      if (id) idSet.add(id);
+      if (id && id !== 'sunday-champion') idSet.add(id);
     }
   }
   if (latestRecord) {
@@ -745,6 +811,9 @@ export function detectEarnedAchievementIds(
     }
     if (latestRecord.score === 100) {
       idSet.add('perfect-100');
+    }
+    if (isSundayAllStagesCleared(student?.clearedLevels?.['event-minggu'])) {
+      idSet.add('sunday-champion');
     }
     idSet.add('tunas-penjelajah');
     idSet.add('first-step');

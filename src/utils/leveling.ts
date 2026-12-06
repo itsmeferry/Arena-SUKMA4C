@@ -2,6 +2,8 @@ import type { LevelId, QuizResultRecord } from '../types/quiz';
 import { getTodayJakartaIso } from '../data/examSchedule';
 import { SUNDAY_EVENT_ID, SUNDAY_EVENT_MAX_COINS } from '../data/sundayEvent';
 
+const FRIDAY_EVENT_ID = 'misi-jumat';
+
 export type LevelBadgeTier =
   | 'starter'
   | 'bronze'
@@ -210,6 +212,8 @@ export interface StudentLevelInfo {
   xpRemainingToNext: number;
   progressPct: number;
   isMaxLevel: boolean;
+  maxTierMinXp: number;
+  bankedOverflowXp: number;
   colorHex: string;
   bgClass: string;
   textClass: string;
@@ -217,7 +221,22 @@ export interface StudentLevelInfo {
   unlockedLevelBadges: LevelTierMeta[];
 }
 
-export function getLevelInfo(rawXp: number): StudentLevelInfo {
+const SMP_TIER_OVERRIDES: Record<number, { title: string; badgeName: string }> = {
+  6: { title: 'Bintang Fokus Sains', badgeName: 'Lencana Bintang Fokus' },
+  7: { title: 'Panglima 2 Modul Sains', badgeName: 'Lencana Perak Lv.7' },
+  11: { title: 'Kesatria Sains', badgeName: 'Lencana Kesatria Sains' },
+  13: { title: 'Mahaguru Kelas 8', badgeName: 'Lencana Berlian Lv.13' },
+  14: { title: 'Grandmaster Sains', badgeName: 'Lencana Grandmaster Lv.14' },
+};
+
+function resolveTierForGrade(tier: LevelTierMeta, gradeId?: string | null): LevelTierMeta {
+  const isSmp = String(gradeId || '').toLowerCase().startsWith('smp');
+  if (!isSmp) return tier;
+  const ov = SMP_TIER_OVERRIDES[tier.level];
+  return ov ? { ...tier, title: ov.title, badgeName: ov.badgeName } : tier;
+}
+
+export function getLevelInfo(rawXp: number, gradeId?: string | null): StudentLevelInfo {
   const currentXp = Math.max(0, Math.round(Number(rawXp) || 0));
   let activeTier = LEVEL_TIERS[0];
   for (const tier of LEVEL_TIERS) {
@@ -227,9 +246,13 @@ export function getLevelInfo(rawXp: number): StudentLevelInfo {
       break;
     }
   }
+  activeTier = resolveTierForGrade(activeTier, gradeId);
 
-  const nextLevel = LEVEL_TIERS.find((t) => t.level === activeTier.level + 1) || null;
+  const rawNextLevel = LEVEL_TIERS.find((t) => t.level === activeTier.level + 1) || null;
+  const nextLevel = rawNextLevel ? resolveTierForGrade(rawNextLevel, gradeId) : null;
   const isMaxLevel = !nextLevel;
+  const maxTierMinXp = LEVEL_TIERS[LEVEL_TIERS.length - 1].minXp;
+  const bankedOverflowXp = isMaxLevel ? Math.max(0, currentXp - activeTier.minXp) : 0;
   const xpIntoLevel = Math.max(0, currentXp - activeTier.minXp);
   const xpNeededForNext = nextLevel ? Math.max(1, nextLevel.minXp - activeTier.minXp) : 1;
   const xpRemainingToNext = nextLevel ? Math.max(0, nextLevel.minXp - currentXp) : 0;
@@ -250,11 +273,15 @@ export function getLevelInfo(rawXp: number): StudentLevelInfo {
     xpRemainingToNext,
     progressPct,
     isMaxLevel,
+    maxTierMinXp,
+    bankedOverflowXp,
     colorHex: activeTier.colorHex,
     bgClass: activeTier.bgClass,
     textClass: activeTier.textClass,
     borderClass: activeTier.borderClass,
-    unlockedLevelBadges: LEVEL_TIERS.filter((t) => currentXp >= t.minXp),
+    unlockedLevelBadges: LEVEL_TIERS.filter((t) => currentXp >= t.minXp).map((t) =>
+      resolveTierForGrade(t, gradeId),
+    ),
   };
 }
 
@@ -316,7 +343,13 @@ export function computeFairSubjectXpSummary(
   const completedSet = new Set<string>();
 
   for (const r of chronological) {
-    if (!r.subjectId || r.subjectId === SUNDAY_EVENT_ID || completedSet.has(r.subjectId)) continue;
+    if (
+      !r.subjectId ||
+      r.subjectId === SUNDAY_EVENT_ID ||
+      r.subjectId === FRIDAY_EVENT_ID ||
+      completedSet.has(r.subjectId)
+    )
+      continue;
     const stageId = inferStageIdFromResult(r);
     const list = awardedStagesBySubject[r.subjectId] || [];
     if (list.includes(stageId)) continue;
@@ -358,6 +391,14 @@ export function checkXpEligibilityForAttempt(
       reason: 'subject_completed',
       message:
         'Event Minggu fokus panen Koin (maks 5.000 koin) & Diskon Toko Avatar sesuai Level tanpa menambah XP.',
+    };
+  }
+  if (subjectId === FRIDAY_EVENT_ID) {
+    return {
+      eligible: false,
+      reason: 'subject_completed',
+      message:
+        'Misi Mystery Drop Jum’at fokus membuka hadiah Langka / Eksklusif mingguan & koin bonus.',
     };
   }
   const summary = computeFairSubjectXpSummary(studentResults);
@@ -498,6 +539,7 @@ export function normalizeStudentAttemptsFairXpAndCoins<T extends FairAnnotatedAt
     const stageId = inferStageIdFromResult(item);
     const subjId = item.subjectId || '';
     const isSundayEvent = subjId === SUNDAY_EVENT_ID;
+    const isFridayEvent = subjId === FRIDAY_EVENT_ID;
     const score = Math.max(0, Math.min(100, Math.round(Number(item.score) || 0)));
 
     // XP status evaluation
@@ -513,7 +555,7 @@ export function normalizeStudentAttemptsFairXpAndCoins<T extends FairAnnotatedAt
     let xpStatus: 'completed_first_attempt' | 'repeat_no_xp' = 'completed_first_attempt';
     let xpCappedReason: 'stage_claimed' | 'subject_completed' | undefined;
 
-    if (isSundayEvent) {
+    if (isSundayEvent || isFridayEvent) {
       xpStatus = 'repeat_no_xp';
       xpCappedReason = 'subject_completed';
       if ((item.xpEarned || 0) !== 0) xpNormalizedCount++;
@@ -566,6 +608,8 @@ export function normalizeStudentAttemptsFairXpAndCoins<T extends FairAnnotatedAt
       } else if (item.coinsCappedReason === 'event_cap_5000' || usedToday + fairCoins >= SUNDAY_EVENT_MAX_COINS) {
         coinsCappedReason = 'event_cap_5000';
       }
+    } else if (isFridayEvent) {
+      fairCoins = Math.min(recordedCoins, 300);
     } else {
       const stageCoinKey = `${subjId}:${stageId}`;
       const hasKomplitCoin = seenCoinStages.has(`${subjId}:komplit`);

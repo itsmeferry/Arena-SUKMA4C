@@ -14,7 +14,7 @@ import {
   YAxis,
 } from 'recharts';
 import { BarChart3, Play, TrendingDown, TrendingUp } from 'lucide-react';
-import { SUBJECTS } from '../data/subjects';
+import { ALL_SUBJECTS, getSubjectById } from '../data/subjects';
 import type { QuizResultRecord, SubjectId } from '../types/quiz';
 
 interface PerformanceChartProps {
@@ -120,6 +120,16 @@ export function PerformanceChart({
       .sort((a, b) => new Date(a.completedAt).getTime() - new Date(b.completedAt).getTime());
   }, [results, selectedSubject, selectedStudent]);
 
+  const dropdownSubjects = useMemo(() => {
+    const scoped =
+      selectedStudent === 'all'
+        ? results
+        : results.filter((r) => r.studentName.trim() === selectedStudent);
+    const activeIds = new Set(scoped.map((r) => r.subjectId));
+    const matched = ALL_SUBJECTS.filter((s) => activeIds.has(s.id));
+    return matched.length > 0 ? matched : ALL_SUBJECTS;
+  }, [results, selectedStudent]);
+
   // Determine which subjects appear in the current slice (max 6 series for readability in multi-subject line chart)
   const activeSubjectConfigs = useMemo(() => {
     const counts = new Map<SubjectId, number>();
@@ -128,13 +138,13 @@ export function PerformanceChart({
       const sid = r.subjectId as SubjectId;
       counts.set(sid, (counts.get(sid) || 0) + 1);
     }
-    return SUBJECTS.filter((s) => counts.has(s.id));
+    return ALL_SUBJECTS.filter((s) => counts.has(s.id));
   }, [filteredResults]);
 
   // Chronological timeline data: each point carries overall score + per-subject score column
   const trendData = useMemo(() => {
     return filteredResults.map((r, idx) => {
-      const subj = SUBJECTS.find((s) => s.id === r.subjectId);
+      const subj = getSubjectById(r.subjectId);
       const shortDate = new Date(r.completedAt).toLocaleDateString('id-ID', {
         day: '2-digit',
         month: 'short',
@@ -173,7 +183,7 @@ export function PerformanceChart({
       bySubj.set(sid, arr);
     }
 
-    return SUBJECTS.filter((s) => bySubj.has(s.id)).map((s) => {
+    return ALL_SUBJECTS.filter((s) => bySubj.has(s.id)).map((s) => {
       const list = bySubj.get(s.id)!;
       const avgScore = Math.round(list.reduce((sum, x) => sum + x.score, 0) / list.length);
       const bestScore = Math.max(...list.map((x) => x.score));
@@ -255,7 +265,7 @@ export function PerformanceChart({
                   className="min-h-[38px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-900 focus:border-sky-500 focus:outline-none"
                 >
                   <option value="all">Semua Mapel ({activeSubjectConfigs.length} aktif)</option>
-                  {SUBJECTS.map((s) => (
+                  {dropdownSubjects.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.shortTitle}
                     </option>
@@ -334,7 +344,7 @@ export function PerformanceChart({
             <div className="pt-1">
               <button
                 type="button"
-                onClick={() => onStartQuiz('matematika')}
+                onClick={() => onStartQuiz(dropdownSubjects[0]?.id || 'matematika')}
                 className="min-h-[46px] rounded-xl bg-sky-600 px-5 py-2.5 font-display text-sm font-bold text-white inline-flex items-center gap-2 hover:bg-sky-700 transition"
               >
                 <Play className="h-4 w-4 fill-white" />

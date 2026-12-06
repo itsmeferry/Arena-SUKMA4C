@@ -2,10 +2,13 @@ import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
+  CalendarCheck2,
   CheckCircle2,
   Coins,
   Compass,
   Play,
+  ShieldCheck,
   Sparkles,
   Trophy,
   UserCheck,
@@ -14,21 +17,33 @@ import {
 import { MASCOT_OWL_IMAGE } from '../data/subjects';
 import { sfx } from '../utils/sound';
 
+export type WalkthroughTargetSection =
+  | 'profil'
+  | 'world'
+  | 'academy'
+  | 'mapel'
+  | 'event-selesai'
+  | 'peringkat';
+
 interface StudentWalkthroughProps {
   isOpen: boolean;
   isRegistered: boolean;
+  isSmp?: boolean;
   onClose: () => void;
   onOpenShop?: () => void;
+  onFocusHomeSection?: (section: WalkthroughTargetSection) => void;
 }
 
 interface WalkthroughStep {
   id: string;
   targetId: string;
+  focusSection?: WalkthroughTargetSection;
   stepLabel: string;
   title: string;
   description: string;
   tip: string;
-  icon: 'profile' | 'quiz' | 'shop' | 'leaderboard';
+  actionLabel?: string;
+  icon: 'profile' | 'world' | 'academy' | 'quiz' | 'shop' | 'leaderboard';
 }
 
 interface SpotlightRect {
@@ -41,8 +56,10 @@ interface SpotlightRect {
 export function StudentWalkthrough({
   isOpen,
   isRegistered,
+  isSmp = false,
   onClose,
   onOpenShop,
+  onFocusHomeSection,
 }: StudentWalkthroughProps) {
   const [stepIndex, setStepIndex] = useState(0);
   const [spotlightRect, setSpotlightRect] = useState<SpotlightRect | null>(null);
@@ -51,48 +68,76 @@ export function StudentWalkthrough({
     {
       id: 'profile',
       targetId: 'profil-pemain',
-      stepLabel: 'Langkah 1 dari 4 · Profil & Avatar 3D',
+      focusSection: 'profil',
+      stepLabel: 'Langkah 1 dari 6 · Kelas, Username & PIN',
       title: isRegistered
-        ? 'Ini Kartu Profil & Koleksimu!'
-        : 'Buat Nama & Avatar 3D Pertamamu!',
+        ? 'Profil & PIN Keamanan Akunmu'
+        : 'Pilih Kelas, Buat Username & PIN Login!',
       description: isRegistered
-        ? 'Di bagian ini kamu bisa memantau jumlah Koin Belajar saat ini, total XP, Badge Mapel yang berhasil diraih, serta melihat Avatar 3D milikmu.'
-        : 'Ketik namamu, atur warna, rambut, baju, & ekspresi Avatar 3D sesukamu, lalu tekan "Buat Profil & Kunci Username". Profilmu akan terkunci aman agar tidak tertukar dengan teman lain.',
+        ? 'Di bagian atas & menu Profil, kamu bisa memantau Level, Koin, XP Adil, serta membuat atau memperbarui PIN Login 4–6 digit agar akunmu selalu aman.'
+        : 'Mulai dengan memilih kelas belajarmu (Kelas 4 SD atau Kelas 8 SMP), lalu buat Username, PIN Login 4–6 digit, dan atur Avatar 3D awalmu!',
       tip: isRegistered
-        ? 'Klik "Gaya 3D" atau "Bingkai" di kartu profil kapan saja untuk mengubah tampilan avatarmu.'
-        : 'Ingin gaya instan? Coba tekan tombol "Acak Gaya" di bawah preview Avatar 3D!',
+        ? 'Ingat selalu PIN Login 4–6 digitmu agar mudah masuk kembali dari HP atau browser lain.'
+        : 'Pilih kelas dengan teliti di Langkah 1 karena materi & peta 3D akan disesuaikan untukmu.',
       icon: 'profile',
     },
     {
-      id: 'quiz',
-      targetId: 'jadwal-ujian',
-      stepLabel: 'Langkah 2 dari 4 · Cara Memulai Kuis',
-      title: 'Pilih Mapel & Taklukkan Peta Level!',
+      id: 'world',
+      targetId: isRegistered ? 'home-hero-stage' : 'profil-pemain',
+      focusSection: 'world',
+      stepLabel: 'Langkah 2 dari 6 · Peta Dunia 3D',
+      title: isSmp ? 'Jelajahi Peta Sains 3D' : 'Jelajahi Pulau SUKMA World 3D',
+      description: isSmp
+        ? 'Klik "Jelajahi Sekarang" atau menu "Jelajahi" di samping untuk berkeliling pulau sains 3D dan masuk langsung ke modul OSN IPA!'
+        : 'Klik "Jelajahi Sekarang" di Panggung Utama untuk berkeliling 6 pulau SUKMA World 3D interaktif dan menemukan pos latihan di tiap pulau!',
+      tip: 'Setiap pulau punya tema unik dan penanda progres bintang yang sudah kamu raih.',
+      icon: 'world',
+    },
+    {
+      id: 'academy',
+      targetId: 'home-hub-tabs',
+      focusSection: 'academy',
+      stepLabel: 'Langkah 3 dari 6 · Pusat Materi Academy',
+      title: isSmp ? 'Pelajari Konsep OSN di Academy' : 'Belajar Ringkas di SUKMA Academy',
       description:
-        'Lihat jadwal ujian di bagian ini atau gulir ke Daftar Mapel. Ketuk tombol "Main" pada mapel yang sudah terbuka! Di dalam kuis, selesaikan Pos 1, Pos 2, Pos 3, hingga Pos Bos Akhir untuk meraih Bintang, XP, Badge Mapel, dan Koin.',
-      tip: 'Selesaikan mapel jadwal hari sebelumnya dulu supaya ujian hari berikutnya ikut terbuka!',
+        'Sebelum bertanding kuis, buka menu "Belajar" untuk membaca rangkuman konsep kilat! Menuntaskan 1 topik bacaan langsung memberimu bonus +50 XP.',
+      tip: 'Jika ada soal yang sulit saat ujian, kamu bisa langsung loncat ke topik Academy terkait.',
+      icon: 'academy',
+    },
+    {
+      id: 'quiz',
+      targetId: 'home-hub-panel',
+      focusSection: 'mapel',
+      stepLabel: 'Langkah 4 dari 6 · Cara Main Kuis & Mapel',
+      title: 'Pilih Mapel di Hub Beranda & Taklukkan Pos!',
+      description:
+        'Menu Beranda kini ringkas dengan tab khusus! Pilih tab "Mapel & Jadwal" untuk melihat ujian hari ini, klik "Main", lalu taklukkan Pos 1 hingga Pos Bos untuk panen Koin, XP, dan Badge.',
+      tip: 'Selesaikan mapel jadwal sebelumnya (atau Modul 1–4 berurutan di SMP) supaya tahap berikutnya terbuka.',
       icon: 'quiz',
     },
     {
       id: 'shop',
-      targetId: isRegistered ? 'btn-toko-koin' : 'profil-pemain',
-      stepLabel: 'Langkah 3 dari 4 · Cara Menggunakan Toko Koin',
-      title: 'Tukar Koin di Toko Avatar & Cek Riwayatnya!',
+      targetId: isRegistered ? 'btn-toko-koin' : 'home-hub-tabs',
+      focusSection: 'event-selesai',
+      stepLabel: 'Langkah 5 dari 6 · Studio 360°, Toko & Event Selesai',
+      title: 'Studio Avatar 360°, Event Aktif & Event Selesai',
       description:
-        'Setiap menjawab benar, menjaga combo streak, atau menaikkan nilai, kamu akan mendapat Koin! Buka "Toko Avatar" di pojok kanan atas untuk membeli Topi 3D, Kacamata, Kostum Baju, Sayap/Jetpack, Bingkai Eksklusif, sekaligus melihat riwayat dari mapel mana saja koinmu terkumpul.',
+        'Tukarkan koin hasil belajarmu di Toko Avatar (Topi, Sayap, Pet, Joget, Bingkai)! Di Beranda juga tersedia tab "Event & Selesai" untuk mengecek event aktif maupun arsip event yang sudah berakhir.',
       tip: isRegistered
-        ? 'Kamu bisa langsung menekan tombol "Coba Buka Toko Koin" di bawah untuk melihat isi toko & riwayat koinmu.'
-        : 'Setelah membuat profil di Langkah 1, tombol "Toko Avatar (Koin)" akan muncul di pojok kanan atas.',
+        ? 'Kamu bisa langsung menekan tombol "Buka Toko Avatar" di bawah atau cek menu Event Selesai.'
+        : 'Setelah membuat profil, tombol Studio & Toko Koin aktif di HUD atas.',
+      actionLabel: isRegistered ? 'Coba Buka Toko Avatar' : undefined,
       icon: 'shop',
     },
     {
       id: 'leaderboard',
-      targetId: 'papan-peringkat',
-      stepLabel: 'Langkah 4 dari 4 · Papan Peringkat',
-      title: 'Naik ke Podium Para Juara!',
+      targetId: 'home-hub-panel',
+      focusSection: 'peringkat',
+      stepLabel: 'Langkah 6 dari 6 · Podium Juara 3D',
+      title: 'Tampil di Podium Para Juara!',
       description:
-        'Avatar 3D dan koleksi Badge Mapel-mu akan tampil gagah di Podium Para Juara dan Papan Peringkat! Gunakan dropdown filter di pojok kanan atas Papan Peringkat untuk melihat Peringkat Gabungan Semua Mapel atau memilih mapel tertentu.',
-      tip: 'Kerjakan lebih banyak mapel agar Total Skor Gabunganmu makin tinggi!',
+        'Buka tab "Peringkat & Koleksi" di Beranda atau klik Leaderboard di dok bawah untuk melihat posisimu di Podium 3D, lengkap dengan filter per mapel!',
+      tip: 'Nilai tinggi + combo streak terjaga di setiap mapel membuat total poin peringkatmu melonjak!',
       icon: 'leaderboard',
     },
   ];
@@ -106,8 +151,14 @@ export function StudentWalkthrough({
       return;
     }
 
+    if (currentStep.focusSection) {
+      onFocusHomeSection?.(currentStep.focusSection);
+    }
+
     const updateRect = () => {
-      const el = document.getElementById(currentStep.targetId);
+      const el =
+        document.getElementById(currentStep.targetId) ||
+        document.getElementById('profil-pemain');
       if (!el) {
         setSpotlightRect(null);
         return;
@@ -126,22 +177,27 @@ export function StudentWalkthrough({
       });
     };
 
-    const el = document.getElementById(currentStep.targetId);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
+    const scrollTimer = window.setTimeout(() => {
+      const el =
+        document.getElementById(currentStep.targetId) ||
+        document.getElementById('profil-pemain');
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      updateRect();
+    }, 90);
 
-    updateRect();
-    const timers = [120, 300, 520, 750].map((ms) => setTimeout(updateRect, ms));
+    const timers = [150, 320, 560].map((ms) => setTimeout(updateRect, ms));
     window.addEventListener('scroll', updateRect, { passive: true });
     window.addEventListener('resize', updateRect);
 
     return () => {
+      clearTimeout(scrollTimer);
       timers.forEach(clearTimeout);
       window.removeEventListener('scroll', updateRect);
       window.removeEventListener('resize', updateRect);
     };
-  }, [isOpen, stepIndex, currentStep.targetId]);
+  }, [isOpen, stepIndex, currentStep.targetId, currentStep.focusSection, onFocusHomeSection]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -163,9 +219,11 @@ export function StudentWalkthrough({
     spotlightRect.top > window.innerHeight * 0.45;
 
   const renderStepIcon = () => {
-    if (currentStep.icon === 'profile') return <UserCheck className="h-4 w-4 text-sky-600" />;
-    if (currentStep.icon === 'quiz') return <Play className="h-4 w-4 text-emerald-600" />;
-    if (currentStep.icon === 'shop') return <Coins className="h-4 w-4 text-amber-600" />;
+    if (currentStep.icon === 'profile') return <ShieldCheck className="h-4 w-4 text-sky-600" />;
+    if (currentStep.icon === 'world') return <Compass className="h-4 w-4 text-indigo-600" />;
+    if (currentStep.icon === 'academy') return <BookOpen className="h-4 w-4 text-emerald-600" />;
+    if (currentStep.icon === 'quiz') return <Play className="h-4 w-4 text-sky-600" />;
+    if (currentStep.icon === 'shop') return <CalendarCheck2 className="h-4 w-4 text-amber-600" />;
     return <Trophy className="h-4 w-4 text-amber-600" />;
   };
 
@@ -174,9 +232,9 @@ export function StudentWalkthrough({
       className="fixed inset-0 z-[60]"
       role="dialog"
       aria-modal="true"
-      aria-label="Tur Panduan Interaktif Arena Kisi-Kisi"
+      aria-label="Tur Panduan Interaktif ARENA SUKMA"
     >
-      {/* Click-blocker backdrop (dimmed via spotlight boxShadow when target exists, or full tint fallback) */}
+      {/* Click-blocker backdrop */}
       <div
         className={`fixed inset-0 ${spotlightRect ? 'bg-transparent' : 'bg-slate-950/60'}`}
         onClick={onClose}
@@ -199,7 +257,7 @@ export function StudentWalkthrough({
 
       {/* Floating Kak Kiko Guide Card */}
       <div
-        className={`fixed z-[70] inset-x-3 sm:inset-x-auto sm:right-6 sm:w-[440px] max-h-[82vh] overflow-y-auto rounded-3xl border-2 border-sky-200 bg-white p-5 shadow-2xl space-y-4 transition-all duration-300 ${
+        className={`fixed z-[70] inset-x-3 sm:inset-x-auto sm:right-6 sm:w-[460px] max-h-[82vh] overflow-y-auto rounded-3xl border-2 border-sky-200 bg-white p-5 shadow-2xl space-y-4 transition-all duration-300 ${
           placeCardAtTop ? 'top-20' : 'bottom-4 sm:bottom-6'
         }`}
       >
@@ -213,8 +271,8 @@ export function StudentWalkthrough({
             />
             <div className="min-w-0">
               <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-sky-700">
-                <Compass className="h-3.5 w-3.5 shrink-0" />
-                <span>Tur Panduan Kak Kiko</span>
+                <UserCheck className="h-3.5 w-3.5 shrink-0" />
+                <span>Tur Panduan Interaktif</span>
               </div>
               <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500">
                 {renderStepIcon()}
@@ -233,12 +291,12 @@ export function StudentWalkthrough({
             className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-600 hover:bg-slate-100 shrink-0"
           >
             <X className="h-3.5 w-3.5" />
-            <span>Lewati</span>
+            <span>Tutup</span>
           </button>
         </div>
 
-        {/* Clickable Step Indicators */}
-        <div className="grid grid-cols-4 gap-1.5" role="tablist" aria-label="Langkah Tur Panduan">
+        {/* Clickable 6-Step Progress Bars */}
+        <div className="grid grid-cols-6 gap-1.5" role="tablist" aria-label="Langkah Tur Panduan">
           {steps.map((s, idx) => {
             const active = idx === stepIndex;
             const completed = idx < stepIndex;
@@ -252,7 +310,7 @@ export function StudentWalkthrough({
                   sfx.playTap();
                   setStepIndex(idx);
                 }}
-                className={`h-2 rounded-full transition-all ${
+                className={`h-2.5 rounded-full transition-all ${
                   active
                     ? 'bg-sky-600'
                     : completed
@@ -291,7 +349,7 @@ export function StudentWalkthrough({
             className="w-full min-h-[42px] rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-2 font-display text-xs sm:text-sm font-bold text-amber-950 hover:bg-amber-100 inline-flex items-center justify-center gap-2 transition"
           >
             <Coins className="h-4 w-4 text-amber-600" />
-            <span>Coba Buka Toko Koin Sekarang</span>
+            <span>{currentStep.actionLabel || 'Coba Buka Toko Avatar Sekarang'}</span>
           </button>
         )}
 
@@ -304,7 +362,7 @@ export function StudentWalkthrough({
               sfx.playTap();
               setStepIndex((i) => Math.max(0, i - 1));
             }}
-            className="min-h-[42px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 inline-flex items-center gap-1.5"
+            className="min-h-[44px] rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 inline-flex items-center gap-1.5 whitespace-nowrap"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>Sebelumnya</span>
@@ -317,10 +375,10 @@ export function StudentWalkthrough({
                 sfx.playVictory();
                 onClose();
               }}
-              className="flex-1 min-h-[44px] rounded-xl bg-emerald-600 border-b-4 border-emerald-800 px-4 py-2 font-display text-xs sm:text-sm font-bold text-white hover:bg-emerald-500 active:translate-y-0.5 transition inline-flex items-center justify-center gap-1.5"
+              className="flex-1 min-h-[44px] rounded-xl bg-emerald-600 border-b-4 border-emerald-800 px-4 py-2 font-display text-xs sm:text-sm font-bold text-white hover:bg-emerald-500 active:translate-y-0.5 transition inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
               <CheckCircle2 className="h-4 w-4" />
-              <span>Mengerti, Mulai Belajar!</span>
+              <span>Siap, Mulai Belajar!</span>
             </button>
           ) : (
             <button
@@ -329,7 +387,7 @@ export function StudentWalkthrough({
                 sfx.playTap();
                 setStepIndex((i) => Math.min(steps.length - 1, i + 1));
               }}
-              className="flex-1 min-h-[44px] rounded-xl bg-sky-600 border-b-4 border-sky-800 px-4 py-2 font-display text-xs sm:text-sm font-bold text-white hover:bg-sky-500 active:translate-y-0.5 transition inline-flex items-center justify-center gap-1.5"
+              className="flex-1 min-h-[44px] rounded-xl bg-sky-600 border-b-4 border-sky-800 px-4 py-2 font-display text-xs sm:text-sm font-bold text-white hover:bg-sky-500 active:translate-y-0.5 transition inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
               <span>Lanjut ({stepIndex + 2}/{steps.length})</span>
               <ArrowRight className="h-4 w-4" />

@@ -1,6 +1,10 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { getAvatarLoadoutRarity } from '../data/shopCatalog';
+import {
+  getAvatarLoadoutRarity,
+  isFemaleAvatarConfig,
+  stripSkinToneGender,
+} from '../data/shopCatalog';
 import type { Avatar3DConfig, AvatarEmote } from '../types/quiz';
 
 export interface AvatarEffectItem {
@@ -29,6 +33,16 @@ export interface DragonFlameParticle {
   maxDist: number;
   spreadX: number;
   spreadY: number;
+  baseScale: number;
+}
+
+export interface WaterWaveParticle {
+  mesh: THREE.Object3D;
+  kind: 'ring' | 'droplet' | 'crest';
+  phase: number;
+  angle: number;
+  radius: number;
+  baseY: number;
   baseScale: number;
 }
 
@@ -61,6 +75,7 @@ export interface RobloxRig {
   petWings?: { left: THREE.Object3D; right: THREE.Object3D; flapSpeed: number; flapAmp: number };
   petFloatBaseY?: number;
   dragonFlames?: DragonFlameParticle[];
+  waterWaves?: WaterWaveParticle[];
   badgeOrbitItems?: BadgeOrbitItem[];
 }
 
@@ -76,6 +91,7 @@ export interface BuildRobloxCharacterOptions {
   frame?: string;
   rankBadge?: number | null;
   flightMode?: 'viewport' | 'podium';
+  hideSukmaBranding?: boolean;
 }
 
 const SKIN_HEX_MAP: Record<string, string> = {
@@ -92,6 +108,7 @@ const SHIRT_THEME_MAP: Record<
     base: string;
     accent: string;
     sleeve: string;
+    longSleeve?: boolean;
     pattern:
       | 'tee'
       | 'hoodie'
@@ -100,6 +117,11 @@ const SHIRT_THEME_MAP: Record<
       | 'astro'
       | 'scientist'
       | 'superhero'
+      | 'biker_red'
+      | 'tactical_blue'
+      | 'sakura_dress'
+      | 'princess_royal'
+      | 'girl_pastel'
       | 'sukma_hijau'
       | 'sukma_oranye'
       | 'sukma_batik'
@@ -111,17 +133,23 @@ const SHIRT_THEME_MAP: Record<
   shirt_emerald: { base: '#059669', accent: '#D1FAE5', sleeve: '#047857', pattern: 'tee' },
   shirt_amber: { base: '#D97706', accent: '#FEF3C7', sleeve: '#B45309', pattern: 'tee' },
   shirt_rose: { base: '#E11D48', accent: '#FFE4E6', sleeve: '#BE123C', pattern: 'tee' },
-  shirt_sukma_hijau: { base: '#15803D', accent: '#FACC15', sleeve: '#BBF7D0', pattern: 'sukma_hijau' },
-  shirt_sukma_oranye: { base: '#EA580C', accent: '#FEF08A', sleeve: '#FEF08A', pattern: 'sukma_oranye' },
-  shirt_sukma_batik: { base: '#1E293B', accent: '#F59E0B', sleeve: '#1E293B', pattern: 'sukma_batik' },
-  shirt_sukma_pink: { base: '#FBCFE8', accent: '#BE185D', sleeve: '#F9A8D4', pattern: 'sukma_pink' },
-  shirt_sukma_pramuka: { base: '#E7C697', accent: '#5D3A1A', sleeve: '#DFB985', pattern: 'sukma_pramuka' },
-  shirt_hoodie_purple: { base: '#6D28D9', accent: '#C4B5FD', sleeve: '#5B21B6', pattern: 'hoodie' },
-  shirt_batik_gold: { base: '#78350F', accent: '#FBBF24', sleeve: '#92400E', pattern: 'batik' },
-  shirt_scientist: { base: '#F8FAFC', accent: '#0284C7', sleeve: '#F1F5F9', pattern: 'scientist' },
-  shirt_ninja: { base: '#1E293B', accent: '#EF4444', sleeve: '#0F172A', pattern: 'ninja' },
-  shirt_superhero: { base: '#1D4ED8', accent: '#FBBF24', sleeve: '#DC2626', pattern: 'superhero' },
-  shirt_astronaut: { base: '#F8FAFC', accent: '#0284C7', sleeve: '#E2E8F0', pattern: 'astro' },
+  shirt_girl_jacket: { base: '#B91C1C', accent: '#F8FAFC', sleeve: '#991B1B', longSleeve: true, pattern: 'biker_red' },
+  shirt_girl_pastel: { base: '#F472B6', accent: '#FFF1F2', sleeve: '#EC4899', longSleeve: true, pattern: 'girl_pastel' },
+  shirt_biker_red: { base: '#DC2626', accent: '#E2E8F0', sleeve: '#B91C1C', longSleeve: true, pattern: 'biker_red' },
+  shirt_tactical_blue: { base: '#1E3A8A', accent: '#60A5FA', sleeve: '#1D4ED8', longSleeve: true, pattern: 'tactical_blue' },
+  shirt_sakura_dress: { base: '#FB7185', accent: '#FFF1F2', sleeve: '#F472B6', longSleeve: true, pattern: 'sakura_dress' },
+  shirt_princess_royal: { base: '#0284C7', accent: '#FACC15', sleeve: '#38BDF8', longSleeve: true, pattern: 'princess_royal' },
+  shirt_sukma_hijau: { base: '#15803D', accent: '#FACC15', sleeve: '#BBF7D0', longSleeve: true, pattern: 'sukma_hijau' },
+  shirt_sukma_oranye: { base: '#EA580C', accent: '#FEF08A', sleeve: '#FEF08A', longSleeve: true, pattern: 'sukma_oranye' },
+  shirt_sukma_batik: { base: '#1E293B', accent: '#F59E0B', sleeve: '#1E293B', longSleeve: true, pattern: 'sukma_batik' },
+  shirt_sukma_pink: { base: '#FBCFE8', accent: '#BE185D', sleeve: '#F9A8D4', longSleeve: true, pattern: 'sukma_pink' },
+  shirt_sukma_pramuka: { base: '#E7C697', accent: '#5D3A1A', sleeve: '#DFB985', longSleeve: true, pattern: 'sukma_pramuka' },
+  shirt_hoodie_purple: { base: '#6D28D9', accent: '#C4B5FD', sleeve: '#5B21B6', longSleeve: true, pattern: 'hoodie' },
+  shirt_batik_gold: { base: '#78350F', accent: '#FBBF24', sleeve: '#92400E', longSleeve: true, pattern: 'batik' },
+  shirt_scientist: { base: '#F8FAFC', accent: '#0284C7', sleeve: '#F1F5F9', longSleeve: true, pattern: 'scientist' },
+  shirt_ninja: { base: '#1E293B', accent: '#EF4444', sleeve: '#0F172A', longSleeve: true, pattern: 'ninja' },
+  shirt_superhero: { base: '#1D4ED8', accent: '#FBBF24', sleeve: '#DC2626', longSleeve: true, pattern: 'superhero' },
+  shirt_astronaut: { base: '#F8FAFC', accent: '#0284C7', sleeve: '#E2E8F0', longSleeve: true, pattern: 'astro' },
 };
 
 const PANTS_HEX_MAP: Record<string, string> = {
@@ -129,6 +157,10 @@ const PANTS_HEX_MAP: Record<string, string> = {
   pants_denim: '#2563EB',
   pants_charcoal: '#334155',
   pants_emerald: '#065F46',
+  pants_skirt_denim: '#2563EB',
+  pants_skirt_pleated: '#1E3A8A',
+  pants_skirt_pink: '#DB2777',
+  pants_skirt_sukma: '#166534',
   pants_sukma_hijau: '#166534',
   pants_sukma_oranye: '#C2410C',
   pants_sukma_putih: '#F1F5F9',
@@ -214,9 +246,9 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   canvas.width = 128;
   canvas.height = 128;
   const ctx = canvas.getContext('2d')!;
-  const grad = ctx.createRadialGradient(64, 64, 8, 64, 64, 60);
-  grad.addColorStop(0, 'rgba(15, 23, 42, 0.34)');
-  grad.addColorStop(0.55, 'rgba(15, 23, 42, 0.14)');
+  const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 60);
+  grad.addColorStop(0, 'rgba(15, 23, 42, 0.56)');
+  grad.addColorStop(0.48, 'rgba(15, 23, 42, 0.28)');
   grad.addColorStop(1, 'rgba(15, 23, 42, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
@@ -225,50 +257,122 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createFaceTexture(skinHex: string, faceType: string): THREE.CanvasTexture {
+function drawStylizedRobloxEye(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  irisHex: string,
+  withEyelashes: boolean,
+) {
+  // Subtle upper eyelid crease
+  ctx.fillStyle = 'rgba(120, 53, 15, 0.16)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy - 12, 30, 14, 0, Math.PI, Math.PI * 2);
+  ctx.fill();
+
+  // Sclera & deep iris
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, 26, 30, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = irisHex;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 2, 20, 25, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Dark pupil center
+  ctx.fillStyle = '#0F172A';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 3, 12, 15, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Upper lash rim
+  ctx.strokeStyle = '#0F172A';
+  ctx.lineWidth = withEyelashes ? 8 : 6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy - 1, 27, 29, 0, Math.PI * 1.08, Math.PI * 1.92);
+  ctx.stroke();
+
+  if (withEyelashes) {
+    const dir = cx < 256 ? -1 : 1;
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(cx + dir * 24, cy - 10);
+    ctx.lineTo(cx + dir * 36, cy - 22);
+    ctx.moveTo(cx + dir * 26, cy - 2);
+    ctx.lineTo(cx + dir * 38, cy - 10);
+    ctx.stroke();
+  }
+
+  // Dual crisp specular Roblox catchlights
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(cx + 8, cy - 10, 7.5, 0, Math.PI * 2);
+  ctx.arc(cx - 7, cy + 10, 3.8, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function createFaceTexture(
+  skinHex: string,
+  faceType: string,
+  isFemale = false,
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 512;
+  canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
   ctx.fillStyle = skinHex;
-  ctx.fillRect(0, 0, 256, 256);
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle R15 face warm contour shading
+  const faceGrad = ctx.createRadialGradient(256, 232, 60, 256, 256, 270);
+  faceGrad.addColorStop(0, 'rgba(255,255,255,0.1)');
+  faceGrad.addColorStop(1, 'rgba(120,53,15,0.12)');
+  ctx.fillStyle = faceGrad;
+  ctx.fillRect(0, 0, 512, 512);
 
   // Rosy cheeks
-  ctx.fillStyle = 'rgba(244, 63, 94, 0.25)';
+  ctx.fillStyle = isFemale || faceType.startsWith('face_girl_')
+    ? 'rgba(244, 63, 94, 0.28)'
+    : 'rgba(244, 63, 94, 0.2)';
   ctx.beginPath();
-  ctx.ellipse(58, 152, 20, 12, 0, 0, Math.PI * 2);
-  ctx.ellipse(198, 152, 20, 12, 0, 0, Math.PI * 2);
+  ctx.ellipse(116, 304, 42, 24, 0, 0, Math.PI * 2);
+  ctx.ellipse(396, 304, 42, 24, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle stylized nose dot/shadow
+  ctx.fillStyle = 'rgba(120, 53, 15, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(256, 276, 8, 5, 0, 0, Math.PI * 2);
   ctx.fill();
 
   if (faceType === 'face_cool') {
     // Cool dark sunglasses
     ctx.fillStyle = '#0F172A';
     ctx.beginPath();
-    ctx.roundRect(38, 92, 82, 46, 12);
-    ctx.roundRect(136, 92, 82, 46, 12);
+    ctx.roundRect(76, 184, 164, 92, 24);
+    ctx.roundRect(272, 184, 164, 92, 24);
     ctx.fill();
-    // Bridge & rims
-    ctx.fillRect(116, 104, 24, 10);
-    ctx.fillRect(24, 102, 18, 9);
-    ctx.fillRect(214, 102, 18, 9);
-    // Specular shine stripes
+    ctx.fillRect(232, 208, 48, 20);
+    ctx.fillRect(48, 204, 36, 18);
+    ctx.fillRect(428, 204, 36, 18);
     ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    ctx.fillRect(50, 100, 20, 8);
-    ctx.fillRect(148, 100, 20, 8);
-    // Confident smirk
+    ctx.fillRect(100, 200, 40, 16);
+    ctx.fillRect(296, 200, 40, 16);
     ctx.strokeStyle = '#1E293B';
-    ctx.lineWidth = 8;
+    ctx.lineWidth = 14;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(128, 165, 30, 0.15 * Math.PI, 0.78 * Math.PI);
+    ctx.arc(256, 330, 58, 0.16 * Math.PI, 0.78 * Math.PI);
     ctx.stroke();
   } else if (faceType === 'face_star') {
-    // Golden star eyes
     const drawStar = (cx: number, cy: number, outerR: number, innerR: number) => {
       ctx.fillStyle = '#F59E0B';
       ctx.strokeStyle = '#78350F';
-      ctx.lineWidth = 4;
+      ctx.lineWidth = 7;
       ctx.beginPath();
       for (let i = 0; i < 10; i++) {
         const r = i % 2 === 0 ? outerR : innerR;
@@ -282,98 +386,141 @@ function createFaceTexture(skinHex: string, faceType: string): THREE.CanvasTextu
       ctx.fill();
       ctx.stroke();
     };
-    drawStar(82, 114, 24, 11);
-    drawStar(174, 114, 24, 11);
+    drawStar(164, 224, 46, 22);
+    drawStar(348, 224, 46, 22);
 
-    // Big cheerful open smile
     ctx.fillStyle = '#881337';
     ctx.beginPath();
-    ctx.arc(128, 166, 30, 0, Math.PI);
+    ctx.arc(256, 334, 58, 0, Math.PI);
     ctx.fill();
     ctx.fillStyle = '#FB7185';
     ctx.beginPath();
-    ctx.arc(128, 184, 15, Math.PI, Math.PI * 2);
+    ctx.arc(256, 368, 28, Math.PI, Math.PI * 2);
     ctx.fill();
-  } else if (faceType === 'face_wink') {
-    // Left eye open
-    ctx.fillStyle = '#0F172A';
-    ctx.beginPath();
-    ctx.ellipse(82, 114, 14, 18, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(87, 108, 5, 0, Math.PI * 2);
-    ctx.fill();
+  } else if (faceType === 'face_wink' || faceType === 'face_girl_wink') {
+    const isGirl = isFemale || faceType === 'face_girl_wink';
+    drawStylizedRobloxEye(ctx, 166, 224, isGirl ? '#2563EB' : '#1E293B', isGirl);
 
-    // Right eye winking arc
+    // Winking curved arc + lashes
     ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 8;
+    ctx.lineWidth = 13;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(174, 118, 16, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.arc(348, 232, 30, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.stroke();
+    if (isGirl) {
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(374, 222);
+      ctx.lineTo(392, 212);
+      ctx.stroke();
+    }
+
+    // Expressive eyebrows
+    ctx.strokeStyle = '#3B2314';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(132, 168);
+    ctx.quadraticCurveTo(166, 152, 200, 168);
+    ctx.moveTo(314, 174);
+    ctx.quadraticCurveTo(348, 160, 384, 174);
     ctx.stroke();
 
-    // Playful grin
-    ctx.beginPath();
-    ctx.arc(128, 160, 32, 0.12 * Math.PI, 0.88 * Math.PI);
-    ctx.stroke();
-  } else if (faceType === 'face_smile_blush') {
-    // Extra sweet big-eye happy blush expression
-    ctx.fillStyle = 'rgba(244, 63, 94, 0.36)';
-    ctx.beginPath();
-    ctx.ellipse(54, 150, 24, 14, 0, 0, Math.PI * 2);
-    ctx.ellipse(202, 150, 24, 14, 0, 0, Math.PI * 2);
-    ctx.fill();
+    if (isGirl) {
+      // Soft glossy coral smile
+      ctx.fillStyle = '#E11D48';
+      ctx.beginPath();
+      ctx.ellipse(256, 344, 42, 14, 0, 0, Math.PI);
+      ctx.fill();
+      ctx.strokeStyle = '#881337';
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.arc(256, 326, 48, 0.18 * Math.PI, 0.82 * Math.PI);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = '#0F172A';
+      ctx.lineWidth = 13;
+      ctx.beginPath();
+      ctx.arc(256, 322, 60, 0.14 * Math.PI, 0.86 * Math.PI);
+      ctx.stroke();
+    }
+  } else if (faceType === 'face_girl_cool') {
+    // Claire-inspired bold R15 heroine look (determined brows + blue iris + crisp lip line)
+    drawStylizedRobloxEye(ctx, 166, 224, '#0284C7', true);
+    drawStylizedRobloxEye(ctx, 346, 224, '#0284C7', true);
 
-    ctx.fillStyle = '#0F172A';
-    ctx.beginPath();
-    ctx.ellipse(82, 114, 15, 21, 0, 0, Math.PI * 2);
-    ctx.ellipse(174, 114, 15, 21, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(87, 106, 6, 0, Math.PI * 2);
-    ctx.arc(179, 106, 6, 0, Math.PI * 2);
-    ctx.arc(77, 120, 3, 0, Math.PI * 2);
-    ctx.arc(169, 120, 3, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#3B2314';
+    ctx.lineWidth = 11;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(128, 152, 24, 0.16 * Math.PI, 0.84 * Math.PI);
+    ctx.moveTo(126, 164);
+    ctx.lineTo(206, 178);
+    ctx.moveTo(386, 164);
+    ctx.lineTo(306, 178);
+    ctx.stroke();
+
+    // Confident coral lips
+    ctx.fillStyle = '#E11D48';
+    ctx.beginPath();
+    ctx.roundRect(216, 336, 80, 18, 9);
+    ctx.fill();
+    ctx.strokeStyle = '#9F1239';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(214, 344);
+    ctx.quadraticCurveTo(256, 352, 298, 344);
+    ctx.stroke();
+  } else if (faceType === 'face_girl_sweet' || faceType === 'face_smile_blush') {
+    const showLashes = isFemale || faceType === 'face_girl_sweet';
+    drawStylizedRobloxEye(ctx, 166, 224, showLashes ? '#2563EB' : '#1E293B', showLashes);
+    drawStylizedRobloxEye(ctx, 346, 224, showLashes ? '#2563EB' : '#1E293B', showLashes);
+
+    ctx.strokeStyle = '#4A2C1D';
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(132, 166);
+    ctx.quadraticCurveTo(166, 152, 198, 168);
+    ctx.moveTo(314, 168);
+    ctx.quadraticCurveTo(346, 152, 380, 166);
+    ctx.stroke();
+
+    if (showLashes) {
+      ctx.fillStyle = '#FB7185';
+      ctx.beginPath();
+      ctx.ellipse(256, 342, 40, 14, 0, 0, Math.PI);
+      ctx.fill();
+    }
+    ctx.strokeStyle = showLashes ? '#9F1239' : '#0F172A';
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(256, 316, 48, 0.16 * Math.PI, 0.84 * Math.PI);
     ctx.stroke();
   } else {
-    // face_happy (default classic cheerful Roblox smile)
-    ctx.fillStyle = '#0F172A';
-    ctx.beginPath();
-    ctx.ellipse(82, 114, 14, 19, 0, 0, Math.PI * 2);
-    ctx.ellipse(174, 114, 14, 19, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // Classic Roblox R15 cheerful hero face (with female lash & lip nuance if female body)
+    drawStylizedRobloxEye(ctx, 166, 224, isFemale ? '#0284C7' : '#334155', isFemale);
+    drawStylizedRobloxEye(ctx, 346, 224, isFemale ? '#0284C7' : '#334155', isFemale);
 
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(87, 107, 5.5, 0, Math.PI * 2);
-    ctx.arc(179, 107, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Eyebrows
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 6;
+    ctx.strokeStyle = '#332016';
+    ctx.lineWidth = 11;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(64, 84);
-    ctx.quadraticCurveTo(82, 76, 98, 84);
-    ctx.moveTo(158, 84);
-    ctx.quadraticCurveTo(174, 76, 192, 84);
+    ctx.moveTo(128, 168);
+    ctx.quadraticCurveTo(166, 150, 202, 170);
+    ctx.moveTo(310, 170);
+    ctx.quadraticCurveTo(346, 150, 384, 168);
     ctx.stroke();
 
-    // Smile
-    ctx.strokeStyle = '#0F172A';
-    ctx.lineWidth = 8;
+    if (isFemale) {
+      ctx.fillStyle = '#F43F5E';
+      ctx.beginPath();
+      ctx.ellipse(256, 344, 44, 14, 0, 0, Math.PI);
+      ctx.fill();
+    }
+    ctx.strokeStyle = isFemale ? '#881337' : '#0F172A';
+    ctx.lineWidth = 12;
     ctx.beginPath();
-    ctx.arc(128, 156, 34, 0.14 * Math.PI, 0.86 * Math.PI);
+    ctx.arc(256, 318, 56, 0.15 * Math.PI, 0.85 * Math.PI);
     ctx.stroke();
   }
 
@@ -382,7 +529,7 @@ function createFaceTexture(skinHex: string, faceType: string): THREE.CanvasTextu
   return tex;
 }
 
-function createShirtTexture(shirtId: string): THREE.CanvasTexture {
+function createShirtTexture(shirtId: string, hideSukmaBranding = false): THREE.CanvasTexture {
   const theme = SHIRT_THEME_MAP[shirtId] || SHIRT_THEME_MAP.shirt_sky;
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -800,6 +947,196 @@ function createShirtTexture(shirtId: string): THREE.CanvasTexture {
     ctx.fill();
     ctx.fillStyle = '#10B981';
     ctx.fillRect(84, 116, 88, 14);
+  } else if (theme.pattern === 'biker_red') {
+    // Iconic R15 Red Jacket with collar lapels, white tee v-neck, silver center zipper & pockets
+    ctx.fillStyle = theme.base;
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Subtle leather jacket shading & seams
+    ctx.strokeStyle = '#7F1D1D';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(8, 8, 240, 240);
+
+    // Crisp white inner tee at collar
+    ctx.fillStyle = '#F8FAFC';
+    ctx.beginPath();
+    ctx.moveTo(90, 0);
+    ctx.lineTo(166, 0);
+    ctx.lineTo(128, 68);
+    ctx.closePath();
+    ctx.fill();
+
+    // Folded jacket lapels
+    ctx.fillStyle = '#991B1B';
+    ctx.beginPath();
+    ctx.moveTo(74, 0);
+    ctx.lineTo(94, 0);
+    ctx.lineTo(124, 68);
+    ctx.lineTo(84, 58);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(182, 0);
+    ctx.lineTo(162, 0);
+    ctx.lineTo(132, 68);
+    ctx.lineTo(172, 58);
+    ctx.closePath();
+    ctx.fill();
+
+    // Metallic silver zipper placket
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fillRect(124, 64, 8, 184);
+    ctx.fillStyle = '#94A3B8';
+    ctx.fillRect(122, 74, 12, 12);
+
+    // Dual diagonal chest pockets & stitched belt hem
+    for (const side of [-1, 1]) {
+      const px = side < 0 ? 30 : 168;
+      ctx.fillStyle = '#991B1B';
+      ctx.beginPath();
+      ctx.roundRect(px, 118, 58, 52, 8);
+      ctx.fill();
+      ctx.fillStyle = '#E2E8F0';
+      ctx.fillRect(px + 6, 122, 46, 5);
+    }
+    ctx.fillStyle = '#450A0A';
+    ctx.fillRect(0, 224, 256, 24);
+    ctx.fillStyle = '#CBD5E1';
+    ctx.beginPath();
+    ctx.roundRect(108, 220, 40, 30, 5);
+    ctx.fill();
+  } else if (theme.pattern === 'tactical_blue') {
+    // R15 Hero Blue Tactical Vest (Leon-style) over cobalt shirt + chest badge + straps
+    ctx.fillStyle = '#1D4ED8';
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Dark navy tactical body armor vest
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath();
+    ctx.roundRect(22, 16, 212, 216, 18);
+    ctx.fill();
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+
+    // Inner undershirt collar
+    ctx.fillStyle = '#1E3A8A';
+    ctx.beginPath();
+    ctx.moveTo(88, 0);
+    ctx.lineTo(168, 0);
+    ctx.lineTo(128, 46);
+    ctx.closePath();
+    ctx.fill();
+
+    // Shoulder harness straps
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(42, 0, 28, 232);
+    ctx.fillRect(186, 0, 28, 232);
+
+    // Heroic Chest Emblem Strip
+    ctx.fillStyle = '#F8FAFC';
+    ctx.beginPath();
+    ctx.roundRect(74, 64, 108, 42, 8);
+    ctx.fill();
+    ctx.fillStyle = '#0F172A';
+    ctx.font = '900 22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('JUARA', 128, 86);
+
+    // Utility belt pouches & gold buckle
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(0, 204, 256, 36);
+    ctx.fillStyle = '#F59E0B';
+    ctx.beginPath();
+    ctx.roundRect(106, 200, 44, 42, 6);
+    ctx.fill();
+  } else if (theme.pattern === 'sakura_dress') {
+    // Sweet Sakura Pink Dress Top with crisp white collar, ribbon bow & pearl buttons
+    ctx.fillStyle = '#FBCFE8';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = '#FB7185';
+    ctx.fillRect(0, 178, 256, 78);
+
+    // Peter Pan white collar
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.ellipse(98, 22, 36, 26, -0.3, 0, Math.PI * 2);
+    ctx.ellipse(158, 22, 36, 26, 0.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sakura neck bow
+    ctx.fillStyle = '#E11D48';
+    ctx.beginPath();
+    ctx.moveTo(128, 42);
+    ctx.lineTo(94, 24);
+    ctx.lineTo(94, 58);
+    ctx.closePath();
+    ctx.moveTo(128, 42);
+    ctx.lineTo(162, 24);
+    ctx.lineTo(162, 58);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(128, 42, 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Waist ribbon sash
+    ctx.fillStyle = '#BE185D';
+    ctx.fillRect(0, 168, 256, 20);
+  } else if (theme.pattern === 'princess_royal') {
+    // Royal Gold & Sky-Blue Princess Bodice with golden filigree & sapphire brooch
+    ctx.fillStyle = '#0284C7';
+    ctx.fillRect(0, 0, 256, 256);
+
+    ctx.fillStyle = '#E0F2FE';
+    ctx.beginPath();
+    ctx.moveTo(74, 0);
+    ctx.lineTo(182, 0);
+    ctx.lineTo(148, 256);
+    ctx.lineTo(108, 256);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(74, 0);
+    ctx.lineTo(108, 256);
+    ctx.moveTo(182, 0);
+    ctx.lineTo(148, 256);
+    ctx.stroke();
+
+    // Golden belt & sapphire jewel at center
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(0, 198, 256, 24);
+    ctx.fillStyle = '#38BDF8';
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.arc(128, 66, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  } else if (theme.pattern === 'girl_pastel') {
+    // Cute Pastel Cardigan over crisp white shirt with star pin
+    ctx.fillStyle = '#F472B6';
+    ctx.fillRect(0, 0, 256, 256);
+    ctx.fillStyle = '#FFF1F2';
+    ctx.beginPath();
+    ctx.moveTo(86, 0);
+    ctx.lineTo(170, 0);
+    ctx.lineTo(154, 256);
+    ctx.lineTo(102, 256);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#DB2777';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    // Cute heart/star pin
+    ctx.fillStyle = '#FACC15';
+    ctx.beginPath();
+    ctx.arc(192, 86, 16, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     // Sporty tee with collar stripe & lightning/star crest
     ctx.fillStyle = theme.accent;
@@ -818,7 +1155,7 @@ function createShirtTexture(shirtId: string): THREE.CanvasTexture {
     ctx.font = 'bold 34px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('4', 128, 120);
+    ctx.fillText(hideSukmaBranding ? '8' : '4', 128, 120);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -1372,6 +1709,7 @@ function createCompositePetRig(petId: string, isSnapshot = false): {
   petWings?: { left: THREE.Object3D; right: THREE.Object3D; flapSpeed: number; flapAmp: number };
   petFloatBaseY: number;
   dragonFlames?: DragonFlameParticle[];
+  waterWaves?: WaterWaveParticle[];
 } | null {
   if (!petId || petId === 'pet_none') return null;
 
@@ -1381,10 +1719,10 @@ function createCompositePetRig(petId: string, isSnapshot = false): {
 
   // ==================== RARE (LANGKA): GIANT FLYING FIRE-BREATHING DRAGON ====================
   if (petId === 'pet_dragon_fire') {
-    petBody.position.set(isSnapshot ? 1.08 : 1.56, isSnapshot ? 1.98 : 2.28, 0);
+    petBody.position.set(isSnapshot ? 0.96 : 1.12, isSnapshot ? 1.92 : 2.04, 0);
     petBody.rotation.y = Math.PI; // Nose faces -Z tangent of orbit when rotating +Y
-    petBody.rotation.z = 0.16;
-    petBody.scale.setScalar(isSnapshot ? 1.48 : 2.02);
+    petBody.rotation.z = 0.14;
+    petBody.scale.setScalar(isSnapshot ? 1.24 : 1.52);
 
     const crimsonMat = new THREE.MeshStandardMaterial({
       color: '#DC2626',
@@ -1553,19 +1891,23 @@ function createCompositePetRig(petId: string, isSnapshot = false): {
     };
   }
 
-  // ==================== 9 SUBJECT-THEMED COMPANION PETS ====================
-  // Scaled cleanly by Rarity Hierarchy: Langka (100% dragon), Eksklusif (~72%), Spesial (~54%)
+  // ==================== COMPANION PETS (SCALED CLEARLY BY RARITY) ====================
+  // Scaled cleanly by Rarity Hierarchy: Langka Dragon (2.02), Eksklusif Event/Special (1.92), Mapel (1.62)
   // Quadruped pets are grounded beside the avatar with legs; flying pets hover gracefully.
-  const isExclusiveCompanion = petId === 'pet_garuda_pkn' || petId === 'pet_camel_pai';
+  const isExclusiveCompanion =
+    petId === 'pet_garuda_pkn' ||
+    petId === 'pet_camel_pai' ||
+    petId === 'pet_golden_lion' ||
+    petId === 'pet_phoenix_prism';
   const companionScale = isExclusiveCompanion
     ? isSnapshot
-      ? 1.24
-      : 1.48
+      ? 1.44
+      : 1.68
     : isSnapshot
-      ? 1.06
-      : 1.2;
-  petBody.position.set(-1.12, 1.42, 0.26);
-  petBody.rotation.y = 0.35;
+      ? 1.26
+      : 1.48;
+  petBody.position.set(isExclusiveCompanion ? -1.04 : -0.98, 1.44, 0.28);
+  petBody.rotation.y = 0.38;
   petBody.scale.setScalar(companionScale);
 
   const addQuadrupedLegs = (
@@ -1646,7 +1988,7 @@ function createCompositePetRig(petId: string, isSnapshot = false): {
     rw.position.set(0.02, -0.04, 0);
     rightWing.add(rw);
     petBody.add(leftWing, rightWing);
-    petBody.position.set(-1.08, 1.54, 0.25);
+    petBody.position.set(-0.98, 1.54, 0.25);
     return {
       petOrbitPivot,
       petBody,
@@ -1687,7 +2029,7 @@ function createCompositePetRig(petId: string, isSnapshot = false): {
       petBody.add(eyeDome, pupil);
     }
     const baseY = isSnapshot ? 0.54 : 0.32;
-    petBody.position.set(-1.12, baseY, 0.24);
+    petBody.position.set(-1.02, baseY, 0.24);
     return { petOrbitPivot, petBody, petFloatBaseY: baseY };
   }
 
@@ -1727,7 +2069,7 @@ function createCompositePetRig(petId: string, isSnapshot = false): {
     rw.position.set(0.14, 0, 0);
     rightWing.add(rw);
     petBody.add(leftWing, rightWing);
-    petBody.position.set(-1.08, 1.56, 0.26);
+    petBody.position.set(-0.98, 1.56, 0.26);
     return {
       petOrbitPivot,
       petBody,
@@ -1766,7 +2108,7 @@ function createCompositePetRig(petId: string, isSnapshot = false): {
       petBody.add(ear, eye);
     }
     const baseY = isSnapshot ? 0.58 : 0.36;
-    petBody.position.set(-1.12, baseY, 0.24);
+    petBody.position.set(-1.02, baseY, 0.24);
     return { petOrbitPivot, petBody, petFloatBaseY: baseY };
   }
 
@@ -1809,7 +2151,7 @@ function createCompositePetRig(petId: string, isSnapshot = false): {
     rw.position.set(0.11, 0, 0);
     rightWing.add(rw);
     petBody.add(leftWing, rightWing);
-    petBody.position.set(-1.06, 1.54, 0.25);
+    petBody.position.set(-0.96, 1.54, 0.25);
     return {
       petOrbitPivot,
       petBody,
@@ -1844,7 +2186,7 @@ function createCompositePetRig(petId: string, isSnapshot = false): {
       petBody.add(ear, eye, spot);
     }
     const baseY = isSnapshot ? 0.58 : 0.38;
-    petBody.position.set(-1.14, baseY, 0.24);
+    petBody.position.set(-1.02, baseY, 0.24);
     return { petOrbitPivot, petBody, petFloatBaseY: baseY };
   }
 
@@ -1872,7 +2214,7 @@ function createCompositePetRig(petId: string, isSnapshot = false): {
       petBody.add(ear, eye);
     }
     const baseY = isSnapshot ? 0.58 : 0.38;
-    petBody.position.set(-1.12, baseY, 0.24);
+    petBody.position.set(-1.02, baseY, 0.24);
     return { petOrbitPivot, petBody, petFloatBaseY: baseY };
   }
 
@@ -1914,12 +2256,303 @@ function createCompositePetRig(petId: string, isSnapshot = false): {
     rw.position.set(0.2, 0, 0);
     rightWing.add(rw);
     petBody.add(leftWing, rightWing);
-    petBody.position.set(-1.14, 1.62, 0.24);
+    petBody.position.set(-1.04, 1.62, 0.24);
     return {
       petOrbitPivot,
       petBody,
       petWings: { left: leftWing, right: rightWing, flapSpeed: 6.4, flapAmp: 0.42 },
       petFloatBaseY: 1.62,
+    };
+  }
+
+  if (petId === 'pet_golden_lion') {
+    const lionGoldMat = new THREE.MeshStandardMaterial({
+      color: '#F59E0B',
+      emissive: '#B45309',
+      emissiveIntensity: 0.16,
+      roughness: 0.34,
+    });
+    const maneMat = new THREE.MeshStandardMaterial({
+      color: '#B45309',
+      emissive: '#78350F',
+      emissiveIntensity: 0.14,
+      roughness: 0.48,
+    });
+    const collarMat = new THREE.MeshStandardMaterial({
+      color: '#10B981',
+      emissive: '#059669',
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
+    });
+    const body = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.24, 0.4, 3, 0.08), lionGoldMat);
+    body.castShadow = true;
+    const head = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.22, 0.24, 3, 0.07), lionGoldMat);
+    head.position.set(0, 0.15, 0.21);
+    const mane = new THREE.Mesh(new THREE.DodecahedronGeometry(0.19, 0), maneMat);
+    mane.position.set(0, 0.15, 0.15);
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.028, 8, 18), collarMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.set(0, 0.08, 0.17);
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), goldMat);
+    gem.position.set(0, 0.06, 0.29);
+    const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.3, 8), lionGoldMat);
+    tail.position.set(0, 0.08, -0.26);
+    tail.rotation.x = 0.72;
+    const tailTuft = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 8), maneMat);
+    tailTuft.position.set(0, 0.19, -0.37);
+    petBody.add(body, mane, head, collar, gem, tail, tailTuft);
+    addQuadrupedLegs(lionGoldMat, darkEyeMat, 0.09, 0.13, 0.22, -0.09);
+    for (const s of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), lionGoldMat);
+      ear.position.set(s * 0.11, 0.27, 0.19);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 8), darkEyeMat);
+      eye.position.set(s * 0.07, 0.17, 0.33);
+      petBody.add(ear, eye);
+    }
+    const baseY = isSnapshot ? 0.6 : 0.4;
+    petBody.position.set(-1.04, baseY, 0.24);
+    return { petOrbitPivot, petBody, petFloatBaseY: baseY };
+  }
+
+  if (petId === 'pet_phoenix_prism') {
+    // Majestic Water Phoenix ("Phoenix Air Prisma"): sculpted aqua plumage, layered swept wings,
+    // triple ribbon water tail, glowing aqua-gold eyes, and animated 3D water wave ripples & droplets.
+    const deepAquaMat = new THREE.MeshStandardMaterial({
+      color: '#0284C7',
+      emissive: '#0369A1',
+      emissiveIntensity: 0.38,
+      roughness: 0.18,
+      metalness: 0.35,
+    });
+    const brightWaveMat = new THREE.MeshStandardMaterial({
+      color: '#38BDF8',
+      emissive: '#06B6D4',
+      emissiveIntensity: 0.62,
+      roughness: 0.14,
+      metalness: 0.25,
+    });
+    const seafoamMat = new THREE.MeshStandardMaterial({
+      color: '#E0F2FE',
+      emissive: '#67E8F9',
+      emissiveIntensity: 0.52,
+      roughness: 0.16,
+      transparent: true,
+      opacity: 0.92,
+    });
+    const crystalGemMat = new THREE.MeshStandardMaterial({
+      color: '#A5F3FC',
+      emissive: '#22D3EE',
+      emissiveIntensity: 0.92,
+      roughness: 0.08,
+      metalness: 0.45,
+    });
+
+    // Sculpted hydrodynamic torso + tapered keel + pearlescent chest crest
+    const torso = new THREE.Mesh(new THREE.SphereGeometry(0.155, 16, 14), deepAquaMat);
+    torso.scale.set(0.88, 0.96, 1.42);
+    torso.castShadow = true;
+    const chestArmor = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), seafoamMat);
+    chestArmor.scale.set(0.9, 1.05, 0.85);
+    chestArmor.position.set(0, -0.02, 0.12);
+    const chestGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.052, 0), crystalGemMat);
+    chestGem.position.set(0, 0.02, 0.215);
+
+    // Graceful arched phoenix neck + regal head + sharp beak + triple swept aqua crest plumes
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.095, 0.24, 12), deepAquaMat);
+    neck.position.set(0, 0.15, 0.15);
+    neck.rotation.x = 0.28;
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.112, 14, 14), brightWaveMat);
+    head.scale.set(0.92, 0.96, 1.14);
+    head.position.set(0, 0.29, 0.21);
+    head.castShadow = true;
+
+    const beakUpper = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.11, 5), goldMat);
+    beakUpper.rotation.x = Math.PI / 2 + 0.14;
+    beakUpper.position.set(0, 0.28, 0.34);
+    const beakLower = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.07, 4), seafoamMat);
+    beakLower.rotation.x = Math.PI / 2 + 0.22;
+    beakLower.position.set(0, 0.258, 0.32);
+
+    // Swept 3-plume crown crest
+    const crestCenter = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.22, 6), crystalGemMat);
+    crestCenter.position.set(0, 0.42, 0.12);
+    crestCenter.rotation.x = -0.78;
+    const crestLeft = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.17, 5), seafoamMat);
+    crestLeft.position.set(-0.055, 0.39, 0.11);
+    crestLeft.rotation.x = -0.82;
+    crestLeft.rotation.z = 0.26;
+    const crestRight = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.17, 5), seafoamMat);
+    crestRight.position.set(0.055, 0.39, 0.11);
+    crestRight.rotation.x = -0.82;
+    crestRight.rotation.z = -0.26;
+
+    petBody.add(
+      torso,
+      chestArmor,
+      chestGem,
+      neck,
+      head,
+      beakUpper,
+      beakLower,
+      crestCenter,
+      crestLeft,
+      crestRight,
+    );
+
+    // Properly attached glowing crystal eyes + brow crests!
+    for (const s of [-1, 1]) {
+      const eyeSocket = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), darkEyeMat);
+      eyeSocket.position.set(s * 0.072, 0.31, 0.292);
+      const eyeGlow = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 8), crystalGemMat);
+      eyeGlow.position.set(s * 0.078, 0.312, 0.305);
+      const brow = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.09, 4), seafoamMat);
+      brow.position.set(s * 0.068, 0.35, 0.24);
+      brow.rotation.x = -1.05;
+      brow.rotation.z = s * -0.35;
+      petBody.add(eyeSocket, eyeGlow, brow);
+    }
+
+    // Flowing triple-ribbon water tail with droplet pearls
+    const tailAngles = [
+      { x: 0, y: -0.02, rx: -Math.PI / 2 + 0.18, rz: 0, len: 0.48, mat: brightWaveMat },
+      { x: -0.075, y: 0.01, rx: -Math.PI / 2 + 0.32, rz: 0.28, len: 0.42, mat: seafoamMat },
+      { x: 0.075, y: 0.01, rx: -Math.PI / 2 + 0.32, rz: -0.28, len: 0.42, mat: seafoamMat },
+    ];
+    for (const tCfg of tailAngles) {
+      const ribbon = new THREE.Mesh(new THREE.ConeGeometry(0.048, tCfg.len, 6), tCfg.mat);
+      ribbon.position.set(tCfg.x, tCfg.y, -0.34);
+      ribbon.rotation.x = tCfg.rx;
+      ribbon.rotation.z = tCfg.rz;
+      const tailOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.038, 0), crystalGemMat);
+      tailOrb.position.set(tCfg.x * 2.1, tCfg.y + 0.08, -0.55);
+      petBody.add(ribbon, tailOrb);
+    }
+
+    // Articulated Multi-Feather Layered Water Wings (swept fan silhouette)
+    const buildWaterPhoenixWing = (side: -1 | 1): THREE.Group => {
+      const wg = new THREE.Group();
+      wg.position.set(side * 0.12, 0.08, 0.04);
+
+      const shoulder = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.055, 0.14, 2, 0.02), deepAquaMat);
+      shoulder.position.set(side * 0.09, 0.01, 0);
+      wg.add(shoulder);
+
+      const featherSpecs = [
+        { span: 0.48, width: 0.11, ox: 0.28, oz: 0.03, ry: -0.14, rz: 0.12, mat: deepAquaMat },
+        { span: 0.42, width: 0.095, ox: 0.25, oz: -0.05, ry: -0.32, rz: 0.05, mat: brightWaveMat },
+        { span: 0.35, width: 0.085, ox: 0.21, oz: -0.12, ry: -0.52, rz: -0.02, mat: seafoamMat },
+        { span: 0.26, width: 0.075, ox: 0.16, oz: -0.18, ry: -0.72, rz: -0.08, mat: crystalGemMat },
+      ];
+      for (const f of featherSpecs) {
+        const feather = new THREE.Mesh(
+          new RoundedBoxGeometry(f.span, 0.024, f.width, 2, 0.01),
+          f.mat,
+        );
+        feather.position.set(side * f.ox, 0.015, f.oz);
+        feather.rotation.y = side * f.ry;
+        feather.rotation.z = side * f.rz;
+        wg.add(feather);
+      }
+      return wg;
+    };
+
+    const leftWing = buildWaterPhoenixWing(-1);
+    const rightWing = buildWaterPhoenixWing(1);
+    petBody.add(leftWing, rightWing);
+
+    // Animated 3D Water Wave VFX (concentric expanding ripple rings + rising droplets + wave crest arcs)
+    const waterWaves: WaterWaveParticle[] = [];
+    const waterVfxGroup = new THREE.Group();
+    petBody.add(waterVfxGroup);
+
+    const rippleMat1 = new THREE.MeshStandardMaterial({
+      color: '#38BDF8',
+      emissive: '#0284C7',
+      emissiveIntensity: 0.85,
+      roughness: 0.15,
+      transparent: true,
+      opacity: 0.78,
+    });
+    const rippleMat2 = new THREE.MeshStandardMaterial({
+      color: '#A5F3FC',
+      emissive: '#22D3EE',
+      emissiveIntensity: 0.92,
+      roughness: 0.1,
+      transparent: true,
+      opacity: 0.84,
+    });
+
+    // 3 concentric water wave ripple rings beneath the Water Phoenix
+    for (let r = 0; r < 3; r++) {
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.34 + r * 0.055, 0.024, 10, 36),
+        r % 2 === 0 ? rippleMat1 : rippleMat2,
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, -0.25 - r * 0.045, -0.02);
+      waterVfxGroup.add(ring);
+      waterWaves.push({
+        mesh: ring,
+        kind: 'ring',
+        phase: r / 3,
+        angle: 0,
+        radius: 0.34,
+        baseY: -0.24,
+        baseScale: 1,
+      });
+    }
+
+    // 2 sculpted wave crest arcs surging along left & right flanks
+    for (const s of [-1, 1]) {
+      const crestArc = new THREE.Mesh(
+        new THREE.TorusGeometry(0.38, 0.028, 10, 24, Math.PI * 0.88),
+        rippleMat2,
+      );
+      crestArc.rotation.x = Math.PI / 2 - 0.35;
+      crestArc.rotation.z = s > 0 ? -0.35 : Math.PI - 0.35;
+      crestArc.position.set(s * 0.09, -0.09, 0);
+      waterVfxGroup.add(crestArc);
+      waterWaves.push({
+        mesh: crestArc,
+        kind: 'crest',
+        phase: s > 0 ? 0 : Math.PI,
+        angle: 0,
+        radius: 0.38,
+        baseY: -0.09,
+        baseScale: 1,
+      });
+    }
+
+    // 6 orbiting aqua mist pearls / water droplets
+    for (let d = 0; d < 6; d++) {
+      const droplet = new THREE.Mesh(
+        d % 2 === 0 ? new THREE.SphereGeometry(0.032, 8, 8) : new THREE.OctahedronGeometry(0.034, 0),
+        d % 2 === 0 ? seafoamMat : crystalGemMat,
+      );
+      const ang = (d / 6) * Math.PI * 2;
+      const rad = 0.38 + (d % 2) * 0.08;
+      droplet.position.set(Math.cos(ang) * rad, -0.14 + (d % 3) * 0.08, Math.sin(ang) * rad);
+      waterVfxGroup.add(droplet);
+      waterWaves.push({
+        mesh: droplet,
+        kind: 'droplet',
+        phase: d * 0.55,
+        angle: ang,
+        radius: rad,
+        baseY: -0.14 + (d % 3) * 0.08,
+        baseScale: 1,
+      });
+    }
+
+    const floatY = isSnapshot ? 1.72 : 1.84;
+    petBody.position.set(-1.08, floatY, 0.24);
+    return {
+      petOrbitPivot,
+      petBody,
+      petWings: { left: leftWing, right: rightWing, flapSpeed: 6.2, flapAmp: 0.44 },
+      petFloatBaseY: floatY,
+      waterWaves,
     };
   }
 
@@ -1956,7 +2589,7 @@ function createCompositePetRig(petId: string, isSnapshot = false): {
     petBody.add(ear, eye);
   }
   const camelBaseY = isSnapshot ? 0.64 : 0.48;
-  petBody.position.set(-1.18, camelBaseY, 0.24);
+  petBody.position.set(-1.04, camelBaseY, 0.24);
   return { petOrbitPivot, petBody, petFloatBaseY: camelBaseY };
 }
 
@@ -1964,52 +2597,66 @@ export function buildRobloxCharacter(
   config: Avatar3DConfig,
   options?: BuildRobloxCharacterOptions,
 ): RobloxRig {
-  const skinHex = SKIN_HEX_MAP[config.skinTone] || SKIN_HEX_MAP.tone_warm;
+  const baseToneKey = stripSkinToneGender(config.skinTone);
+  const skinHex = SKIN_HEX_MAP[baseToneKey] || SKIN_HEX_MAP.tone_warm;
+  const isFemale = isFemaleAvatarConfig(config);
+  const isSkirt = String(config.pants || '').startsWith('pants_skirt_');
   const shirtTheme = SHIRT_THEME_MAP[config.shirt] || SHIRT_THEME_MAP.shirt_sky;
   const pantsHex = PANTS_HEX_MAP[config.pants] || PANTS_HEX_MAP.pants_navy;
 
   const skinMat = new THREE.MeshStandardMaterial({
     color: skinHex,
-    roughness: 0.42,
+    roughness: 0.4,
     metalness: 0.04,
   });
 
   const pantsMat = new THREE.MeshStandardMaterial({
     color: pantsHex,
-    roughness: 0.58,
-    metalness: 0.05,
+    roughness: 0.54,
+    metalness: 0.06,
   });
 
   const sleeveMat = new THREE.MeshStandardMaterial({
     color: shirtTheme.sleeve,
-    roughness: 0.52,
-    metalness: 0.06,
+    roughness: 0.46,
+    metalness: 0.08,
   });
 
   const shirtSideMat = new THREE.MeshStandardMaterial({
     color: shirtTheme.base,
-    roughness: 0.52,
+    roughness: 0.46,
+    metalness: 0.08,
+  });
+
+  const shirtTex = createShirtTexture(config.shirt, options?.hideSukmaBranding);
+  const shirtFrontMat = new THREE.MeshStandardMaterial({
+    map: shirtTex,
+    roughness: 0.46,
     metalness: 0.06,
   });
 
-  const shirtTex = createShirtTexture(config.shirt);
-  const shirtFrontMat = new THREE.MeshStandardMaterial({
-    map: shirtTex,
-    roughness: 0.5,
-    metalness: 0.05,
-  });
-
-  const faceTex = createFaceTexture(skinHex, config.face);
+  const faceTex = createFaceTexture(skinHex, config.face, isFemale);
   const faceMat = new THREE.MeshStandardMaterial({
     map: faceTex,
-    roughness: 0.36,
-    metalness: 0.02,
+    roughness: 0.34,
+    metalness: 0.03,
   });
 
+  const shoeUpperColor =
+    config.shirt === 'shirt_tactical_blue'
+      ? '#1E293B'
+      : config.shirt === 'shirt_biker_red' || config.shirt === 'shirt_girl_jacket' || isSkirt
+        ? '#451A03'
+        : '#F8FAFC';
   const shoeMat = new THREE.MeshStandardMaterial({
-    color: '#F8FAFC',
-    roughness: 0.38,
-    metalness: 0.08,
+    color: shoeUpperColor,
+    roughness: 0.36,
+    metalness: 0.1,
+  });
+
+  const shoeTrimMat = new THREE.MeshStandardMaterial({
+    color: isFemale ? '#F472B6' : '#E2E8F0',
+    roughness: 0.35,
   });
 
   const shoeSoleMat = new THREE.MeshStandardMaterial({
@@ -2019,9 +2666,9 @@ export function buildRobloxCharacter(
 
   const root = new THREE.Group();
 
-  // Contact shadow disc grounded at y = 0.004
+  // Deep contact shadow disc grounded at y = 0.004
   const shadowTex = createContactShadowTexture();
-  const shadowGeo = new THREE.PlaneGeometry(1.75, 1.75);
+  const shadowGeo = new THREE.PlaneGeometry(1.88, 1.88);
   const shadowMat = new THREE.MeshBasicMaterial({
     map: shadowTex,
     transparent: true,
@@ -2037,34 +2684,100 @@ export function buildRobloxCharacter(
   hip.position.set(0, 0.84, 0);
   root.add(hip);
 
-  // Helper for articulated Roblox leg (pivot at hip, bottom at y = -0.84)
+  // Sculpted R15 legs with detailed sneakers/boots + knee trims
+  const legWidth = isFemale ? 0.32 : 0.36;
+  const legX = isFemale ? 0.19 : 0.21;
+  const legShaftMat = isSkirt
+    ? config.pants === 'pants_skirt_denim' || config.pants === 'pants_skirt_sukma'
+      ? new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.55 })
+      : skinMat
+    : pantsMat;
+
   const makeLeg = (xOffset: number): THREE.Group => {
     const pivot = new THREE.Group();
     pivot.position.set(xOffset, 0, 0);
 
-    const upperLeg = new THREE.Mesh(new RoundedBoxGeometry(0.36, 0.66, 0.4, 4, 0.06), pantsMat);
-    upperLeg.position.set(0, -0.34, 0);
+    const upperLeg = new THREE.Mesh(
+      new RoundedBoxGeometry(legWidth, 0.65, isFemale ? 0.35 : 0.4, 4, 0.07),
+      legShaftMat,
+    );
+    upperLeg.position.set(0, -0.33, 0);
     upperLeg.castShadow = true;
     upperLeg.receiveShadow = true;
     pivot.add(upperLeg);
 
-    const shoe = new THREE.Mesh(new RoundedBoxGeometry(0.38, 0.16, 0.46, 3, 0.05), shoeMat);
-    shoe.position.set(0, -0.71, 0.03);
+    if (!isSkirt && config.shirt === 'shirt_tactical_blue') {
+      const kneePad = new THREE.Mesh(
+        new RoundedBoxGeometry(legWidth + 0.03, 0.14, 0.1, 2, 0.03),
+        shoeSoleMat,
+      );
+      kneePad.position.set(0, -0.36, 0.18);
+      pivot.add(kneePad);
+    }
+
+    if (isSkirt && config.pants !== 'pants_skirt_denim' && config.pants !== 'pants_skirt_sukma') {
+      const sock = new THREE.Mesh(
+        new RoundedBoxGeometry(legWidth + 0.015, 0.18, 0.365, 3, 0.03),
+        new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.5 }),
+      );
+      sock.position.set(0, -0.56, 0);
+      pivot.add(sock);
+    }
+
+    const shoe = new THREE.Mesh(
+      new RoundedBoxGeometry(legWidth + 0.025, 0.17, 0.46, 3, 0.05),
+      shoeMat,
+    );
+    shoe.position.set(0, -0.705, 0.035);
     shoe.castShadow = true;
     pivot.add(shoe);
 
-    const sole = new THREE.Mesh(new RoundedBoxGeometry(0.39, 0.06, 0.48, 2, 0.02), shoeSoleMat);
-    sole.position.set(0, -0.81, 0.03);
+    // Toe cap & lace strip for authentic R15 sneaker/boot detail
+    const laceStrip = new THREE.Mesh(
+      new RoundedBoxGeometry(legWidth * 0.52, 0.06, 0.18, 2, 0.02),
+      shoeTrimMat,
+    );
+    laceStrip.position.set(0, -0.635, 0.14);
+    pivot.add(laceStrip);
+
+    const sole = new THREE.Mesh(
+      new RoundedBoxGeometry(legWidth + 0.04, 0.065, 0.48, 2, 0.02),
+      shoeSoleMat,
+    );
+    sole.position.set(0, -0.808, 0.035);
     pivot.add(sole);
 
     return pivot;
   };
 
-  const leftLeg = makeLeg(-0.21);
-  const rightLeg = makeLeg(0.21);
+  const leftLeg = makeLeg(-legX);
+  const rightLeg = makeLeg(legX);
   hip.add(leftLeg, rightLeg);
 
-  // Torso sits cleanly on hip
+  // 3D Flared Pleated Skirt attached cleanly around hip when a skirt option is equipped
+  if (isSkirt) {
+    const skirtMesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.39, 0.56, 0.44, 24),
+      pantsMat,
+    );
+    skirtMesh.position.set(0, -0.17, 0);
+    skirtMesh.scale.set(1, 1, 0.72);
+    skirtMesh.castShadow = true;
+    skirtMesh.receiveShadow = true;
+    hip.add(skirtMesh);
+
+    const waistBelt = new THREE.Mesh(
+      new RoundedBoxGeometry(0.76, 0.09, 0.45, 3, 0.03),
+      new THREE.MeshStandardMaterial({
+        color: config.pants === 'pants_skirt_pink' ? '#F43F5E' : '#0F172A',
+        roughness: 0.4,
+      }),
+    );
+    waistBelt.position.set(0, 0.03, 0);
+    hip.add(waistBelt);
+  }
+
+  // Torso sits cleanly on hip (R15 Heroic Male vs Contoured Female Silhouette)
   const torso = new THREE.Group();
   torso.position.set(0, 0.02, 0);
   hip.add(torso);
@@ -2077,11 +2790,69 @@ export function buildRobloxCharacter(
     shirtFrontMat, // +z (front chest)
     config.shirt === 'shirt_sukma_batik' ? shirtFrontMat : shirtSideMat, // -z
   ];
-  const torsoMesh = new THREE.Mesh(new RoundedBoxGeometry(0.86, 0.88, 0.48, 4, 0.07), torsoMaterials);
-  torsoMesh.position.set(0, 0.44, 0);
-  torsoMesh.castShadow = true;
-  torsoMesh.receiveShadow = true;
-  torso.add(torsoMesh);
+
+  if (isFemale) {
+    // R15 Roblox Girl Contoured Torso: sculpted chest + narrower waist + flared hip
+    const upperChest = new THREE.Mesh(
+      new RoundedBoxGeometry(0.76, 0.5, 0.44, 4, 0.08),
+      torsoMaterials,
+    );
+    upperChest.position.set(0, 0.62, 0);
+    upperChest.castShadow = true;
+    upperChest.receiveShadow = true;
+
+    const waist = new THREE.Mesh(
+      new RoundedBoxGeometry(0.66, 0.36, 0.39, 4, 0.07),
+      torsoMaterials,
+    );
+    waist.position.set(0, 0.29, 0);
+    waist.castShadow = true;
+    waist.receiveShadow = true;
+
+    const hipTrim = new THREE.Mesh(
+      new RoundedBoxGeometry(0.74, 0.16, 0.43, 3, 0.05),
+      shirtSideMat,
+    );
+    hipTrim.position.set(0, 0.08, 0);
+    torso.add(upperChest, waist, hipTrim);
+  } else {
+    const torsoMesh = new THREE.Mesh(
+      new RoundedBoxGeometry(0.88, 0.88, 0.48, 4, 0.08),
+      torsoMaterials,
+    );
+    torsoMesh.position.set(0, 0.44, 0);
+    torsoMesh.castShadow = true;
+    torsoMesh.receiveShadow = true;
+    torso.add(torsoMesh);
+  }
+
+  // Sculpted 3D Collar Trim for Hero Jackets / Tactical Vest / Princess Outfits
+  if (
+    config.shirt === 'shirt_biker_red' ||
+    config.shirt === 'shirt_girl_jacket' ||
+    config.shirt === 'shirt_tactical_blue' ||
+    config.shirt === 'shirt_princess_royal' ||
+    config.shirt === 'shirt_sakura_dress'
+  ) {
+    const collarMat = new THREE.MeshStandardMaterial({
+      color:
+        config.shirt === 'shirt_tactical_blue'
+          ? '#0F172A'
+          : config.shirt === 'shirt_sakura_dress'
+            ? '#FFFFFF'
+            : config.shirt === 'shirt_princess_royal'
+              ? '#FACC15'
+              : '#991B1B',
+      roughness: 0.38,
+    });
+    const collarRing = new THREE.Mesh(
+      new THREE.TorusGeometry(isFemale ? 0.21 : 0.23, 0.055, 8, 22),
+      collarMat,
+    );
+    collarRing.rotation.x = Math.PI / 2 + 0.08;
+    collarRing.position.set(0, 0.87, 0.02);
+    torso.add(collarRing);
+  }
 
   // 3D Hasduk (Red-White Neckerchief + Gold Ring) for Pramuka SUKMA uniform
   if (config.shirt === 'shirt_sukma_pramuka') {
@@ -2113,21 +2884,24 @@ export function buildRobloxCharacter(
     torso.add(ring);
   }
 
-  // Arms pivot from shoulders
-  const isLongSleeveSukma = config.shirt.startsWith('shirt_sukma_');
+  // Arms pivot from shoulders (tapered & tailored for female vs athletic male)
+  const isLongSleeve = Boolean(shirtTheme.longSleeve || config.shirt.startsWith('shirt_sukma_'));
+  const sleeveW = isFemale ? 0.26 : 0.32;
+  const sleeveD = isFemale ? 0.3 : 0.36;
+  const armOffset = isFemale ? 0.53 : 0.61;
   const makeArm = (xOffset: number): THREE.Group => {
     const pivot = new THREE.Group();
     pivot.position.set(xOffset, 0.78, 0);
 
     const sleeve = new THREE.Mesh(
-      new RoundedBoxGeometry(0.32, isLongSleeveSukma ? 0.62 : 0.34, 0.36, 4, 0.06),
+      new RoundedBoxGeometry(sleeveW, isLongSleeve ? 0.61 : 0.34, sleeveD, 4, 0.06),
       sleeveMat,
     );
-    sleeve.position.set(0, isLongSleeveSukma ? -0.27 : -0.14, 0);
+    sleeve.position.set(0, isLongSleeve ? -0.265 : -0.14, 0);
     sleeve.castShadow = true;
     pivot.add(sleeve);
 
-    if (isLongSleeveSukma) {
+    if (isLongSleeve) {
       const cuffHex =
         config.shirt === 'shirt_sukma_pink'
           ? '#BE185D'
@@ -2137,32 +2911,37 @@ export function buildRobloxCharacter(
               ? '#166534'
               : config.shirt === 'shirt_sukma_oranye'
                 ? '#EA580C'
-                : '#16A34A';
+                : shirtTheme.accent;
       const cuff = new THREE.Mesh(
-        new RoundedBoxGeometry(0.33, 0.07, 0.37, 2, 0.02),
-        new THREE.MeshStandardMaterial({ color: cuffHex, roughness: 0.45 }),
+        new RoundedBoxGeometry(sleeveW + 0.015, 0.07, sleeveD + 0.015, 2, 0.02),
+        new THREE.MeshStandardMaterial({ color: cuffHex, roughness: 0.42 }),
       );
-      cuff.position.set(0, -0.57, 0);
+      cuff.position.set(0, -0.56, 0);
       pivot.add(cuff);
     } else {
-      const foreArm = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.44, 0.3, 4, 0.07), skinMat);
+      const foreW = isFemale ? 0.23 : 0.28;
+      const foreArm = new THREE.Mesh(
+        new RoundedBoxGeometry(foreW, 0.44, foreW + 0.02, 4, 0.07),
+        skinMat,
+      );
       foreArm.position.set(0, -0.49, 0);
       foreArm.castShadow = true;
       pivot.add(foreArm);
     }
 
-    const hand = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.16, 0.24, 3, 0.07), skinMat);
+    const handW = isFemale ? 0.2 : 0.24;
+    const hand = new THREE.Mesh(new RoundedBoxGeometry(handW, 0.16, handW, 3, 0.07), skinMat);
     hand.position.set(0, -0.71, 0);
     pivot.add(hand);
 
     return pivot;
   };
 
-  const leftArm = makeArm(-0.61);
-  const rightArm = makeArm(0.61);
+  const leftArm = makeArm(-armOffset);
+  const rightArm = makeArm(armOffset);
   torso.add(leftArm, rightArm);
 
-  // Neck + Head
+  // Neck + Smooth Beveled Roblox R15 Head
   const head = new THREE.Group();
   head.position.set(0, 0.94, 0);
   torso.add(head);
@@ -2179,34 +2958,142 @@ export function buildRobloxCharacter(
     faceMat, // +z front face
     skinMat,
   ];
-  const headMesh = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.64, 0.64, 5, 0.15), headMaterials);
+  const headMesh = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.65, 0.64, 6, 0.18), headMaterials);
   headMesh.position.set(0, 0.32, 0);
   headMesh.castShadow = true;
   headMesh.receiveShadow = true;
   head.add(headMesh);
 
-  // Hair / Hat accessories on head
+  // Sculpted 3D Hair & Hat accessories on head (Leon & Claire R15 level craft!)
   let hatAccent: THREE.Object3D | undefined;
   const hatType = config.hairOrHat;
 
-  if (hatType === 'hair_spiky') {
-    const hairMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.68 });
-    const hairCap = new THREE.Mesh(new RoundedBoxGeometry(0.72, 0.24, 0.68, 4, 0.08), hairMat);
-    hairCap.position.set(0, 0.58, -0.02);
-    head.add(hairCap);
-    const backHair = new THREE.Mesh(new RoundedBoxGeometry(0.7, 0.42, 0.22, 3, 0.06), hairMat);
-    backHair.position.set(0, 0.38, -0.26);
-    head.add(backHair);
-    for (let i = -2; i <= 2; i++) {
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.28, 6), hairMat);
-      spike.position.set(i * 0.13, 0.72, 0.04 + Math.abs(i) * -0.03);
-      spike.rotation.z = -i * 0.14;
-      spike.rotation.x = 0.2;
-      head.add(spike);
+  const buildSweptHeroHair = (colorHex: string, sidePart = true) => {
+    const hairMat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.48, metalness: 0.06 });
+    const crown = new THREE.Mesh(new RoundedBoxGeometry(0.75, 0.27, 0.72, 5, 0.14), hairMat);
+    crown.position.set(0, 0.57, -0.02);
+    const back = new THREE.Mesh(new RoundedBoxGeometry(0.73, 0.48, 0.22, 4, 0.08), hairMat);
+    back.position.set(0, 0.36, -0.27);
+    const leftSide = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.34, 0.42, 3, 0.05), hairMat);
+    leftSide.position.set(-0.33, 0.42, -0.08);
+    const rightSide = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.34, 0.42, 3, 0.05), hairMat);
+    rightSide.position.set(0.33, 0.42, -0.08);
+    head.add(crown, back, leftSide, rightSide);
+
+    // Swept parted bangs (Leon-inspired multi-lock curtain fringe)
+    if (sidePart) {
+      const lockL = new THREE.Mesh(new RoundedBoxGeometry(0.32, 0.19, 0.14, 3, 0.06), hairMat);
+      lockL.position.set(-0.16, 0.55, 0.3);
+      lockL.rotation.z = 0.34;
+      lockL.rotation.y = 0.16;
+      const lockR = new THREE.Mesh(new RoundedBoxGeometry(0.38, 0.2, 0.14, 3, 0.06), hairMat);
+      lockR.position.set(0.15, 0.54, 0.3);
+      lockR.rotation.z = -0.32;
+      lockR.rotation.y = -0.16;
+      const topSweep = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.13, 0.54, 4, 0.06), hairMat);
+      topSweep.position.set(0.05, 0.68, 0.02);
+      topSweep.rotation.z = -0.08;
+      head.add(lockL, lockR, topSweep);
     }
+  };
+
+  if (hatType === 'hair_spiky') {
+    buildSweptHeroHair('#3B281B', true);
+  } else if (hatType === 'hat_tactical_hair') {
+    buildSweptHeroHair('#4A3222', true);
+    const hairMat = new THREE.MeshStandardMaterial({ color: '#4A3222', roughness: 0.46 });
+    const extraFringe = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.22, 0.1, 3, 0.04), hairMat);
+    extraFringe.position.set(0.21, 0.48, 0.31);
+    extraFringe.rotation.z = -0.45;
+    head.add(extraFringe);
+  } else if (hatType === 'hair_ponytail') {
+    // Claire-style high ponytail + parted soft bangs + scrunchie!
+    const hairMat = new THREE.MeshStandardMaterial({ color: '#5C3A21', roughness: 0.44, metalness: 0.06 });
+    const tieMat = new THREE.MeshStandardMaterial({ color: '#E11D48', roughness: 0.4 });
+    const crown = new THREE.Mesh(new RoundedBoxGeometry(0.75, 0.28, 0.72, 5, 0.14), hairMat);
+    crown.position.set(0, 0.57, -0.02);
+    const backShell = new THREE.Mesh(new RoundedBoxGeometry(0.72, 0.44, 0.22, 4, 0.08), hairMat);
+    backShell.position.set(0, 0.38, -0.26);
+    const bangL = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.18, 0.14, 3, 0.05), hairMat);
+    bangL.position.set(-0.2, 0.54, 0.29);
+    bangL.rotation.z = 0.36;
+    const bangR = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.18, 0.14, 3, 0.05), hairMat);
+    bangR.position.set(0.2, 0.54, 0.29);
+    bangR.rotation.z = -0.36;
+    const scrunchie = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.04, 8, 18), tieMat);
+    scrunchie.position.set(0, 0.55, -0.38);
+    scrunchie.rotation.x = 0.45;
+    const tailUpper = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.42, 0.22, 4, 0.09), hairMat);
+    tailUpper.position.set(0, 0.42, -0.46);
+    tailUpper.rotation.x = 0.36;
+    const tailLower = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.44, 0.18, 4, 0.08), hairMat);
+    tailLower.position.set(0, 0.1, -0.54);
+    tailLower.rotation.x = 0.16;
+    head.add(crown, backShell, bangL, bangR, scrunchie, tailUpper, tailLower);
+  } else if (hatType === 'hair_long_wavy') {
+    const hairMat = new THREE.MeshStandardMaterial({ color: '#4A2C1D', roughness: 0.45, metalness: 0.05 });
+    const crown = new THREE.Mesh(new RoundedBoxGeometry(0.77, 0.28, 0.74, 5, 0.14), hairMat);
+    crown.position.set(0, 0.57, -0.02);
+    const backFlow = new THREE.Mesh(new RoundedBoxGeometry(0.78, 0.96, 0.22, 4, 0.09), hairMat);
+    backFlow.position.set(0, 0.12, -0.29);
+    const sideL = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.78, 0.36, 4, 0.07), hairMat);
+    sideL.position.set(-0.35, 0.2, -0.1);
+    const sideR = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.78, 0.36, 4, 0.07), hairMat);
+    sideR.position.set(0.35, 0.2, -0.1);
+    const bangL = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.18, 0.14, 3, 0.05), hairMat);
+    bangL.position.set(-0.2, 0.54, 0.29);
+    bangL.rotation.z = 0.32;
+    const bangR = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.18, 0.14, 3, 0.05), hairMat);
+    bangR.position.set(0.2, 0.54, 0.29);
+    bangR.rotation.z = -0.32;
+    head.add(crown, backFlow, sideL, sideR, bangL, bangR);
+  } else if (hatType === 'hair_twin_tails') {
+    const hairMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.48 });
+    const bowMat = new THREE.MeshStandardMaterial({ color: '#EC4899', roughness: 0.36 });
+    const crown = new THREE.Mesh(new RoundedBoxGeometry(0.76, 0.26, 0.72, 5, 0.13), hairMat);
+    crown.position.set(0, 0.57, -0.02);
+    const backCap = new THREE.Mesh(new RoundedBoxGeometry(0.72, 0.44, 0.22, 4, 0.08), hairMat);
+    backCap.position.set(0, 0.38, -0.26);
+    const bangs = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.16, 0.14, 3, 0.05), hairMat);
+    bangs.position.set(0, 0.54, 0.29);
+    head.add(crown, backCap, bangs);
+    for (const side of [-1, 1]) {
+      const tie = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), bowMat);
+      tie.position.set(side * 0.42, 0.52, -0.08);
+      const tail = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.62, 0.18, 4, 0.08), hairMat);
+      tail.position.set(side * 0.48, 0.24, -0.14);
+      tail.rotation.z = side * 0.18;
+      head.add(tie, tail);
+    }
+  } else if (hatType === 'hair_hijab_modern') {
+    const hijabColor =
+      config.shirt === 'shirt_sukma_pink' || config.shirt === 'shirt_sakura_dress'
+        ? '#F472B6'
+        : config.shirt === 'shirt_sukma_hijau'
+          ? '#16A34A'
+          : config.shirt === 'shirt_sukma_oranye'
+            ? '#EA580C'
+            : config.shirt === 'shirt_sukma_pramuka'
+              ? '#5D3A1A'
+              : '#0284C7';
+    const hijabMat = new THREE.MeshStandardMaterial({ color: hijabColor, roughness: 0.46 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.25, metalness: 0.6 });
+    const hoodTop = new THREE.Mesh(new RoundedBoxGeometry(0.78, 0.24, 0.74, 5, 0.12), hijabMat);
+    hoodTop.position.set(0, 0.58, -0.02);
+    const hoodBack = new THREE.Mesh(new RoundedBoxGeometry(0.78, 0.72, 0.26, 4, 0.1), hijabMat);
+    hoodBack.position.set(0, 0.28, -0.25);
+    const hoodL = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.68, 0.54, 4, 0.07), hijabMat);
+    hoodL.position.set(-0.34, 0.28, -0.02);
+    const hoodR = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.68, 0.54, 4, 0.07), hijabMat);
+    hoodR.position.set(0.34, 0.28, -0.02);
+    const chinWrap = new THREE.Mesh(new RoundedBoxGeometry(0.72, 0.2, 0.52, 4, 0.08), hijabMat);
+    chinWrap.position.set(0, 0.0, 0.04);
+    const pin = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), trimMat);
+    pin.position.set(0, 0.04, 0.31);
+    head.add(hoodTop, hoodBack, hoodL, hoodR, chinWrap, pin);
   } else if (hatType === 'hair_bob') {
-    const hairMat = new THREE.MeshStandardMaterial({ color: '#5C3A21', roughness: 0.55 });
-    const topBob = new THREE.Mesh(new RoundedBoxGeometry(0.76, 0.26, 0.72, 4, 0.1), hairMat);
+    const hairMat = new THREE.MeshStandardMaterial({ color: '#5C3A21', roughness: 0.48 });
+    const topBob = new THREE.Mesh(new RoundedBoxGeometry(0.76, 0.26, 0.72, 5, 0.12), hairMat);
     topBob.position.set(0, 0.56, -0.02);
     const leftSide = new THREE.Mesh(new RoundedBoxGeometry(0.15, 0.52, 0.58, 3, 0.06), hairMat);
     leftSide.position.set(-0.34, 0.32, -0.04);
@@ -2215,6 +3102,71 @@ export function buildRobloxCharacter(
     const backBob = new THREE.Mesh(new RoundedBoxGeometry(0.74, 0.54, 0.2, 3, 0.07), hairMat);
     backBob.position.set(0, 0.32, -0.28);
     head.add(topBob, leftSide, rightSide, backBob);
+  } else if (hatType === 'hat_ribbon_bow') {
+    const hairMat = new THREE.MeshStandardMaterial({ color: '#5C3A21', roughness: 0.45 });
+    const bowMat = new THREE.MeshStandardMaterial({ color: '#E11D48', roughness: 0.34 });
+    const crown = new THREE.Mesh(new RoundedBoxGeometry(0.76, 0.26, 0.72, 5, 0.13), hairMat);
+    crown.position.set(0, 0.57, -0.02);
+    const backFlow = new THREE.Mesh(new RoundedBoxGeometry(0.76, 0.76, 0.22, 4, 0.08), hairMat);
+    backFlow.position.set(0, 0.2, -0.28);
+    const bangL = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.17, 0.14, 3, 0.05), hairMat);
+    bangL.position.set(-0.18, 0.54, 0.29);
+    bangL.rotation.z = 0.32;
+    const bangR = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.17, 0.14, 3, 0.05), hairMat);
+    bangR.position.set(0.18, 0.54, 0.29);
+    bangR.rotation.z = -0.32;
+    const bowCenter = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), bowMat);
+    bowCenter.position.set(0, 0.75, 0.04);
+    const bowL = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.18, 0.11, 3, 0.05), bowMat);
+    bowL.position.set(-0.18, 0.78, 0.04);
+    bowL.rotation.z = 0.24;
+    const bowR = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.18, 0.11, 3, 0.05), bowMat);
+    bowR.position.set(0.18, 0.78, 0.04);
+    bowR.rotation.z = -0.24;
+    head.add(crown, backFlow, bangL, bangR, bowCenter, bowL, bowR);
+  } else if (hatType === 'hat_beret_paris') {
+    const hairMat = new THREE.MeshStandardMaterial({ color: '#3B2314', roughness: 0.48 });
+    const beretMat = new THREE.MeshStandardMaterial({ color: '#BE123C', roughness: 0.42 });
+    const crown = new THREE.Mesh(new RoundedBoxGeometry(0.72, 0.22, 0.7, 4, 0.1), hairMat);
+    crown.position.set(0, 0.54, -0.02);
+    const back = new THREE.Mesh(new RoundedBoxGeometry(0.72, 0.48, 0.2, 4, 0.07), hairMat);
+    back.position.set(0, 0.34, -0.26);
+    const bangs = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.16, 0.12, 3, 0.05), hairMat);
+    bangs.position.set(0, 0.52, 0.29);
+    const beret = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.38, 0.16, 20), beretMat);
+    beret.position.set(-0.06, 0.69, -0.02);
+    beret.rotation.z = 0.18;
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.08, 8), beretMat);
+    stem.position.set(-0.08, 0.79, -0.02);
+    head.add(crown, back, bangs, beret, stem);
+  } else if (hatType === 'hat_tiara_princess') {
+    const hairMat = new THREE.MeshStandardMaterial({ color: '#4A2C1D', roughness: 0.44 });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: '#FACC15',
+      emissive: '#D97706',
+      emissiveIntensity: 0.22,
+      roughness: 0.18,
+      metalness: 0.72,
+    });
+    const gemMat = new THREE.MeshStandardMaterial({
+      color: '#38BDF8',
+      emissive: '#0284C7',
+      emissiveIntensity: 0.55,
+      roughness: 0.12,
+    });
+    const crown = new THREE.Mesh(new RoundedBoxGeometry(0.77, 0.26, 0.74, 5, 0.14), hairMat);
+    crown.position.set(0, 0.57, -0.02);
+    const backFlow = new THREE.Mesh(new RoundedBoxGeometry(0.78, 0.92, 0.22, 4, 0.09), hairMat);
+    backFlow.position.set(0, 0.14, -0.29);
+    const tiaraArc = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.032, 10, 24, Math.PI), goldMat);
+    tiaraArc.position.set(0, 0.64, 0.12);
+    tiaraArc.rotation.x = -0.22;
+    const centerPeak = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.2, 4), goldMat);
+    centerPeak.position.set(0, 0.86, 0.2);
+    const centerGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), gemMat);
+    centerGem.position.set(0, 0.8, 0.24);
+    hatAccent = centerGem;
+    head.add(crown, backFlow, tiaraArc, centerPeak, centerGem);
   } else if (hatType === 'hat_cap') {
     const blueCapMat = new THREE.MeshStandardMaterial({ color: '#0284C7', roughness: 0.45 });
     const redVisorMat = new THREE.MeshStandardMaterial({ color: '#E11D48', roughness: 0.4 });
@@ -2300,6 +3252,24 @@ export function buildRobloxCharacter(
     tip.position.set(0.36, 0.95, -0.05);
     hatAccent = tip;
     head.add(helmet, visor, antenna, tip);
+  } else if (hatType === 'hat_cyber_helm') {
+    const slateMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.24, metalness: 0.65 });
+    const cyanGlowMat = new THREE.MeshStandardMaterial({
+      color: '#22D3EE',
+      emissive: '#06B6D4',
+      emissiveIntensity: 0.85,
+      roughness: 0.15,
+    });
+    const helm = new THREE.Mesh(new RoundedBoxGeometry(0.84, 0.72, 0.8, 5, 0.2), slateMat);
+    helm.position.set(0, 0.36, -0.03);
+    const visorBand = new THREE.Mesh(new RoundedBoxGeometry(0.76, 0.24, 0.12, 3, 0.05), cyanGlowMat);
+    visorBand.position.set(0, 0.41, 0.37);
+    const crest = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.18, 0.64, 2, 0.04), cyanGlowMat);
+    crest.position.set(0, 0.74, -0.02);
+    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), cyanGlowMat);
+    orb.position.set(0, 0.88, 0.14);
+    hatAccent = orb;
+    head.add(helm, visorBand, crest, orb);
   } else if (hatType === 'hair_curly') {
     const curlyMat = new THREE.MeshStandardMaterial({ color: '#3B2314', roughness: 0.72 });
     const curls: [number, number, number, number][] = [
@@ -2430,11 +3400,61 @@ export function buildRobloxCharacter(
     const strap = new THREE.Mesh(new RoundedBoxGeometry(0.72, 0.09, 0.68, 3, 0.03), bodyMat);
     strap.position.set(0, 0.36, 0.0);
     head.add(visor, glowStrip, strap);
+  } else if (glassesType === 'glasses_cat_eye') {
+    const frameMat = new THREE.MeshStandardMaterial({ color: '#E11D48', roughness: 0.24, metalness: 0.3 });
+    const lensMat = new THREE.MeshStandardMaterial({
+      color: '#FFE4E6',
+      roughness: 0.1,
+      metalness: 0.2,
+      transparent: true,
+      opacity: 0.38,
+    });
+    for (const side of [-1, 1]) {
+      const frame = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.14, 0.04, 3, 0.03), frameMat);
+      frame.position.set(side * 0.145, 0.355, 0.338);
+      frame.rotation.z = side * 0.16;
+      const wingTip = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.1, 4), frameMat);
+      wingTip.position.set(side * 0.25, 0.42, 0.338);
+      wingTip.rotation.z = -side * 0.72;
+      const lens = new THREE.Mesh(new RoundedBoxGeometry(0.17, 0.1, 0.02, 2, 0.02), lensMat);
+      lens.position.set(side * 0.145, 0.352, 0.342);
+      lens.rotation.z = side * 0.16;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.028, 0.34), frameMat);
+      arm.position.set(side * 0.33, 0.36, 0.15);
+      head.add(frame, wingTip, lens, arm);
+    }
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.026, 0.028), frameMat);
+    bridge.position.set(0, 0.36, 0.34);
+    head.add(bridge);
+  } else if (glassesType === 'glasses_heart') {
+    const heartMat = new THREE.MeshStandardMaterial({ color: '#EC4899', roughness: 0.22, metalness: 0.35 });
+    const lensMat = new THREE.MeshStandardMaterial({
+      color: '#FBCFE8',
+      roughness: 0.12,
+      transparent: true,
+      opacity: 0.5,
+    });
+    for (const side of [-1, 1]) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.024, 8, 18), heartMat);
+      ring.position.set(side * 0.145, 0.35, 0.338);
+      const lobeL = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), heartMat);
+      lobeL.position.set(side * 0.145 - 0.045, 0.42, 0.34);
+      const lobeR = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), heartMat);
+      lobeR.position.set(side * 0.145 + 0.045, 0.42, 0.34);
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.09, 14), lensMat);
+      lens.position.set(side * 0.145, 0.35, 0.334);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.026, 0.34), heartMat);
+      arm.position.set(side * 0.33, 0.36, 0.15);
+      head.add(ring, lobeL, lobeR, lens, arm);
+    }
+    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.026, 0.026), heartMat);
+    bridge.position.set(0, 0.36, 0.34);
+    head.add(bridge);
   }
 
   // Back items attached to torso
   const backPivot = new THREE.Group();
-  backPivot.position.set(0, 0.48, -0.26);
+  backPivot.position.set(0, 0.48, isFemale ? -0.22 : -0.26);
   torso.add(backPivot);
 
   if (config.backItem === 'back_backpack') {
@@ -2446,6 +3466,42 @@ export function buildRobloxCharacter(
     const pocket = new THREE.Mesh(new RoundedBoxGeometry(0.54, 0.34, 0.16, 3, 0.05), trimMat);
     pocket.position.set(0, -0.14, -0.32);
     backPivot.add(mainBag, pocket);
+  } else if (config.backItem === 'back_sling_bag') {
+    const bagMat = new THREE.MeshStandardMaterial({ color: '#D97706', roughness: 0.45 });
+    const strapMat = new THREE.MeshStandardMaterial({ color: '#78350F', roughness: 0.5 });
+    const starMat = new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.25, metalness: 0.5 });
+    const pouch = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.38, 0.22, 4, 0.07), bagMat);
+    pouch.position.set(0.14, -0.18, -0.12);
+    pouch.rotation.z = -0.18;
+    pouch.castShadow = true;
+    const strap = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.94, 0.52, 2, 0.03), strapMat);
+    strap.position.set(0, 0.0, 0.22);
+    strap.rotation.z = -0.58;
+    const charm = new THREE.Mesh(new THREE.OctahedronGeometry(0.07, 0), starMat);
+    charm.position.set(0.24, -0.18, -0.24);
+    backPivot.add(pouch, strap, charm);
+  } else if (config.backItem === 'back_cat_plush') {
+    const catMat = new THREE.MeshStandardMaterial({ color: '#FCE7F3', roughness: 0.48 });
+    const pinkMat = new THREE.MeshStandardMaterial({ color: '#F472B6', roughness: 0.42 });
+    const eyeMat = new THREE.MeshStandardMaterial({ color: '#0F172A', roughness: 0.25 });
+    const plushBody = new THREE.Mesh(new RoundedBoxGeometry(0.56, 0.56, 0.28, 4, 0.12), catMat);
+    plushBody.position.set(0, 0.0, -0.16);
+    plushBody.castShadow = true;
+    const plushHead = new THREE.Mesh(new RoundedBoxGeometry(0.5, 0.42, 0.26, 4, 0.12), catMat);
+    plushHead.position.set(0, 0.36, -0.16);
+    for (const s of [-1, 1]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.2, 4), catMat);
+      ear.position.set(s * 0.16, 0.62, -0.16);
+      ear.rotation.y = Math.PI / 4;
+      const innerEar = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.13, 4), pinkMat);
+      innerEar.position.set(s * 0.16, 0.61, -0.19);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), eyeMat);
+      eye.position.set(s * 0.1, 0.4, -0.29);
+      backPivot.add(ear, innerEar, eye);
+    }
+    const bellyPatch = new THREE.Mesh(new RoundedBoxGeometry(0.34, 0.3, 0.06, 2, 0.03), pinkMat);
+    bellyPatch.position.set(0, -0.02, -0.29);
+    backPivot.add(plushBody, plushHead, bellyPatch);
   } else if (config.backItem === 'back_cape') {
     const capeMat = new THREE.MeshStandardMaterial({
       color: '#E11D48',
@@ -2570,6 +3626,89 @@ export function buildRobloxCharacter(
     headstock.position.set(0, 0.82, 0);
     guitarGroup.add(lowerBody, upperBody, pickguard, neck, headstock);
     backPivot.add(guitarGroup);
+  } else if (config.backItem === 'back_quantum_cape') {
+    const capeBaseMat = new THREE.MeshStandardMaterial({
+      color: '#0F172A',
+      roughness: 0.38,
+      metalness: 0.42,
+      side: THREE.DoubleSide,
+    });
+    const prismTrimMat = new THREE.MeshStandardMaterial({
+      color: '#22D3EE',
+      emissive: '#06B6D4',
+      emissiveIntensity: 0.78,
+      roughness: 0.18,
+      metalness: 0.5,
+    });
+    const violetGemMat = new THREE.MeshStandardMaterial({
+      color: '#A855F7',
+      emissive: '#9333EA',
+      emissiveIntensity: 0.85,
+      roughness: 0.16,
+    });
+    const cape = new THREE.Mesh(new RoundedBoxGeometry(0.9, 1.18, 0.055, 3, 0.02), capeBaseMat);
+    cape.position.set(0, -0.26, -0.06);
+    cape.rotation.x = 0.16;
+    const hem = new THREE.Mesh(new RoundedBoxGeometry(0.92, 0.12, 0.065, 2, 0.02), prismTrimMat);
+    hem.position.set(0, -0.82, -0.15);
+    hem.rotation.x = 0.16;
+    const leftWingPivot = new THREE.Group();
+    leftWingPivot.position.set(-0.26, 0.2, -0.06);
+    const rightWingPivot = new THREE.Group();
+    rightWingPivot.position.set(0.26, 0.2, -0.06);
+    for (const [side, pivot] of [
+      [-1, leftWingPivot],
+      [1, rightWingPivot],
+    ] as const) {
+      const shard = new THREE.Mesh(new RoundedBoxGeometry(0.68, 0.24, 0.05, 2, 0.02), prismTrimMat);
+      shard.position.set(side * 0.36, 0.16, -0.04);
+      shard.rotation.z = side * 0.42;
+      const clasp = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), violetGemMat);
+      clasp.position.set(side * 0.12, 0.16, 0.04);
+      pivot.add(shard, clasp);
+      backPivot.add(pivot);
+    }
+    backPivot.add(cape, hem);
+    backWings = { left: leftWingPivot, right: rightWingPivot };
+  } else if (config.backItem === 'back_butterfly_wings') {
+    const wingVioletMat = new THREE.MeshStandardMaterial({
+      color: '#C084FC',
+      emissive: '#9333EA',
+      emissiveIntensity: 0.35,
+      roughness: 0.18,
+      metalness: 0.25,
+      transparent: true,
+      opacity: 0.9,
+    });
+    const wingPinkMat = new THREE.MeshStandardMaterial({
+      color: '#F472B6',
+      emissive: '#DB2777',
+      emissiveIntensity: 0.32,
+      roughness: 0.18,
+      transparent: true,
+      opacity: 0.88,
+    });
+    const leftWingPivot = new THREE.Group();
+    leftWingPivot.position.set(-0.16, 0.14, -0.05);
+    const rightWingPivot = new THREE.Group();
+    rightWingPivot.position.set(0.16, 0.14, -0.05);
+
+    for (const [side, pivot] of [
+      [-1, leftWingPivot],
+      [1, rightWingPivot],
+    ] as const) {
+      const upper = new THREE.Mesh(new RoundedBoxGeometry(0.84, 0.46, 0.05, 4, 0.16), wingVioletMat);
+      upper.position.set(side * 0.48, 0.24, -0.03);
+      upper.rotation.z = side * 0.34;
+      upper.rotation.y = -side * 0.14;
+      const lower = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.38, 0.045, 4, 0.14), wingPinkMat);
+      lower.position.set(side * 0.36, -0.14, -0.03);
+      lower.rotation.z = side * -0.18;
+      lower.rotation.y = -side * 0.14;
+      pivot.add(upper, lower);
+      backPivot.add(pivot);
+    }
+    backWings = { left: leftWingPivot, right: rightWingPivot };
   }
 
   // Unified Rarity VFX & Size Scaling anchored to:
@@ -2985,15 +4124,22 @@ export function buildRobloxCharacter(
     const badgeHeightY =
       hatType === 'hat_wizard'
         ? 3.48
-        : hatType === 'hat_crown' || hatType === 'hat_astro'
+        : hatType === 'hat_crown' || hatType === 'hat_astro' || hatType === 'hat_cyber_helm'
           ? 3.28
-          : hatType === 'hair_spiky' ||
-              hatType === 'hair_curly' ||
-              hatType === 'hat_cat_ears' ||
-              hatType === 'hat_cap' ||
-              hatType === 'hat_headset'
-            ? 3.06
-            : 2.92;
+          : hatType === 'hat_tiara_princess' || hatType === 'hat_ribbon_bow' || hatType === 'hat_beret_paris'
+            ? 3.18
+            : hatType === 'hair_spiky' ||
+                hatType === 'hair_curly' ||
+                hatType === 'hat_cat_ears' ||
+                hatType === 'hat_cap' ||
+                hatType === 'hat_headset' ||
+                hatType === 'hat_tactical_hair' ||
+                hatType === 'hair_ponytail' ||
+                hatType === 'hair_long_wavy' ||
+                hatType === 'hair_twin_tails' ||
+                hatType === 'hair_hijab_modern'
+              ? 3.06
+              : 2.92;
     const badgeGroup = new THREE.Group();
     const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.46), mat);
     badgeGroup.add(plate);
@@ -3081,6 +4227,7 @@ export function buildRobloxCharacter(
     petWings: petParts?.petWings,
     petFloatBaseY: petParts?.petFloatBaseY,
     dragonFlames: petParts?.dragonFlames,
+    waterWaves: petParts?.waterWaves,
     badgeOrbitItems,
   };
 }
@@ -3227,6 +4374,22 @@ export function animateRobloxRig(
     targetLeftLegX = Math.sin(cycle) * 0.58;
     targetRightLegX = -Math.sin(cycle) * 0.58;
     targetBackRotX = 0.24 + hop * 0.22;
+  } else if (emote === 'emote_samba_juara') {
+    const s = t * 6.4;
+    const bounce = Math.abs(Math.sin(s));
+    targetHipY = 0.84 + bounce * 0.19;
+    targetHipX = Math.sin(s * 0.5) * 0.16;
+    targetTorsoRotY = Math.sin(s * 0.5) * 0.45;
+    targetTorsoRotZ = Math.cos(s * 0.5) * 0.14;
+    targetHeadRotY = -Math.sin(s * 0.5) * 0.2 + lookX * 0.16;
+    targetHeadRotZ = Math.sin(s * 0.5) * 0.12;
+    targetLeftArmX = -1.85 + Math.sin(s) * 0.8;
+    targetLeftArmZ = 0.46 + bounce * 0.25;
+    targetRightArmX = -1.85 - Math.sin(s) * 0.8;
+    targetRightArmZ = -0.46 - bounce * 0.25;
+    targetLeftLegX = Math.sin(s) * 0.46;
+    targetRightLegX = -Math.sin(s) * 0.46;
+    targetBackRotX = 0.18 + bounce * 0.2;
   } else {
     // Interactive Roblox Idle: gentle breathing, hip shift, curious head glance + periodic mini-wave
     const breathe = Math.sin(t * 2.4);
@@ -3344,26 +4507,66 @@ export function animateRobloxRig(
     }
   }
 
-  // Pet Animation (Giant Fire Dragon sweeps dynamically across viewport & breathes flames)
+  // Organic Natural Multi-State 3D Pet Movement (damped, zero per-frame allocations)
   if (rig.petBody) {
+    const petCycle = ((t * 0.23) % 1 + 1) % 1;
+    const isPlayfulHop = petCycle > 0.72 && petCycle < 0.88;
+    const isCuriousPause = petCycle >= 0.4 && petCycle <= 0.56;
+    const petDampLambda = 6.2;
+
     if (rig.dragonFlames && rig.petOrbitPivot) {
       const isPodium = rig.flightMode === 'podium';
-      rig.petOrbitPivot.rotation.y = t * 1.18;
+      const orbitAngle = t * 0.92 + Math.sin(t * 0.37) * 0.65;
+      rig.petOrbitPivot.rotation.y = orbitAngle;
       if (!rig.isSnapshot) {
-        rig.petOrbitPivot.position.x = Math.sin(t * 0.85) * (isPodium ? 0.34 : 0.92);
-        rig.petOrbitPivot.position.z = Math.cos(t * 1.7) * (isPodium ? 0.28 : 0.52);
+        const targetPivotX = Math.sin(t * 0.71) * (isPodium ? 0.14 : 0.2) + Math.cos(t * 0.43) * 0.06;
+        const targetPivotZ = Math.cos(t * 1.13) * (isPodium ? 0.14 : 0.18);
+        rig.petOrbitPivot.position.x = THREE.MathUtils.damp(
+          rig.petOrbitPivot.position.x,
+          targetPivotX,
+          petDampLambda,
+          dt,
+        );
+        rig.petOrbitPivot.position.z = THREE.MathUtils.damp(
+          rig.petOrbitPivot.position.z,
+          targetPivotZ,
+          petDampLambda,
+          dt,
+        );
       }
-      rig.petBody.position.y = (rig.petFloatBaseY ?? 2.28) + Math.sin(t * 3.6) * 0.24;
-      rig.petBody.rotation.x = Math.sin(t * 3.6) * 0.14;
-      rig.petBody.rotation.z = 0.18 + Math.cos(t * 2.4) * 0.14;
+      const targetDragonY =
+        (rig.petFloatBaseY ?? 2.04) + Math.sin(t * 2.9) * 0.13 + (isPlayfulHop ? Math.abs(Math.sin(t * 8.4)) * 0.16 : 0);
+      const targetDragonRotX = Math.sin(t * 2.9) * 0.13 + (isCuriousPause ? -0.14 : 0);
+      const targetDragonRotZ = 0.14 + Math.cos(t * 1.9) * 0.14;
+      rig.petBody.position.y = THREE.MathUtils.damp(rig.petBody.position.y, targetDragonY, petDampLambda, dt);
+      rig.petBody.rotation.x = THREE.MathUtils.damp(rig.petBody.rotation.x, targetDragonRotX, petDampLambda, dt);
+      rig.petBody.rotation.z = THREE.MathUtils.damp(rig.petBody.rotation.z, targetDragonRotZ, petDampLambda, dt);
     } else {
       const basePetY = rig.petFloatBaseY ?? 1.42;
       const isGrounded = basePetY < 0.8;
-      rig.petBody.position.y = isGrounded
-        ? basePetY + Math.abs(Math.sin(t * 3.4)) * 0.04
-        : basePetY + Math.sin(t * 3.2) * 0.11;
-      rig.petBody.rotation.y = 0.35 + Math.sin(t * 1.9) * (isGrounded ? 0.14 : 0.22);
-      rig.petBody.rotation.z = Math.sin(t * 2.4) * (isGrounded ? 0.032 : 0.08);
+      const roamX = rig.isSnapshot
+        ? -0.96
+        : -0.94 + Math.sin(t * 0.83) * 0.07 + Math.cos(t * 0.47) * 0.04;
+      const roamZ = rig.isSnapshot
+        ? 0.26
+        : 0.26 + Math.cos(t * 0.67) * 0.12 + Math.sin(t * 1.19) * 0.04;
+      const roamHop = isGrounded
+        ? isPlayfulHop
+          ? Math.abs(Math.sin(t * 9.2)) * 0.12
+          : Math.abs(Math.sin(t * 3.1)) * 0.032
+        : Math.sin(t * 2.7) * 0.085 + Math.cos(t * 1.4) * 0.04 + (isPlayfulHop ? Math.abs(Math.sin(t * 7.8)) * 0.12 : 0);
+      const targetRotY = isCuriousPause
+        ? 0.56 + Math.sin(t * 2.2) * 0.12 + lookX * 0.25
+        : 0.36 + Math.sin(t * 1.35) * (isGrounded ? 0.22 : 0.28) + lookX * 0.22;
+      const targetRotX = isCuriousPause ? -0.1 : Math.sin(t * 2.1) * (isGrounded ? 0.04 : 0.09);
+      const targetRotZ = Math.sin(t * 2.05) * (isGrounded ? 0.045 : 0.1);
+
+      rig.petBody.position.x = THREE.MathUtils.damp(rig.petBody.position.x, roamX, petDampLambda, dt);
+      rig.petBody.position.y = THREE.MathUtils.damp(rig.petBody.position.y, basePetY + roamHop, petDampLambda, dt);
+      rig.petBody.position.z = THREE.MathUtils.damp(rig.petBody.position.z, roamZ, petDampLambda, dt);
+      rig.petBody.rotation.x = THREE.MathUtils.damp(rig.petBody.rotation.x, targetRotX, petDampLambda, dt);
+      rig.petBody.rotation.y = THREE.MathUtils.damp(rig.petBody.rotation.y, targetRotY, petDampLambda, dt);
+      rig.petBody.rotation.z = THREE.MathUtils.damp(rig.petBody.rotation.z, targetRotZ, petDampLambda, dt);
     }
   }
 
@@ -3372,7 +4575,8 @@ export function animateRobloxRig(
   }
 
   if (rig.petWings) {
-    const flap = Math.sin(t * rig.petWings.flapSpeed) * rig.petWings.flapAmp;
+    const wingBurst = (((t * 0.23) % 1 + 1) % 1) > 0.72 ? 1.35 : 1;
+    const flap = Math.sin(t * rig.petWings.flapSpeed * wingBurst) * rig.petWings.flapAmp;
     rig.petWings.left.rotation.z = flap;
     rig.petWings.right.rotation.z = -flap;
   }
@@ -3388,6 +4592,32 @@ export function animateRobloxRig(
       const scaleVal = flame.baseScale * (0.5 + Math.sin(cycle * Math.PI) * 1.15);
       flame.mesh.scale.set(scaleVal, scaleVal, scaleVal);
       flame.mesh.rotation.z = t * 6 + flame.phase * 4;
+    }
+  }
+
+  if (rig.waterWaves) {
+    for (const w of rig.waterWaves) {
+      if (w.kind === 'ring') {
+        const cycle = ((t * 0.72 + w.phase) % 1 + 1) % 1;
+        const s = 0.72 + cycle * 0.95;
+        w.mesh.scale.set(s, s, 1);
+        w.mesh.position.y = w.baseY - cycle * 0.12;
+        w.mesh.rotation.z = t * 0.8 + w.phase * Math.PI;
+      } else if (w.kind === 'crest') {
+        w.mesh.position.y = w.baseY + Math.sin(t * 3.1 + w.phase) * 0.06;
+        w.mesh.rotation.y = Math.sin(t * 2.2 + w.phase) * 0.25;
+      } else {
+        const ang = w.angle + t * 2.4;
+        const cycle = ((t * 0.85 + w.phase) % 1 + 1) % 1;
+        w.mesh.position.set(
+          Math.cos(ang) * w.radius,
+          w.baseY + cycle * 0.34,
+          Math.sin(ang) * w.radius,
+        );
+        const dropScale = 0.55 + Math.sin(cycle * Math.PI) * 0.65;
+        w.mesh.scale.setScalar(dropScale);
+        w.mesh.rotation.y = t * 3 + w.phase;
+      }
     }
   }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { Flame, Gift, Medal, Music, PawPrint, Sparkles, Trophy } from 'lucide-react';
+import { Crown, Flame, Gift, Medal, Music, PawPrint, Sparkles, Trophy } from 'lucide-react';
 import {
   EMOTE_META,
   FRAME_STYLES,
@@ -19,6 +19,7 @@ import {
   setupAvatarStudioScene,
   type RobloxRig,
 } from '../utils/robloxAvatarBuilder';
+import { RobloxAvatarSnapshot } from './RobloxAvatar3D';
 import { SukmaLogoBadge } from './SukmaLogoBadge';
 
 interface RobloxPodium3DProps {
@@ -26,6 +27,7 @@ interface RobloxPodium3DProps {
   accentHex?: string;
   currentStudentName?: string;
   onShareEntry?: (entry: LeaderboardEntry) => void;
+  variant?: 'sd' | 'smp';
 }
 
 interface PodiumSlot {
@@ -33,56 +35,36 @@ interface PodiumSlot {
   entry: LeaderboardEntry;
   x: number;
   pedestalHeight: number;
-  pedestalHex: string;
-  trimHex: string;
+  neonColor: string;
+  neonEmissive: string;
+  labelHex: string;
   emote: AvatarEmote;
 }
 
-function createRankPlaqueTexture(rank: 1 | 2 | 3, primaryHex: string): THREE.CanvasTexture {
+function createOctagonRankLabelTexture(
+  rank: 1 | 2 | 3,
+  labelHex: string,
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 192;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = primaryHex;
-  ctx.fillRect(0, 0, 256, 192);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // Classic Roblox brick top strip accent
-  ctx.fillStyle = 'rgba(255,255,255,0.16)';
-  ctx.fillRect(0, 0, 256, 18);
-
-  // Outer plaque frame
-  ctx.strokeStyle = rank === 1 ? '#FEF08A' : rank === 2 ? '#E2E8F0' : '#FED7AA';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(10, 10, 236, 172);
-
-  // Center medallion circle
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.arc(128, 86, 48, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = rank === 1 ? '#D97706' : rank === 2 ? '#475569' : '#C2410C';
-  ctx.lineWidth = 6;
-  ctx.stroke();
-
-  ctx.fillStyle = '#0F172A';
-  ctx.font = '900 54px "Fredoka", sans-serif';
+  const label = rank === 1 ? '1st' : rank === 2 ? '2nd' : '3rd';
+  ctx.fillStyle = labelHex;
+  ctx.font = '800 92px "Fredoka", "Arial Black", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`#${rank}`, 128, 88);
-
-  // Crisp Roblox Rank Label Bar
-  ctx.fillStyle = '#0F172A';
-  ctx.beginPath();
-  ctx.roundRect(44, 142, 168, 32, 10);
-  ctx.fill();
-
-  ctx.fillStyle = rank === 1 ? '#FACC15' : '#FFFFFF';
-  ctx.font = '800 18px "Fredoka", sans-serif';
-  ctx.fillText(rank === 1 ? 'JUARA SUKMA' : rank === 2 ? 'RUNNER UP' : 'JUARA 3', 128, 159);
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetY = 2;
+  ctx.fillText(label, 128, 96);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
   return tex;
 }
 
@@ -90,7 +72,9 @@ export function RobloxPodium3D({
   entries,
   currentStudentName,
   onShareEntry,
+  variant = 'sd',
 }: RobloxPodium3DProps) {
+  const isSmp = variant === 'smp';
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const rigsRef = useRef<{ rig: RobloxRig; emote: AvatarEmote; phase: number; baseY: number }[]>([]);
@@ -109,10 +93,11 @@ export function RobloxPodium3D({
       out.push({
         rank: 2,
         entry: top3[1],
-        x: -2.95,
-        pedestalHeight: 0.72,
-        pedestalHex: '#334155',
-        trimHex: '#94A3B8',
+        x: -2.36,
+        pedestalHeight: 1.12,
+        neonColor: '#ECFBFF',
+        neonEmissive: '#BAE6FD',
+        labelHex: '#92B8D6',
         emote: 'wave',
       });
     }
@@ -121,9 +106,10 @@ export function RobloxPodium3D({
         rank: 1,
         entry: top3[0],
         x: 0,
-        pedestalHeight: 1.14,
-        pedestalHex: '#D97706',
-        trimHex: '#FACC15',
+        pedestalHeight: 1.56,
+        neonColor: '#FFF700',
+        neonEmissive: '#FFEE00',
+        labelHex: '#CBB800',
         emote: top3.length === 1 ? 'dance' : 'cheer',
       });
     }
@@ -131,10 +117,11 @@ export function RobloxPodium3D({
       out.push({
         rank: 3,
         entry: top3[2],
-        x: 2.95,
-        pedestalHeight: 0.52,
-        pedestalHex: '#B45309',
-        trimHex: '#FB923C',
+        x: 2.36,
+        pedestalHeight: 0.84,
+        neonColor: '#FF9E2C',
+        neonEmissive: '#FF8400',
+        labelHex: '#B86420',
         emote: 'idle',
       });
     }
@@ -155,11 +142,12 @@ export function RobloxPodium3D({
               resolveStudentAvatar3d({ name: s.entry.studentName, avatar3d: s.entry.avatar3d }),
             )}`,
         )
-        .join('||') + `::vip=${hasViralHopOnPodium ? 1 : 0}`,
-    [slots, hasViralHopOnPodium],
+        .join('||') + `::vip=${hasViralHopOnPodium ? 1 : 0}::v=${variant}`,
+    [slots, hasViralHopOnPodium, variant],
   );
 
   // Initialize shared WebGL Roblox Championship Stage once
+  const stageGroupRef = useRef<THREE.Group | null>(null);
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -255,12 +243,12 @@ export function RobloxPodium3D({
     scene.add(rightFestiveLight);
 
     const getPodiumDist = (aspect: number) =>
-      aspect < 1.3 ? 12.8 * (1.3 / Math.max(0.82, aspect)) : 12.2;
+      aspect < 1.3 ? 13.6 * (1.3 / Math.max(0.82, aspect)) : 12.8;
 
     const initialAspect = width / height;
     const camera = new THREE.PerspectiveCamera(36, initialAspect, 0.1, 55);
-    camera.position.set(0, 3.05, getPodiumDist(initialAspect));
-    camera.lookAt(0, 2.24, -0.05);
+    camera.position.set(0, 3.45, getPodiumDist(initialAspect));
+    camera.lookAt(0, 2.42, -0.05);
 
     const onContextLost = (e: Event) => {
       e.preventDefault();
@@ -359,6 +347,11 @@ export function RobloxPodium3D({
       intersectionObserver.disconnect();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      if (stageGroupRef.current) {
+        scene.remove(stageGroupRef.current);
+        disposeObject3D(stageGroupRef.current);
+        stageGroupRef.current = null;
+      }
       disposeObject3D(stagePlate);
       disposeObject3D(frontTrim);
       disposeObject3D(stepBlock);
@@ -376,7 +369,6 @@ export function RobloxPodium3D({
   }, []);
 
   // Populate studded Roblox pedestals, Top 3 avatars with pets + readable badges
-  const stageGroupRef = useRef<THREE.Group | null>(null);
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
@@ -394,65 +386,100 @@ export function RobloxPodium3D({
     const group = new THREE.Group();
 
     slots.forEach((slot, idx) => {
-      // Luxury Metallic Beveled Base Collar + Glowing LED Halo Ring
-      const collarMat = new THREE.MeshStandardMaterial({
-        color: '#0F172A',
-        roughness: 0.25,
-        metalness: 0.7,
-      });
-      const baseCollar = new THREE.Mesh(
-        new THREE.BoxGeometry(1.86, 0.14, 1.66),
-        collarMat,
+      // Matte dark charcoal octagonal column + glowing neon octagonal cap & trim band
+      const octagonRadius = 1.09;
+      const octagonRotY = Math.PI / 8; // Rotate so flat faces point directly +Z / -Z / +X / -X
+      const apothem = octagonRadius * Math.cos(Math.PI / 8);
+
+      const trimHeight = 0.052;
+      const neckHeight = 0.085;
+      const capHeight = 0.135;
+      const mainBodyHeight = Math.max(
+        0.34,
+        slot.pedestalHeight - trimHeight - neckHeight - capHeight,
       );
-      baseCollar.position.set(slot.x, 0.07, 0);
-      group.add(baseCollar);
 
-      const haloMat = new THREE.MeshStandardMaterial({
-        color: slot.trimHex,
-        emissive: slot.trimHex,
-        emissiveIntensity: slot.rank === 1 ? 0.95 : 0.65,
-        roughness: 0.2,
-      });
-      const floorHalo = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.028, 10, 40), haloMat);
-      floorHalo.rotation.x = Math.PI / 2;
-      floorHalo.position.set(slot.x, 0.018, 0);
-      group.add(floorHalo);
-
-      // Sleek Metallic Championship Pedestal + Illuminated Rank Plaque
-      const pedMat = new THREE.MeshStandardMaterial({
-        color: slot.rank === 1 ? '#B45309' : slot.rank === 2 ? '#475569' : '#9A3412',
-        emissive: slot.pedestalHex,
-        emissiveIntensity: slot.rank === 1 ? 0.22 : 0.1,
-        roughness: 0.22,
-        metalness: 0.68,
-      });
-      const plaqueTex = createRankPlaqueTexture(slot.rank, slot.pedestalHex);
-      const frontMat = new THREE.MeshStandardMaterial({
-        map: plaqueTex,
-        roughness: 0.22,
-        metalness: 0.24,
+      const charcoalMat = new THREE.MeshStandardMaterial({
+        color: '#464A52',
+        roughness: 0.86,
+        metalness: 0.06,
       });
 
-      const pedMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(1.58, slot.pedestalHeight, 1.42),
-        [pedMat, pedMat, pedMat, pedMat, frontMat, pedMat],
-      );
-      pedMesh.position.set(slot.x, slot.pedestalHeight / 2 + 0.08, 0);
-      pedMesh.castShadow = true;
-      pedMesh.receiveShadow = true;
-      group.add(pedMesh);
-
-      // Gleaming Metallic Trim Crown Cap
-      const topTrimMat = new THREE.MeshStandardMaterial({
-        color: slot.trimHex,
-        emissive: slot.trimHex,
-        emissiveIntensity: slot.rank === 1 ? 0.45 : 0.22,
+      const neonMat = new THREE.MeshStandardMaterial({
+        color: slot.neonColor,
+        emissive: slot.neonEmissive,
+        emissiveIntensity: slot.rank === 1 ? 1.04 : 0.96,
         roughness: 0.16,
-        metalness: 0.78,
+        metalness: 0.08,
       });
-      const topTrim = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 1.54), topTrimMat);
-      topTrim.position.set(slot.x, slot.pedestalHeight + 0.1, 0);
-      group.add(topTrim);
+
+      // 1. Main matte charcoal octagonal column
+      const mainColumn = new THREE.Mesh(
+        new THREE.CylinderGeometry(octagonRadius, octagonRadius, mainBodyHeight, 8, 1),
+        charcoalMat,
+      );
+      mainColumn.rotation.y = octagonRotY;
+      mainColumn.position.set(slot.x, mainBodyHeight / 2, 0);
+      mainColumn.castShadow = true;
+      mainColumn.receiveShadow = true;
+      group.add(mainColumn);
+
+      // 2. Thin glowing horizontal neon perimeter trim band
+      const neonBand = new THREE.Mesh(
+        new THREE.CylinderGeometry(octagonRadius + 0.006, octagonRadius + 0.006, trimHeight, 8, 1),
+        neonMat,
+      );
+      neonBand.rotation.y = octagonRotY;
+      neonBand.position.set(slot.x, mainBodyHeight + trimHeight / 2, 0);
+      group.add(neonBand);
+
+      // 3. Matte charcoal neck spacer between trim band and neon top cap
+      const neckSpacer = new THREE.Mesh(
+        new THREE.CylinderGeometry(octagonRadius, octagonRadius, neckHeight, 8, 1),
+        charcoalMat,
+      );
+      neckSpacer.rotation.y = octagonRotY;
+      neckSpacer.position.set(slot.x, mainBodyHeight + trimHeight + neckHeight / 2, 0);
+      neckSpacer.castShadow = true;
+      neckSpacer.receiveShadow = true;
+      group.add(neckSpacer);
+
+      // 4. Glowing neon octagonal top platform
+      const topCap = new THREE.Mesh(
+        new THREE.CylinderGeometry(octagonRadius + 0.018, octagonRadius + 0.018, capHeight, 8, 1),
+        neonMat,
+      );
+      topCap.rotation.y = octagonRotY;
+      const capCenterY = mainBodyHeight + trimHeight + neckHeight + capHeight / 2;
+      const pedestalTopY = mainBodyHeight + trimHeight + neckHeight + capHeight;
+      topCap.position.set(slot.x, capCenterY, 0);
+      topCap.receiveShadow = true;
+      group.add(topCap);
+
+      // 5. Crisp colored rank typography ("2nd", "1st", "3rd") flush on the front flat octagonal face
+      const labelTex = createOctagonRankLabelTexture(slot.rank, slot.labelHex);
+      const labelMat = new THREE.MeshBasicMaterial({
+        map: labelTex,
+        transparent: true,
+        depthWrite: false,
+      });
+      const labelHeight = Math.min(0.56, mainBodyHeight * 0.68);
+      const labelWidth = labelHeight * (256 / 192);
+      const labelPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(labelWidth, labelHeight),
+        labelMat,
+      );
+      labelPlane.position.set(
+        slot.x,
+        mainBodyHeight * 0.58,
+        apothem + 0.012,
+      );
+      group.add(labelPlane);
+
+      // Soft neon upward/outward bounce light from each glowing top cap
+      const capGlowLight = new THREE.PointLight(slot.neonEmissive, 0.85, 4.2, 1.8);
+      capGlowLight.position.set(slot.x, pedestalTopY + 0.45, 0.55);
+      group.add(capGlowLight);
 
       // Luxury Joget LANGKA VIP Stage Spotlights & Rotating Prismatic Rings
       if (hasViralHopOnPodium) {
@@ -470,7 +497,7 @@ export function RobloxPodium3D({
           new THREE.CylinderGeometry(0.2, 1.25, 5.4, 20, 1, true),
           beamMat,
         );
-        beamCone.position.set(slot.x, slot.pedestalHeight + 2.75, 0);
+        beamCone.position.set(slot.x, pedestalTopY + 2.6, 0);
         group.add(beamCone);
 
         const vipRingMat = new THREE.MeshStandardMaterial({
@@ -482,12 +509,12 @@ export function RobloxPodium3D({
         });
         const vipRing = new THREE.Mesh(new THREE.TorusGeometry(1.16, 0.036, 10, 40), vipRingMat);
         vipRing.rotation.x = Math.PI / 2;
-        vipRing.position.set(slot.x, slot.pedestalHeight + 0.17, 0);
+        vipRing.position.set(slot.x, pedestalTopY + 0.02, 0);
         group.add(vipRing);
         vipHalosRef.current.push(vipRing);
       }
 
-      // Character standing cleanly on pedestal top with Pet, Overhead Rank Crest & Viral Dance
+      // Character standing cleanly on the glowing octagonal cap
       const cfg = resolveStudentAvatar3d({
         name: slot.entry.studentName,
         avatar3d: slot.entry.avatar3d,
@@ -496,8 +523,9 @@ export function RobloxPodium3D({
         frame: slot.entry.equippedFrame,
         rankBadge: slot.rank,
         flightMode: 'podium',
+        hideSukmaBranding: isSmp,
       });
-      rig.root.position.set(slot.x, slot.pedestalHeight + 0.15, 0);
+      rig.root.position.set(slot.x, pedestalTopY, 0);
       group.add(rig.root);
 
       const activeSlotEmote: AvatarEmote =
@@ -509,7 +537,7 @@ export function RobloxPodium3D({
         rig,
         emote: activeSlotEmote,
         phase: idx * 1.4,
-        baseY: slot.pedestalHeight + 0.15,
+        baseY: pedestalTopY,
       });
 
       // Floating rotating 3D Royal Crown Trophy clearly above Rank #1 overhead badge
@@ -537,7 +565,7 @@ export function RobloxPodium3D({
         star.position.y = 0.24;
         trophyGroup.add(cup, stem, base, star);
 
-        const baseY = slot.pedestalHeight + 3.62;
+        const baseY = pedestalTopY + 3.45;
         trophyGroup.position.set(slot.x, baseY, 0);
         group.add(trophyGroup);
         trophyRef.current = trophyGroup;
@@ -632,12 +660,18 @@ export function RobloxPodium3D({
   return (
     <div
       className={`relative overflow-hidden rounded-3xl border shadow-lg ${
-        hasViralHopOnPodium ? 'border-amber-300' : 'border-amber-400/50'
+        isSmp
+          ? 'border-cyan-400/50'
+          : hasViralHopOnPodium
+            ? 'border-amber-300'
+            : 'border-amber-400/50'
       }`}
       style={{
-        background: hasViralHopOnPodium
-          ? 'radial-gradient(circle at 50% 14%, rgba(250, 204, 21, 0.34) 0%, rgba(244, 114, 182, 0.18) 34%, rgba(56, 189, 248, 0.16) 58%, transparent 80%), linear-gradient(180deg, #0D0B26 0%, #1C133E 52%, #0C1A2A 100%)'
-          : 'radial-gradient(circle at 50% 18%, rgba(250, 204, 21, 0.22) 0%, rgba(16, 185, 129, 0.14) 38%, transparent 72%), linear-gradient(180deg, #090D1F 0%, #101936 52%, #0A1B1E 100%)',
+        background: isSmp
+          ? 'radial-gradient(circle at 50% 16%, rgba(34, 211, 238, 0.26) 0%, rgba(16, 185, 129, 0.14) 38%, rgba(129, 140, 248, 0.14) 62%, transparent 82%), linear-gradient(180deg, #020617 0%, #0F172A 54%, #083344 100%)'
+          : hasViralHopOnPodium
+            ? 'radial-gradient(circle at 50% 14%, rgba(250, 204, 21, 0.34) 0%, rgba(244, 114, 182, 0.18) 34%, rgba(56, 189, 248, 0.16) 58%, transparent 80%), linear-gradient(180deg, #0D0B26 0%, #1C133E 52%, #0C1A2A 100%)'
+            : 'radial-gradient(circle at 50% 18%, rgba(250, 204, 21, 0.22) 0%, rgba(16, 185, 129, 0.14) 38%, transparent 72%), linear-gradient(180deg, #090D1F 0%, #101936 52%, #0A1B1E 100%)',
       }}
     >
       {/* Festive Subtle Starlight Overlay */}
@@ -647,40 +681,58 @@ export function RobloxPodium3D({
         className="pointer-events-none absolute inset-0 h-full w-full opacity-55"
         preserveAspectRatio="none"
       >
-        <circle cx="72" cy="48" r="2.2" fill="#FDE047" />
+        <circle cx="72" cy="48" r="2.2" fill={isSmp ? '#22D3EE' : '#FDE047'} />
         <circle cx="145" cy="92" r="1.6" fill="#38BDF8" />
-        <circle cx="240" cy="36" r="2.5" fill="#F472B6" />
+        <circle cx="240" cy="36" r="2.5" fill={isSmp ? '#A78BFA' : '#F472B6'} />
         <circle cx="385" cy="24" r="2" fill="#FFFFFF" />
-        <circle cx="520" cy="44" r="2.4" fill="#FDE047" />
+        <circle cx="520" cy="44" r="2.4" fill={isSmp ? '#22D3EE' : '#FDE047'} />
         <circle cx="640" cy="78" r="1.8" fill="#34D399" />
-        <circle cx="732" cy="38" r="2.2" fill="#FDE047" />
+        <circle cx="732" cy="38" r="2.2" fill={isSmp ? '#38BDF8' : '#FDE047'} />
         <circle cx="110" cy="184" r="1.5" fill="#FFFFFF" />
-        <circle cx="695" cy="176" r="1.8" fill="#F472B6" />
+        <circle cx="695" cy="176" r="1.8" fill={isSmp ? '#A78BFA' : '#F472B6'} />
       </svg>
 
-      {/* SUKMA MALANG Championship Header (Clean, without Roblox wording) */}
+      {/* Championship Header */}
       <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 px-4 pt-4 sm:px-6">
-        <div className="inline-flex items-center gap-3 rounded-2xl border border-amber-400/50 bg-slate-950/90 px-3.5 py-2 shadow-sm">
-          <SukmaLogoBadge size={40} showText={false} className="shrink-0" />
+        <div
+          className={`inline-flex items-center gap-3 rounded-2xl border bg-slate-950/90 px-3.5 py-2 shadow-sm ${
+            isSmp ? 'border-cyan-400/50' : 'border-amber-400/50'
+          }`}
+        >
+          {isSmp ? (
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/40 bg-cyan-500/20 text-cyan-300 shrink-0">
+              <Trophy className="h-5 w-5" />
+            </span>
+          ) : (
+            <SukmaLogoBadge size={40} showText={false} className="shrink-0" />
+          )}
           <div className="leading-tight">
-            <h3 className="font-display text-xs sm:text-sm font-bold tracking-wide uppercase text-amber-300">
-              Podium Juara · SUKMA Malang
+            <h3
+              className={`font-display text-xs sm:text-sm font-bold tracking-wide uppercase ${
+                isSmp ? 'text-cyan-300' : 'text-amber-300'
+              }`}
+            >
+              {isSmp ? 'Podium Juara · Olimpiade Sains Kelas 8' : 'Podium Juara · SUKMA Malang'}
             </h3>
-            <p className="text-[11px] font-semibold text-emerald-300">
-              {hasViralHopOnPodium
-                ? 'Panggung VIP Super Langka · Sorotan Emas Juara'
-                : 'MI Islamiyah Kebonsari · Panggung Kehormatan Juara'}
+            <p className={`text-[11px] font-semibold ${isSmp ? 'text-sky-200' : 'text-emerald-300'}`}>
+              {isSmp
+                ? 'Arena Kompetisi Sains SMP · Panggung Prestasi'
+                : hasViralHopOnPodium
+                  ? 'Panggung VIP Super Langka · Sorotan Emas Juara'
+                  : 'MI Islamiyah Kebonsari · Panggung Kehormatan Juara'}
             </p>
           </div>
         </div>
         <span
           className={`hidden sm:inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-bold ${
-            hasViralHopOnPodium
-              ? 'border-amber-300 bg-amber-400/25 text-amber-100'
-              : 'border-amber-400/40 bg-amber-500/15 text-amber-200'
+            isSmp
+              ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-100'
+              : hasViralHopOnPodium
+                ? 'border-amber-300 bg-amber-400/25 text-amber-100'
+                : 'border-amber-400/40 bg-amber-500/15 text-amber-200'
           }`}
         >
-          <Trophy className="h-3.5 w-3.5 text-amber-300" />
+          <Trophy className={`h-3.5 w-3.5 ${isSmp ? 'text-cyan-300' : 'text-amber-300'}`} />
           <span>
             {hasViralHopOnPodium
               ? 'Joget Super Langka · Panggung VIP'
@@ -693,11 +745,58 @@ export function RobloxPodium3D({
         <div
           ref={containerRef}
           className="relative z-10 h-72 sm:h-88 w-full"
-          aria-label="Podium Juara 3D SUKMA Malang Top 3"
+          aria-label={isSmp ? 'Podium Juara 3D Olimpiade Sains SMP Top 3' : 'Podium Juara 3D SUKMA Malang Top 3'}
         />
       ) : (
-        <div className="relative z-10 h-36 flex items-center justify-center text-xs font-bold text-slate-300">
-          Podium 3 Juara Teratas · SUKMA Malang
+        <div
+          className="relative z-10 px-4 pt-6 pb-3 flex items-end justify-center gap-3 sm:gap-5 max-w-2xl mx-auto"
+          aria-label={isSmp ? 'Podium 2.5D Juara Olimpiade Sains Top 3' : 'Podium 2.5D Juara SUKMA Top 3'}
+        >
+          {slots.map((slot) => {
+            const avatarCfg = resolveStudentAvatar3d({
+              name: slot.entry.studentName,
+              avatar3d: slot.entry.avatar3d,
+            });
+            const pedestalH =
+              slot.rank === 1 ? 'h-24 sm:h-28' : slot.rank === 2 ? 'h-16 sm:h-20' : 'h-12 sm:h-16';
+            const pedestalBg =
+              slot.rank === 1
+                ? 'from-amber-400 via-yellow-500 to-amber-600 border-amber-200 text-slate-950'
+                : slot.rank === 2
+                  ? 'from-slate-200 via-slate-300 to-slate-400 border-white text-slate-900'
+                  : 'from-orange-400 via-amber-600 to-orange-700 border-orange-200 text-white';
+            const orderClass =
+              slot.rank === 2 ? 'order-1' : slot.rank === 1 ? 'order-2' : 'order-3';
+
+            return (
+              <div key={`fallback-${slot.rank}-${slot.entry.id}`} className={`flex-1 max-w-[165px] flex flex-col items-center ${orderClass}`}>
+                {slot.rank === 1 && (
+                  <Crown className="h-6 w-6 text-amber-300 drop-shadow mb-1 animate-bounce" />
+                )}
+                <div className="mb-2">
+                  <RobloxAvatarSnapshot
+                    config={avatarCfg}
+                    frame={slot.entry.equippedFrame}
+                    size={slot.rank === 1 ? 'lg' : 'md'}
+                    rank={slot.rank}
+                    level={slot.entry.level}
+                    alt={slot.entry.studentName}
+                    hideSukmaBranding={isSmp}
+                  />
+                </div>
+                <div
+                  className={`w-full ${pedestalH} rounded-t-2xl border-t-2 border-x bg-gradient-to-b ${pedestalBg} flex flex-col items-center justify-center px-2 text-center shadow-lg`}
+                >
+                  <span className="font-display text-lg sm:text-xl font-black leading-none">
+                    #{slot.rank}
+                  </span>
+                  <span className="mt-1 font-mono text-[11px] font-extrabold tabular-nums truncate max-w-full">
+                    {slot.entry.rankingPoints} pts
+                  </span>
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -723,10 +822,14 @@ export function RobloxPodium3D({
                 : 'bg-orange-500 text-white';
           const cardRing =
             slot.rank === 1
-              ? 'border-amber-400 bg-amber-50'
+              ? isSmp
+                ? 'border-cyan-400 bg-cyan-50'
+                : 'border-amber-400 bg-amber-50'
               : slot.rank === 2
                 ? 'border-slate-300 bg-white'
-                : 'border-orange-300 bg-white';
+                : isSmp
+                  ? 'border-indigo-300 bg-white'
+                  : 'border-orange-300 bg-white';
           const waitingQuiz = slot.entry.rankingPoints === 0 && slot.entry.totalGraded === 0;
           const petId = slot.entry.avatar3d?.pet;
           const petMeta = petId && petId !== 'pet_none' ? PET_META[petId] : undefined;
@@ -737,10 +840,8 @@ export function RobloxPodium3D({
           const isOwnSlot = Boolean(
             normalizedCurrent && slot.entry.studentName.trim().toLowerCase() === normalizedCurrent,
           );
-          const hasSukmaEmblem = hasEquippedSukmaItem(
-            slot.entry.avatar3d,
-            slot.entry.equippedFrame,
-          );
+          const hasSukmaEmblem =
+            !isSmp && hasEquippedSukmaItem(slot.entry.avatar3d, slot.entry.equippedFrame);
 
           return (
             <div

@@ -169,7 +169,7 @@ export function LiveActivityTicker() {
   return (
     <div
       aria-live="polite"
-      className="pointer-events-none fixed top-[68px] sm:top-[76px] right-3 sm:right-5 z-20 flex flex-col gap-2 w-[260px] sm:w-[300px] print:hidden"
+      className="pointer-events-none fixed top-[74px] md:top-[170px] right-3 sm:right-5 z-20 flex flex-col gap-2 w-[260px] sm:w-[300px] max-w-[calc(100vw-24px)] print:hidden"
     >
       {floatingCards.map((card) => (
         <FloatingLiveChatCard

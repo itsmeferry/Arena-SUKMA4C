@@ -3,17 +3,20 @@ import {
   Award,
   BookCheck,
   CheckCircle2,
+  Clock,
   Coins,
   Crown,
   Flame,
   Gem,
   Gift,
+  GraduationCap,
   Image as ImageIcon,
   Lock,
   Medal,
   Music,
   Palette,
   PawPrint,
+  Percent,
   Play,
   ShieldCheck,
   ShoppingBag,
@@ -33,7 +36,14 @@ import {
   isDarkThemedFrame,
   resolveStudentAvatar3d,
 } from '../data/shopCatalog';
-import { SUBJECTS, getSubjectById } from '../data/subjects';
+import { getSubjectById, getSubjectsForGrade, isSmpGrade } from '../data/subjects';
+import {
+  formatCountdownWib,
+  getDiscountTierForLevel,
+  getLevelShopDiscountPct,
+  getSundayEventStatus,
+} from '../data/sundayEvent';
+import { getGradeById } from '../data/worldConfig';
 import type {
   AvatarEmote,
   LeaderboardEntry,
@@ -52,24 +62,32 @@ import {
 } from '../utils/leveling';
 import { sfx } from '../utils/sound';
 import { ActivityCalendar } from './ActivityCalendar';
+import { apiFetch } from '../utils/apiBase';
 import type { ShopModalTab } from './CoinShopModal';
 import { FrameMiniEmblem } from './KakKikoAvatar';
-import { RobloxAvatar3D } from './RobloxAvatar3D';
+import { RobloxAvatar3D, RobloxAvatarSnapshot } from './RobloxAvatar3D';
 import { SukmaLogoBadge } from './SukmaLogoBadge';
 
 interface StudentPersonalProfileProps {
   student: StudentProfile;
+  studentLockToken?: string | null;
   studentResults: QuizResultRecord[];
   completedSubjects: Set<SubjectId>;
   parentConfig: ParentConfig;
   nextReadySubject: SubjectConfig;
+  gradeLevel?: string;
   displayCoins?: number;
   coinGainDelta?: number | null;
   currentRankEntry?: LeaderboardEntry | null;
+  showSingleWebGL?: boolean;
+  onStudentUpdated?: (updated: StudentProfile) => void;
   onShareRank?: (entry: LeaderboardEntry) => void;
   onEquipEmote?: (emote: AvatarEmote) => void;
   onStartSubject: (id: SubjectId) => void;
   onOpenShop: (tab?: ShopModalTab) => void;
+  onOpenStudio?: (tab?: ShopModalTab) => void;
+  onOpenRewardCenter?: () => void;
+  onOpenSundayEvent?: () => void;
 }
 
 function LevelTierBadgeIcon({ tier, className = 'h-4 w-4' }: { tier: LevelBadgeTier; className?: string }) {
@@ -92,27 +110,51 @@ function LevelTierBadgeIcon({ tier, className = 'h-4 w-4' }: { tier: LevelBadgeT
 
 export function StudentPersonalProfile({
   student,
+  studentLockToken,
   studentResults,
   completedSubjects,
   parentConfig,
   nextReadySubject,
+  gradeLevel = 'sd-4',
   displayCoins,
   coinGainDelta,
   currentRankEntry,
+  showSingleWebGL = true,
+  onStudentUpdated,
   onShareRank,
   onEquipEmote,
   onStartSubject,
   onOpenShop,
+  onOpenStudio,
+  onOpenRewardCenter,
+  onOpenSundayEvent,
 }: StudentPersonalProfileProps) {
   const avatar3d = resolveStudentAvatar3d(student);
   const [emote, setEmote] = useState<AvatarEmote>(
     (avatar3d.equippedEmote as AvatarEmote) || 'idle',
   );
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [recoveryPinInput, setRecoveryPinInput] = useState('');
+  const [savingRecoveryPin, setSavingRecoveryPin] = useState(false);
+  const [recoveryPinFeedback, setRecoveryPinFeedback] = useState<{
+    text: string;
+    isError?: boolean;
+  } | null>(null);
   const shownCoins = displayCoins ?? student.coins;
+
+  useEffect(() => {
+    setRecoveryPinInput('');
+    setRecoveryPinFeedback(null);
+  }, [student.id]);
 
   useEffect(() => {
     setEmote((avatar3d.equippedEmote as AvatarEmote) || 'idle');
   }, [student.id, avatar3d.equippedEmote]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const activeFrame = FRAME_STYLES[student.equippedFrame] || FRAME_STYLES.frame_default;
   const isDarkFrame = isDarkThemedFrame(student.equippedFrame);
@@ -150,12 +192,26 @@ export function StudentPersonalProfile({
   );
   const fairTotalXp =
     studentResults.length > 0 ? fairSummary.totalFairXp : Math.max(0, student.totalXp || 0);
-  const levelInfo = useMemo(() => getLevelInfo(fairTotalXp), [fairTotalXp]);
+  const isSmp = isSmpGrade(gradeLevel);
+  const gradeSubjects = useMemo(() => getSubjectsForGrade(gradeLevel), [gradeLevel]);
+  const gradeSubjectIds = useMemo(
+    () => new Set<SubjectId>(gradeSubjects.map((s) => s.id)),
+    [gradeSubjects],
+  );
+  const completedGradeSubjects = useMemo(
+    () => Array.from(completedSubjects).filter((sid) => gradeSubjectIds.has(sid)),
+    [completedSubjects, gradeSubjectIds],
+  );
+  const levelInfo = useMemo(() => getLevelInfo(fairTotalXp, gradeLevel), [fairTotalXp, gradeLevel]);
+  const sundayStatus = useMemo(() => getSundayEventStatus(new Date(nowMs)), [nowMs]);
+  const discountTier = useMemo(() => getDiscountTierForLevel(levelInfo.level), [levelInfo.level]);
+  const activeShopDiscount = getLevelShopDiscountPct(levelInfo.level, sundayStatus.isActive);
+  const academicGrade = useMemo(() => getGradeById(gradeLevel), [gradeLevel]);
 
   const bestScoreBySubject = useMemo(() => {
     const map = new Map<SubjectId, number>();
     for (const r of studentResults) {
-      if (r.subjectId === 'event-minggu') continue;
+      if (r.subjectId === 'event-minggu' || r.subjectId === 'misi-jumat') continue;
       const subId = r.subjectId as SubjectId;
       const prev = map.get(subId);
       if (prev === undefined || r.score > prev) {
@@ -167,27 +223,42 @@ export function StudentPersonalProfile({
 
   return (
     <div
-      className={`rounded-3xl border p-5 sm:p-8 transition space-y-6 ${activeFrame.borderClass} ${activeFrame.bgClass}`}
+      className={`rounded-3xl border p-4 sm:p-6 xl:p-7 transition space-y-6 ${activeFrame.borderClass} ${activeFrame.bgClass}`}
     >
       {/* Top Hero: Interactive Idle 3D Roblox Avatar + Overhead Rank Badge + Flat Android 17 Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 xl:gap-6 items-start lg:items-center">
         <div className="lg:col-span-5">
-          <RobloxAvatar3D
-            config={avatar3d}
-            frame={student.equippedFrame}
-            emote={emote}
-            onEmoteChange={handleSelectEmote}
-            unlockedEmotes={unlockedEmotes}
-            rankBadge={currentRankEntry?.rank ?? null}
-            levelBadge={{
-              level: levelInfo.level,
-              title: levelInfo.title,
-              badgeName: levelInfo.badgeName,
-              colorHex: levelInfo.colorHex,
-            }}
-            heightClass="h-64 sm:h-72"
-            label={`Profil 3D · ${student.name}`}
-          />
+          {showSingleWebGL ? (
+            <RobloxAvatar3D
+              config={avatar3d}
+              frame={student.equippedFrame}
+              emote={emote}
+              onEmoteChange={handleSelectEmote}
+              unlockedEmotes={unlockedEmotes}
+              hideSukmaBranding={isSmp}
+              rankBadge={currentRankEntry?.rank ?? null}
+              levelBadge={{
+                level: levelInfo.level,
+                title: levelInfo.title,
+                badgeName: levelInfo.badgeName,
+                colorHex: levelInfo.colorHex,
+              }}
+              heightClass="h-64 sm:h-72"
+              label={`Profil 3D · ${student.name}`}
+            />
+          ) : (
+            <div className="flex h-64 sm:h-72 items-center justify-center rounded-3xl border border-slate-200 bg-slate-50/70">
+              <RobloxAvatarSnapshot
+                config={avatar3d}
+                frame={student.equippedFrame}
+                size="lg"
+                level={levelInfo.level}
+                rank={currentRankEntry?.rank}
+                hideSukmaBranding={isSmp}
+                alt={student.name}
+              />
+            </div>
+          )}
         </div>
 
         <div className="lg:col-span-7 space-y-5">
@@ -234,7 +305,7 @@ export function StudentPersonalProfile({
                   </span>
                 </>
               )}
-              {hasSukmaEmblem && (
+              {!isSmp && hasSukmaEmblem && (
                 <>
                   <span aria-hidden="true">·</span>
                   <span
@@ -257,13 +328,19 @@ export function StudentPersonalProfile({
               </span>
             </div>
 
-            <h1
-              className={`font-display text-3xl sm:text-4xl font-bold truncate ${
-                isDarkFrame ? 'text-white' : 'text-slate-900'
-              }`}
-            >
-              Halo, {student.name}!
-            </h1>
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <h1
+                className={`font-display text-2xl sm:text-3xl xl:text-4xl font-bold leading-tight break-words ${
+                  isDarkFrame ? 'text-white' : 'text-slate-900'
+                }`}
+              >
+                Halo, {student.name}!
+              </h1>
+              <span className="inline-flex items-center gap-1 rounded-xl border border-sky-200 bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-800 shrink-0">
+                <GraduationCap className="h-3.5 w-3.5 text-sky-600" />
+                <span>{academicGrade.label}</span>
+              </span>
+            </div>
 
             {parentConfig.encouragementNote && (
               <p
@@ -277,9 +354,9 @@ export function StudentPersonalProfile({
           </div>
 
           {/* 4-Column Android 17 Flat Personal Game Stats */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-3">
             <div
-              className={`relative rounded-2xl border p-3.5 transition ${
+              className={`relative min-w-0 overflow-hidden rounded-2xl border p-3 sm:p-3.5 transition ${
                 coinGainDelta
                   ? 'border-amber-400 bg-amber-50 animate-coin-pulse'
                   : 'border-slate-200 bg-white'
@@ -291,21 +368,21 @@ export function StudentPersonalProfile({
                   <span>+{coinGainDelta} Koin!</span>
                 </div>
               )}
-              <div className="text-[11px] font-semibold text-slate-500">Koin Saat Ini</div>
-              <div className="mt-1 flex items-center gap-1.5 font-mono text-2xl font-bold tabular-nums text-amber-700">
+              <div className="text-[11px] font-semibold text-slate-500 truncate">Koin Saat Ini</div>
+              <div className="mt-1 flex items-center gap-1.5 font-mono text-lg sm:text-xl 2xl:text-2xl font-bold tabular-nums text-amber-700 min-w-0">
                 <Coins
-                  className={`h-5 w-5 text-amber-500 shrink-0 ${
+                  className={`h-4 w-4 sm:h-5 sm:w-5 text-amber-500 shrink-0 ${
                     coinGainDelta ? 'animate-bounce' : ''
                   }`}
                 />
-                <span>{shownCoins}</span>
+                <span className="truncate">{shownCoins.toLocaleString('id-ID')}</span>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
-              <div className="flex items-center justify-between gap-1 text-[11px] font-semibold text-slate-500">
-                <span>XP Adil (1x/Mapel)</span>
-                <span className="inline-flex items-center gap-1 font-mono font-extrabold text-sky-700">
+            <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 sm:p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-slate-500">
+                <span className="truncate">{isSmp ? 'XP Adil (1x/Modul)' : 'XP Adil (1x/Mapel)'}</span>
+                <span className="inline-flex items-center gap-1 font-mono font-extrabold text-sky-700 shrink-0">
                   <span>Lv.{levelInfo.level}</span>
                   {currentRankEntry && (
                     <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-900">
@@ -314,40 +391,87 @@ export function StudentPersonalProfile({
                   )}
                 </span>
               </div>
-              <div className="mt-1 flex items-center gap-1.5 font-mono text-2xl font-bold tabular-nums text-sky-700">
-                <Sparkles className="h-5 w-5 text-sky-500 shrink-0" />
-                <span>{fairTotalXp.toLocaleString('id-ID')}</span>
+              <div className="mt-1 flex items-center gap-1.5 font-mono text-lg sm:text-xl 2xl:text-2xl font-bold tabular-nums text-sky-700 min-w-0">
+                <Sparkles className="h-4 w-4 sm:h-5 sm:w-5 text-sky-500 shrink-0" />
+                <span className="truncate">{fairTotalXp.toLocaleString('id-ID')}</span>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
-              <div className="text-[11px] font-semibold text-slate-500">Badge Mapel</div>
-              <div className="mt-1 flex items-center gap-1.5 font-mono text-2xl font-bold tabular-nums text-emerald-700">
-                <BookCheck className="h-5 w-5 text-emerald-500 shrink-0" />
-                <span>
-                  {completedSubjects.size}/{SUBJECTS.length}
+            <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 sm:p-3.5">
+              <div className="text-[11px] font-semibold text-slate-500 truncate">
+                {isSmp ? 'Badge Modul' : 'Badge Mapel'}
+              </div>
+              <div className="mt-1 flex items-center gap-1.5 font-mono text-lg sm:text-xl 2xl:text-2xl font-bold tabular-nums text-emerald-700 min-w-0">
+                <BookCheck className="h-4 w-4 sm:h-5 sm:w-5 text-emerald-500 shrink-0" />
+                <span className="truncate">
+                  {completedGradeSubjects.length}/{gradeSubjects.length}
                 </span>
               </div>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
-              <div className="text-[11px] font-semibold text-slate-500">Medali Diraih</div>
-              <div className="mt-1 flex items-center gap-1.5 font-mono text-2xl font-bold tabular-nums text-slate-900">
-                <Award className="h-5 w-5 text-amber-600 shrink-0" />
-                <span>
+            <div className="min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 sm:p-3.5">
+              <div className="text-[11px] font-semibold text-slate-500 truncate">Medali Diraih</div>
+              <div className="mt-1 flex items-center gap-1.5 font-mono text-lg sm:text-xl 2xl:text-2xl font-bold tabular-nums text-slate-900 min-w-0">
+                <Award className="h-4 w-4 sm:h-5 sm:w-5 text-amber-600 shrink-0" />
+                <span className="truncate">
                   {earnedMedals.length}/{allBadges.length}
                 </span>
               </div>
             </div>
           </div>
 
+          {/* Live Sunday Event Countdown + Child-Specific Shop Discount Tier (SD only) */}
+          {!isSmp && (
+            <div
+              className={`rounded-2xl border p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                sundayStatus.isActive
+                  ? 'border-emerald-300 bg-emerald-50 text-emerald-950'
+                  : 'border-amber-200 bg-amber-50/90 text-slate-900'
+              }`}
+            >
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Clock
+                  className={`h-4 w-4 shrink-0 mt-0.5 ${
+                    sundayStatus.isActive ? 'text-emerald-600' : 'text-amber-600'
+                  }`}
+                />
+                <div className="min-w-0 space-y-0.5">
+                  <div className="text-xs font-extrabold flex flex-wrap items-center gap-1.5">
+                    <span>{sundayStatus.countdownTitle}:</span>
+                    <span className="font-mono tabular-nums text-sm">
+                      {formatCountdownWib(sundayStatus.secondsUntilChange)}
+                    </span>
+                  </div>
+                  <p className="text-[11px] font-semibold opacity-90 leading-snug">
+                    <Percent className="inline h-3 w-3 mr-1 -mt-0.5 align-middle" />
+                    Diskon Toko Avatar untuk <strong>{student.name}</strong> (Lv.{levelInfo.level}):{' '}
+                    <strong>-{discountTier.discountPct}%</strong>{' '}
+                    {activeShopDiscount > 0 ? '(Aktif Sekarang!)' : '(Aktif Minggu 06:00–17:00 WIB)'}
+                  </p>
+                </div>
+              </div>
+              {onOpenSundayEvent && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.playTap();
+                    onOpenSundayEvent();
+                  }}
+                  className="shrink-0 self-start sm:self-center rounded-xl bg-amber-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-600 transition whitespace-nowrap"
+                >
+                  Buka Event Minggu
+                </button>
+              )}
+            </div>
+          )}
+
           {/* Android 17 Flat Tonal Action Buttons */}
           <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => onStartSubject(nextReadySubject.id)}
-                className={`min-h-[46px] rounded-2xl ${nextReadySubject.accentBgClass} px-5 py-2.5 font-display text-sm font-bold text-white hover:brightness-105 transition inline-flex items-center gap-2 whitespace-nowrap`}
+                className={`min-h-[44px] rounded-2xl ${nextReadySubject.accentBgClass} px-4 py-2 font-display text-xs sm:text-sm font-bold text-white hover:brightness-105 transition inline-flex items-center gap-2 whitespace-nowrap`}
               >
                 <Play className="h-4 w-4 fill-white" />
                 <span>Mainkan {nextReadySubject.shortTitle}</span>
@@ -357,13 +481,40 @@ export function StudentPersonalProfile({
                 type="button"
                 onClick={() => {
                   sfx.playTap();
+                  if (onOpenStudio) onOpenStudio('hat_glasses');
+                  else onOpenShop('hat_glasses');
+                }}
+                className="min-h-[44px] rounded-2xl border-2 border-sky-200 bg-sky-50 px-3.5 py-2 font-display text-xs sm:text-sm font-bold text-[#1554B8] hover:bg-sky-100 transition inline-flex items-center gap-2 whitespace-nowrap"
+              >
+                <Palette className="h-4 w-4 text-sky-600" />
+                <span>Studio Avatar 360°</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.playTap();
                   onOpenShop('hat_glasses');
                 }}
-                className="min-h-[46px] rounded-2xl bg-amber-500 px-4 py-2.5 font-display text-sm font-bold text-white hover:bg-amber-600 transition inline-flex items-center gap-2 whitespace-nowrap"
+                className="min-h-[44px] rounded-2xl bg-amber-500 px-3.5 py-2 font-display text-xs sm:text-sm font-bold text-white hover:bg-amber-600 transition inline-flex items-center gap-2 whitespace-nowrap"
               >
-                <Palette className="h-4 w-4" />
-                <span>Desain Avatar &amp; Toko ({student.coins})</span>
+                <ShoppingBag className="h-4 w-4" />
+                <span>Toko Koin ({student.coins.toLocaleString('id-ID')})</span>
               </button>
+
+              {onOpenRewardCenter && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.playTap();
+                    onOpenRewardCenter();
+                  }}
+                  className="min-h-[44px] rounded-2xl border border-violet-200 bg-violet-50 px-3.5 py-2 font-display text-xs sm:text-sm font-bold text-violet-800 hover:bg-violet-100 transition inline-flex items-center gap-2 whitespace-nowrap"
+                >
+                  <Trophy className="h-4 w-4 text-violet-600" />
+                  <span>Pusat Prestasi</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -371,7 +522,7 @@ export function StudentPersonalProfile({
                   sfx.playTap();
                   onOpenShop('pet');
                 }}
-                className="min-h-[46px] rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 font-display text-sm font-bold text-emerald-800 hover:bg-emerald-100 transition inline-flex items-center gap-2 whitespace-nowrap"
+                className="min-h-[44px] rounded-2xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 font-display text-xs sm:text-sm font-bold text-emerald-800 hover:bg-emerald-100 transition inline-flex items-center gap-2 whitespace-nowrap"
               >
                 <PawPrint className="h-4 w-4 text-emerald-600" />
                 <span>{activePetMeta ? `Pet: ${activePetMeta.shortLabel}` : 'Toko Pet 3D'}</span>
@@ -383,7 +534,7 @@ export function StudentPersonalProfile({
                   sfx.playTap();
                   onOpenShop('emote');
                 }}
-                className="min-h-[46px] rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 font-display text-sm font-bold text-rose-800 hover:bg-rose-100 transition inline-flex items-center gap-2 whitespace-nowrap"
+                className="min-h-[44px] rounded-2xl border border-rose-200 bg-rose-50 px-3.5 py-2 font-display text-xs sm:text-sm font-bold text-rose-800 hover:bg-rose-100 transition inline-flex items-center gap-2 whitespace-nowrap"
               >
                 <Music className="h-4 w-4 text-rose-600" />
                 <span>Joget Viral</span>
@@ -395,7 +546,7 @@ export function StudentPersonalProfile({
                   sfx.playTap();
                   onOpenShop('background');
                 }}
-                className="min-h-[46px] rounded-2xl border border-slate-200 bg-white px-4 py-2.5 font-display text-sm font-bold text-slate-800 hover:bg-slate-50 transition inline-flex items-center gap-2 whitespace-nowrap"
+                className="min-h-[44px] rounded-2xl border border-slate-200 bg-white px-3.5 py-2 font-display text-xs sm:text-sm font-bold text-slate-800 hover:bg-slate-50 transition inline-flex items-center gap-2 whitespace-nowrap"
               >
                 <ImageIcon className="h-4 w-4 text-sky-600" />
                 <span>Latar Belakang</span>
@@ -408,7 +559,7 @@ export function StudentPersonalProfile({
                     sfx.playTap();
                     onShareRank(currentRankEntry);
                   }}
-                  className="min-h-[46px] rounded-2xl bg-rose-600 px-4 py-2.5 font-display text-sm font-bold text-white hover:bg-rose-500 transition inline-flex items-center gap-2 whitespace-nowrap"
+                  className="min-h-[44px] rounded-2xl bg-rose-600 px-3.5 py-2 font-display text-xs sm:text-sm font-bold text-white hover:bg-rose-500 transition inline-flex items-center gap-2 whitespace-nowrap"
                 >
                   <Gift className="h-4 w-4 shrink-0" />
                   <span>Kado Share Peringkat (#{currentRankEntry.rank})</span>
@@ -428,6 +579,152 @@ export function StudentPersonalProfile({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* ==================== PIN PEMULIHAN AKUN (4-6 DIGIT) ==================== */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="h-5 w-5 text-sky-600 shrink-0" />
+            <div>
+              <h2 className="font-display text-sm sm:text-base font-bold text-slate-900">
+                PIN Pemulihan Akun (4–6 Digit)
+              </h2>
+              <p className="text-xs text-slate-600">
+                Gunakan PIN pribadi agar kamu bisa melanjutkan akun &amp; koinmu saat pindah HP atau browser.
+              </p>
+            </div>
+          </div>
+          <span
+            className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
+              student.hasRecoveryPin
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                : 'border-amber-200 bg-amber-50 text-amber-800'
+            }`}
+          >
+            {student.hasRecoveryPin ? 'PIN Aktif' : 'Belum Diatur'}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="password"
+            inputMode="numeric"
+            maxLength={6}
+            value={recoveryPinInput}
+            onChange={(e) =>
+              setRecoveryPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))
+            }
+            placeholder={student.hasRecoveryPin ? 'PIN baru (4–6 digit)' : 'Buat PIN (4–6 digit)'}
+            className="w-48 min-h-[40px] rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm font-bold tracking-widest text-slate-900 focus:border-sky-500 focus:bg-white focus:outline-none"
+          />
+          <button
+            type="button"
+            disabled={savingRecoveryPin || !studentLockToken || recoveryPinInput.trim().length < 4}
+            onClick={async () => {
+              const trimmed = recoveryPinInput.trim();
+              if (!/^\d{4,6}$/.test(trimmed)) {
+                setRecoveryPinFeedback({
+                  text: 'PIN Pemulihan harus terdiri dari 4–6 digit angka.',
+                  isError: true,
+                });
+                return;
+              }
+              setSavingRecoveryPin(true);
+              setRecoveryPinFeedback(null);
+              try {
+                const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+                if (studentLockToken) headers['x-student-token'] = studentLockToken;
+                const res = await apiFetch(
+                  `/api/students/${encodeURIComponent(student.id)}/recovery-pin`,
+                  {
+                    method: 'POST',
+                    headers,
+                    body: JSON.stringify({ pin: trimmed }),
+                  },
+                );
+                const json = await res.json().catch(() => ({}));
+                if (!res.ok || !json.student) {
+                  setRecoveryPinFeedback({
+                    text: json.error || 'Gagal menyimpan PIN Pemulihan.',
+                    isError: true,
+                  });
+                  return;
+                }
+                onStudentUpdated?.(json.student as StudentProfile);
+                setRecoveryPinInput('');
+                setRecoveryPinFeedback({ text: 'PIN Pemulihan berhasil disimpan!' });
+              } catch {
+                setRecoveryPinFeedback({
+                  text: 'Koneksi gagal saat menyimpan PIN Pemulihan.',
+                  isError: true,
+                });
+              } finally {
+                setSavingRecoveryPin(false);
+              }
+            }}
+            className="min-h-[40px] rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white hover:bg-sky-700 disabled:opacity-50"
+          >
+            {savingRecoveryPin
+              ? 'Menyimpan...'
+              : student.hasRecoveryPin
+                ? 'Perbarui PIN'
+                : 'Simpan PIN'}
+          </button>
+          {student.hasRecoveryPin && (
+            <button
+              type="button"
+              disabled={savingRecoveryPin || !studentLockToken}
+              onClick={async () => {
+                setSavingRecoveryPin(true);
+                setRecoveryPinFeedback(null);
+                try {
+                  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+                  if (studentLockToken) headers['x-student-token'] = studentLockToken;
+                  const res = await apiFetch(
+                    `/api/students/${encodeURIComponent(student.id)}/recovery-pin`,
+                    {
+                      method: 'POST',
+                      headers,
+                      body: JSON.stringify({ pin: '' }),
+                    },
+                  );
+                  const json = await res.json().catch(() => ({}));
+                  if (!res.ok || !json.student) {
+                    setRecoveryPinFeedback({
+                      text: json.error || 'Gagal menghapus PIN Pemulihan.',
+                      isError: true,
+                    });
+                    return;
+                  }
+                  onStudentUpdated?.(json.student as StudentProfile);
+                  setRecoveryPinInput('');
+                  setRecoveryPinFeedback({ text: 'PIN Pemulihan dinonaktifkan.' });
+                } catch {
+                  setRecoveryPinFeedback({
+                    text: 'Koneksi gagal saat menghapus PIN Pemulihan.',
+                    isError: true,
+                  });
+                } finally {
+                  setSavingRecoveryPin(false);
+                }
+              }}
+              className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+            >
+              Nonaktifkan PIN
+            </button>
+          )}
+        </div>
+
+        {recoveryPinFeedback && (
+          <p
+            className={`text-xs font-bold ${
+              recoveryPinFeedback.isError ? 'text-rose-600' : 'text-emerald-700'
+            }`}
+          >
+            {recoveryPinFeedback.text}
+          </p>
+        )}
       </div>
 
       {/* ==================== LEVEL PETUALANG & LENCANA XP ADIL (15 LEVEL) ==================== */}
@@ -460,11 +757,11 @@ export function StudentPersonalProfile({
                 )}
               </div>
               <p className="text-xs text-slate-600 mt-0.5">
-                XP dihitung <strong>adil 1x per mapel</strong> agar peringkat kompetitif ·{' '}
+                XP dihitung <strong>adil 1x per {isSmp ? 'modul' : 'mapel'}</strong> agar peringkat kompetitif ·{' '}
                 <strong className="font-mono text-slate-800">
-                  {fairSummary.completedXpSubjects.length}/{SUBJECTS.length}
+                  {fairSummary.completedXpSubjects.filter((sid) => gradeSubjectIds.has(sid as SubjectId)).length}/{gradeSubjects.length}
                 </strong>{' '}
-                mapel sudah tuntas XP
+                {isSmp ? 'modul sudah tuntas XP' : 'mapel sudah tuntas XP'}
               </p>
             </div>
           </div>
@@ -478,13 +775,25 @@ export function StudentPersonalProfile({
                   / {levelInfo.nextLevel.minXp.toLocaleString('id-ID')} XP
                 </span>
               ) : (
-                <span className="text-rose-600"> (Maksimal!)</span>
+                <span className="text-rose-600"> (Lv.15 Puncak)</span>
               )}
             </div>
             <div className="text-[11px] font-semibold text-slate-500">
-              {levelInfo.nextLevel
-                ? `Kurang ${levelInfo.xpRemainingToNext.toLocaleString('id-ID')} XP menuju Lv.${levelInfo.nextLevel.level}`
-                : 'Semua level ASAS Kelas 4 sudah ditaklukkan!'}
+              {levelInfo.nextLevel ? (
+                `Kurang ${levelInfo.xpRemainingToNext.toLocaleString('id-ID')} XP menuju Lv.${levelInfo.nextLevel.level}`
+              ) : levelInfo.bankedOverflowXp > 0 ? (
+                <span>
+                  Level ditahan di Lv.15 ·{' '}
+                  <strong className="text-amber-700">
+                    +{levelInfo.bankedOverflowXp.toLocaleString('id-ID')} XP
+                  </strong>{' '}
+                  tetap ditabung untuk update level berikutnya
+                </span>
+              ) : isSmp ? (
+                'Semua level Juara Sains SMP sudah tercapai — XP baru tetap ditabung!'
+              ) : (
+                'Semua level Petualang ARENA SUKMA sudah tercapai — XP baru tetap ditabung!'
+              )}
             </div>
           </div>
         </div>
@@ -507,7 +816,9 @@ export function StudentPersonalProfile({
               <span>
                 {levelInfo.nextLevel
                   ? `Target Lv.${levelInfo.nextLevel.level} (${levelInfo.nextLevel.minXp.toLocaleString('id-ID')} XP)`
-                  : 'Lv.15 Puncak'}
+                  : levelInfo.bankedOverflowXp > 0
+                    ? `+${levelInfo.bankedOverflowXp.toLocaleString('id-ID')} XP Ditahan`
+                    : 'Lv.15 Puncak'}
               </span>
             </div>
           </div>
@@ -533,15 +844,22 @@ export function StudentPersonalProfile({
           ) : (
             <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 shrink-0">
               <Crown className="h-5 w-5 text-rose-600 shrink-0" />
-              <span className="font-display text-xs font-bold text-rose-800">
-                Semua Lencana Level Terbuka!
-              </span>
+              <div className="min-w-0">
+                <div className="font-display text-xs font-bold text-rose-800">
+                  Semua Lencana Level Terbuka!
+                </div>
+                {levelInfo.bankedOverflowXp > 0 && (
+                  <div className="text-[10px] font-semibold text-amber-800">
+                    Tabungan XP: +{levelInfo.bankedOverflowXp.toLocaleString('id-ID')} XP
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
 
         {/* 15 Level Badge Ladder with Badge Icons */}
-        <div className="grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-15 gap-1.5 pt-1">
+        <div className="grid grid-cols-3 sm:grid-cols-5 xl:grid-cols-15 gap-1.5 pt-1">
           {LEVEL_TIERS.map((tier) => {
             const unlocked = fairTotalXp >= tier.minXp;
             const isCurrent = tier.level === levelInfo.level;
@@ -575,24 +893,34 @@ export function StudentPersonalProfile({
         </div>
       </div>
 
-      {/* ==================== KOLEKSI BADGE MAPEL (14 MATA PELAJARAN) ==================== */}
+      {/* ==================== KOLEKSI BADGE MAPEL / MODUL ==================== */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <BookCheck className="h-5 w-5 text-sky-600 shrink-0" />
             <div>
               <h2 className="font-display text-base sm:text-lg font-bold text-slate-900">
-                Koleksi Badge Mapel ({completedSubjects.size}/{SUBJECTS.length} Mapel Tuntas)
+                {isSmp
+                  ? `Koleksi Badge Modul Sains (${completedGradeSubjects.length}/${gradeSubjects.length} Modul Tuntas)`
+                  : `Koleksi Badge Mapel (${completedGradeSubjects.length}/${gradeSubjects.length} Mapel Tuntas)`}
               </h2>
               <p className="text-xs text-slate-600">
-                Selesaikan minimal 1 sesi di setiap mata pelajaran untuk membuka Badge Mapel & memajangnya di Papan Peringkat!
+                {isSmp
+                  ? 'Selesaikan minimal 1 sesi di setiap modul OSN IPA untuk membuka Badge Modul & memajangnya di Papan Peringkat!'
+                  : 'Selesaikan minimal 1 sesi di setiap mata pelajaran untuk membuka Badge Mapel & memajangnya di Papan Peringkat!'}
               </p>
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2.5">
-          {SUBJECTS.map((subj) => {
+        <div
+          className={`grid gap-2.5 ${
+            isSmp
+              ? 'grid-cols-2 sm:grid-cols-4'
+              : 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-7'
+          }`}
+        >
+          {gradeSubjects.map((subj) => {
             const earned = completedSubjects.has(subj.id);
             const bestScore = bestScoreBySubject.get(subj.id);
 
@@ -652,13 +980,13 @@ export function StudentPersonalProfile({
                 Semua Perolehan &amp; Koleksi {student.name}
               </h2>
               <p className="text-xs text-slate-600">
-                Rekap lengkap badge mapel, lencana level, kostum &amp; item toko, serta medali prestasi yang berhasil diraih.
+                Rekap lengkap badge {isSmp ? 'modul' : 'mapel'}, lencana level, kostum &amp; item toko, serta medali prestasi yang berhasil diraih.
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono font-bold tabular-nums">
             <span className="rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 text-sky-800">
-              {completedSubjects.size}/{SUBJECTS.length} Mapel
+              {completedGradeSubjects.length}/{gradeSubjects.length} {isSmp ? 'Modul' : 'Mapel'}
             </span>
             <span className="rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-indigo-800">
               {levelInfo.unlockedLevelBadges.length}/{LEVEL_TIERS.length} Level
@@ -672,19 +1000,23 @@ export function StudentPersonalProfile({
           </div>
         </div>
 
-        {/* 1. Badge Mapel Terbuka */}
+        {/* 1. Badge Mapel / Modul Terbuka */}
         <div className="space-y-2">
           <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500">
             <BookCheck className="h-3.5 w-3.5 text-sky-600" />
-            <span>Badge Mapel Terbuka ({completedSubjects.size}/{SUBJECTS.length})</span>
+            <span>
+              {isSmp
+                ? `Badge Modul Terbuka (${completedGradeSubjects.length}/${gradeSubjects.length})`
+                : `Badge Mapel Terbuka (${completedGradeSubjects.length}/${gradeSubjects.length})`}
+            </span>
           </div>
-          {completedSubjects.size === 0 ? (
+          {completedGradeSubjects.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-3 py-2.5 text-xs text-slate-500">
-              Belum ada badge mapel terbuka. Selesaikan kuis pertama untuk membuka badge!
+              Belum ada badge terbuka. Selesaikan kuis pertama untuk membuka badge!
             </div>
           ) : (
             <div className="flex flex-wrap gap-2">
-              {Array.from(completedSubjects).map((subId) => {
+              {completedGradeSubjects.map((subId) => {
                 const subj = getSubjectById(subId);
                 const best = bestScoreBySubject.get(subId);
                 if (!subj) return null;
@@ -750,7 +1082,7 @@ export function StudentPersonalProfile({
               Belum ada item toko yang dibuka. Kumpulkan koin dari kuis untuk membeli topi, baju, pet 3D, atau joget viral!
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
               {student.unlockedItems.map((itemId) => {
                 const shopItem = getShopItemById(itemId);
                 const rarity = shopItem ? getItemRarity(shopItem) : 'common';
@@ -758,7 +1090,7 @@ export function StudentPersonalProfile({
                 return (
                   <div
                     key={itemId}
-                    className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${rMeta.borderAccent} bg-slate-50/60`}
+                    className={`min-w-0 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 ${rMeta.borderAccent} bg-slate-50/60`}
                   >
                     <div className="min-w-0">
                       <div className="font-display text-xs font-bold text-slate-900 truncate">
@@ -793,11 +1125,11 @@ export function StudentPersonalProfile({
               <strong className="text-slate-900">Langkah Pertama</strong> &amp; <strong className="text-slate-900">Tunas Penjelajah</strong>!
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
               {earnedMedals.map((badge) => (
                 <div
                   key={badge.id}
-                  className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3 py-2"
+                  className="min-w-0 flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/60 px-3 py-2"
                 >
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-600 text-white">
                     <Award className="h-4 w-4" />

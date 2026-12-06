@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LiveActivityEvent } from '../types/quiz';
 import { apiFetch, buildWsUrl } from '../utils/apiBase';
+import { isDeveloperStudent } from '../utils/developer';
 
 export interface FloatingLiveCard {
   instanceId: string;
@@ -10,6 +11,43 @@ export interface FloatingLiveCard {
 }
 
 const MAX_CONCURRENT_CARDS = 2;
+const SEEN_LIVE_STORAGE_KEY = 'arena_sukma_seen_live_events_v1';
+const MAX_PERSISTED_SEEN = 200;
+
+interface PersistedSeenLiveState {
+  ids: string[];
+  sigs: string[];
+}
+
+function loadPersistedSeenLiveState(): { ids: Set<string>; sigs: Set<string> } {
+  if (typeof window === 'undefined') {
+    return { ids: new Set(), sigs: new Set() };
+  }
+  try {
+    const raw = localStorage.getItem(SEEN_LIVE_STORAGE_KEY);
+    if (!raw) return { ids: new Set(), sigs: new Set() };
+    const parsed = JSON.parse(raw) as Partial<PersistedSeenLiveState>;
+    return {
+      ids: new Set(Array.isArray(parsed.ids) ? parsed.ids.map(String) : []),
+      sigs: new Set(Array.isArray(parsed.sigs) ? parsed.sigs.map(String) : []),
+    };
+  } catch {
+    return { ids: new Set(), sigs: new Set() };
+  }
+}
+
+function savePersistedSeenLiveState(ids: Set<string>, sigs: Set<string>) {
+  if (typeof window === 'undefined') return;
+  try {
+    const payload: PersistedSeenLiveState = {
+      ids: Array.from(ids).slice(-MAX_PERSISTED_SEEN),
+      sigs: Array.from(sigs).slice(-MAX_PERSISTED_SEEN),
+    };
+    localStorage.setItem(SEEN_LIVE_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore storage quota errors
+  }
+}
 
 function shuffleArray<T>(arr: T[]): T[] {
   const copy = [...arr];
@@ -30,8 +68,10 @@ export function useLiveActivityTicker() {
   const [floatingCards, setFloatingCards] = useState<FloatingLiveCard[]>([]);
   const [connected, setConnected] = useState(false);
 
-  const shownIdsRef = useRef<Set<string>>(new Set());
-  const shownSignaturesRef = useRef<Set<string>>(new Set());
+  const initialSeen = loadPersistedSeenLiveState();
+  const shownIdsRef = useRef<Set<string>>(initialSeen.ids);
+  const shownSignaturesRef = useRef<Set<string>>(initialSeen.sigs);
+  const sessionSignaturesRef = useRef<Set<string>>(new Set());
   const queueRef = useRef<LiveActivityEvent[]>([]);
   const activeCountRef = useRef(0);
   const nextLaneRef = useRef<0 | 1>(0);
@@ -79,14 +119,32 @@ export function useLiveActivityTicker() {
       if (!active || incoming.length === 0) return;
 
       const freshUnseen: LiveActivityEvent[] = [];
+      let persistedDirty = false;
+
       for (const ev of incoming) {
-        if (!ev?.id || shownIdsRef.current.has(ev.id)) continue;
+        if (!ev?.id || isDeveloperStudent({ name: ev.studentName }) || shownIdsRef.current.has(ev.id)) {
+          continue;
+        }
         const sig = getActivityDedupeKey(ev);
-        if (shownSignaturesRef.current.has(sig)) continue;
+        if (isFreshBroadcast) {
+          if (sessionSignaturesRef.current.has(sig)) continue;
+        } else {
+          if (shownSignaturesRef.current.has(sig) || sessionSignaturesRef.current.has(sig)) {
+            shownIdsRef.current.add(ev.id);
+            persistedDirty = true;
+            continue;
+          }
+        }
 
         shownIdsRef.current.add(ev.id);
         shownSignaturesRef.current.add(sig);
+        sessionSignaturesRef.current.add(sig);
+        persistedDirty = true;
         freshUnseen.push(ev);
+      }
+
+      if (persistedDirty) {
+        savePersistedSeenLiveState(shownIdsRef.current, shownSignaturesRef.current);
       }
 
       if (freshUnseen.length === 0) return;
@@ -100,8 +158,8 @@ export function useLiveActivityTicker() {
         }
         schedulePump(120);
       } else {
-        // Initial history snapshot is randomized so varied students' latest activities glide 1x organically
-        const randomized = shuffleArray(freshUnseen).slice(0, 8);
+        // Unseen historical snapshot displays at most 1x globally (never replays on subsequent refreshes)
+        const randomized = shuffleArray(freshUnseen).slice(0, 6);
         queueRef.current = [...queueRef.current, ...randomized];
         schedulePump(650 + Math.round(Math.random() * 700));
       }

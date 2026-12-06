@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "updatedAt": "2026-11-29T12:28:31.642Z",
+  "subjects": [],
+  "chapters": [],
+  "questions": [],
+  "examSchedules": [],
+  "gameSettings": {
+    "academicYear": "2026/2027",
+    "sundayEventEnabled": true,
+    "sundayMinBadges": 6,
+    "sundayMaxCoins": 5000,
+    "dailyQuestBonusMultiplier": 1
+  }
+}

@@ -243,21 +243,21 @@ export function ActivityCalendar({ results, studentName }: ActivityCalendarProps
 
       {/* Weekday Headers + Day Cells */}
       <div className="space-y-1.5">
-        <div className="grid grid-cols-7 gap-1.5 text-center">
+        <div className="grid grid-cols-7 gap-1 sm:gap-1.5 text-center">
           {WEEKDAY_LABELS.map((dayName) => (
             <div
               key={dayName}
-              className="py-1 text-[11px] font-bold uppercase tracking-wide text-slate-500"
+              className="py-1 text-[10px] sm:text-[11px] font-bold uppercase tracking-wide text-slate-500"
             >
               {dayName}
             </div>
           ))}
         </div>
 
-        <div className="grid grid-cols-7 gap-1.5">
+        <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
           {calendarCells.map((cell, idx) => {
             if (!cell) {
-              return <div key={`empty-${idx}`} className="h-12 sm:h-14 rounded-xl" />;
+              return <div key={`empty-${idx}`} className="h-10 sm:h-14 rounded-xl" />;
             }
 
             const activity = activityByDate.get(cell.dateIso);
@@ -273,7 +273,7 @@ export function ActivityCalendar({ results, studentName }: ActivityCalendarProps
                 aria-label={`${formatReadableIndoDate(cell.dateIso)}: ${
                   activity ? `${activity.count} kuis selesai` : 'belum ada aktivitas'
                 }`}
-                className={`relative h-12 sm:h-14 rounded-xl border p-1.5 flex flex-col items-center justify-between transition ${
+                className={`relative h-10 sm:h-14 rounded-xl border p-1 sm:p-1.5 flex flex-col items-center justify-between transition ${
                   activity
                     ? isSelected
                       ? 'border-emerald-600 bg-emerald-100/80 ring-2 ring-emerald-500/35'

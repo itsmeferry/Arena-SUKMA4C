@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Award,
@@ -8,10 +9,15 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
+  CloudOff,
   Coins,
+  Flag,
   Flame,
   Gift,
+  GraduationCap,
   Heart,
   HelpCircle,
   Home,
@@ -21,7 +27,10 @@ import {
   Moon,
   Palette,
   Percent,
+  Play,
+  RefreshCw,
   RotateCcw,
+  Send,
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
@@ -44,31 +53,48 @@ import {
   getSubjectScheduleStatus,
 } from '../data/examSchedule';
 import {
+  FRIDAY_MISSION_ID,
+  FRIDAY_MISSION_MIN_PASS_SCORE,
+  getFridayDropStatus,
+} from '../data/fridayDrop';
+import {
   DEFAULT_AVATAR_3D,
   FRAME_STYLES,
   FREE_AVATAR_OPTIONS,
   SKIN_TONE_OPTIONS,
   hasEquippedSukmaItem,
   isDarkThemedFrame,
+  isFemaleAvatarConfig,
   resolveStudentAvatar3d,
+  stripSkinToneGender,
+  withSkinToneGender,
 } from '../data/shopCatalog';
-import { MASCOT_OWL_IMAGE, getSubjectById } from '../data/subjects';
+import {
+  MASCOT_OWL_IMAGE,
+  SMP8_MODULES,
+  SUBJECTS,
+  getSubjectById,
+  isSmpGrade,
+} from '../data/subjects';
 import {
   SUNDAY_EVENT_ID,
   SUNDAY_EVENT_MAX_COINS,
   SUNDAY_EVENT_MAX_QUESTIONS,
   SUNDAY_EVENT_MAX_STAGES,
+  SUNDAY_EVENT_MIN_SUBJECT_BADGES,
   formatCountdownWib,
   getDiscountTierForLevel,
   getStudentSundayEventEarnedCoins,
+  getSundayEventEligibility,
   getSundayEventStatus,
   getSundayStageBlueprint,
+  isSundayAllStagesCleared,
 } from '../data/sundayEvent';
+import type { CmsStore, ExamMode } from '../types/platform';
 import type {
   AddStudentResult,
   AnySubjectConfig,
   Avatar3DConfig,
-  LeaderboardEntry,
   LevelId,
   LevelStage,
   ParentConfig,
@@ -86,6 +112,7 @@ import {
   firePerfectScoreConfetti,
   getNewEarnedAchievementBadges,
 } from '../utils/celebration';
+import { isDeveloperStudent } from '../utils/developer';
 import { areSetsEqual, isIsianCorrect } from '../utils/grading';
 import { buildSubjectLevelMap, isLevelUnlocked } from '../utils/levelMap';
 import {
@@ -93,8 +120,17 @@ import {
   computeFairSubjectXpSummary,
   getLevelInfo,
 } from '../utils/leveling';
+import {
+  clearQuizDraft,
+  loadQuizDraft,
+  saveQuizDraft,
+  syncSingleQuizResult,
+  type ExamAnswerDraft,
+  type QuizSessionDraft,
+} from '../utils/pendingSyncQueue';
 import { sfx } from '../utils/sound';
 import { CoinShopModal } from './CoinShopModal';
+import { InteractiveVideoExplanationModal } from './InteractiveVideoExplanationModal';
 import { FrameMiniEmblem, KakKikoAvatar } from './KakKikoAvatar';
 import { RankShare3DModal } from './RankShare3DModal';
 import { RobloxAvatar3D, RobloxAvatarSnapshot } from './RobloxAvatar3D';
@@ -105,7 +141,12 @@ import { VisualAidDiagram } from './VisualAidDiagram';
 interface QuizSessionProps {
   subject: AnySubjectConfig;
   isSundayEvent?: boolean;
+  isFridayMission?: boolean;
   customStages?: LevelStage[];
+  initialExamMode?: ExamMode;
+  lockBackNavigation?: boolean;
+  cmsQuestions?: QuizQuestion[];
+  cmsStore?: CmsStore | null;
   parentConfig: ParentConfig;
   results: QuizResultRecord[];
   students: StudentProfile[];
@@ -117,10 +158,12 @@ interface QuizSessionProps {
     name: string,
     avatar3d?: Avatar3DConfig,
     confirmSync?: boolean,
+    options?: { recoveryPin?: string; initialRecoveryPin?: string },
   ) => Promise<AddStudentResult>;
   onStudentUpdated: (updated: StudentProfile) => void;
   onGoHome: (hash?: string) => void;
   onSwitchSubject?: (subjectId: SubjectId) => void;
+  onOpenAcademyTopic?: (subjectId: SubjectId, weakTopic?: string) => void;
   onResultSaved: (record: QuizResultRecord, updatedStudent?: StudentProfile) => void;
 }
 
@@ -148,10 +191,64 @@ function shuffleArray<T>(items: T[]): T[] {
   return copy;
 }
 
+interface ExamReviewEntry {
+  question: QuizQuestion;
+  userSummary: string;
+  correctSummary: string;
+  isCorrect: boolean;
+  earned: number;
+  possible: number;
+}
+
+function getQuestionCorrectSummary(q: QuizQuestion): string {
+  if (q.type === 'pilihan_ganda' && q.options) {
+    const found = q.options.find((o) => o.id === q.correctOptionId);
+    return found ? `${found.id}. ${found.text}` : q.correctOptionId || '';
+  }
+  if (q.type === 'pilihan_ganda_kompleks' && q.options) {
+    const ids = q.correctOptionIds || [];
+    return q.options
+      .filter((o) => ids.includes(o.id))
+      .map((o) => `${o.id}. ${o.text}`)
+      .join(' · ');
+  }
+  if (q.type === 'benar_salah') {
+    return q.correctBoolean ? 'BENAR (B)' : 'SALAH (S)';
+  }
+  if (q.type === 'menjodohkan' && q.pairs) {
+    return q.pairs.map((p, idx) => `(${idx + 1}) ${p.right}`).join(' · ');
+  }
+  if (q.type === 'isian' && q.acceptedAnswers) {
+    return q.acceptedAnswers[0] || '';
+  }
+  if (q.type === 'uraian_panduan') {
+    return q.sampleAnswer || '';
+  }
+  return '';
+}
+
+function isDraftQuestionAnswered(q: QuizQuestion, draft?: ExamAnswerDraft): boolean {
+  if (!draft) return false;
+  if (q.type === 'pilihan_ganda') return Boolean(draft.selectedSingle);
+  if (q.type === 'pilihan_ganda_kompleks') return (draft.selectedMulti?.length || 0) > 0;
+  if (q.type === 'benar_salah') return typeof draft.selectedBool === 'boolean';
+  if (q.type === 'menjodohkan') {
+    return Object.keys(draft.matchedPairs || {}).length >= (q.pairs?.length || 1);
+  }
+  if (q.type === 'isian') return Boolean(draft.isianText?.trim());
+  if (q.type === 'uraian_panduan') return Boolean(draft.uraianText?.trim());
+  return false;
+}
+
 export function QuizSession({
   subject,
   isSundayEvent = false,
+  isFridayMission = false,
   customStages,
+  initialExamMode,
+  lockBackNavigation = false,
+  cmsQuestions,
+  cmsStore,
   parentConfig,
   results,
   students,
@@ -163,29 +260,45 @@ export function QuizSession({
   onStudentUpdated,
   onGoHome,
   onSwitchSubject,
+  onOpenAcademyTopic,
   onResultSaved,
 }: QuizSessionProps) {
+  const effectiveIsFridayMission = isFridayMission || subject.id === FRIDAY_MISSION_ID;
+  const effectiveIsSundayEvent = isSundayEvent || subject.id === SUNDAY_EVENT_ID;
+  const isDeveloper = useMemo(() => isDeveloperStudent(selectedStudent), [selectedStudent]);
+  const isSmpModule = subject.id.startsWith('smp8-');
+  const isSmp = useMemo(
+    () => isSmpGrade(subject.gradeId) || isSmpGrade(selectedStudent?.gradeId),
+    [subject.gradeId, selectedStudent?.gradeId],
+  );
+
   const [sundayClockMs, setSundayClockMs] = useState(() => Date.now());
 
   useEffect(() => {
-    if (!isSundayEvent) return;
+    if (!effectiveIsSundayEvent && !effectiveIsFridayMission) return;
     const timer = window.setInterval(() => {
       setSundayClockMs(Date.now());
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [isSundayEvent]);
+  }, [effectiveIsSundayEvent, effectiveIsFridayMission]);
 
   const sundayStatus = useMemo(
     () => getSundayEventStatus(new Date(sundayClockMs)),
     [sundayClockMs],
   );
+  const fridayStatus = useMemo(
+    () => getFridayDropStatus(new Date(sundayClockMs)),
+    [sundayClockMs],
+  );
 
   const levelStages = useMemo(
     () =>
-      isSundayEvent && customStages && customStages.length > 0
+      (effectiveIsSundayEvent || effectiveIsFridayMission) &&
+      customStages &&
+      customStages.length > 0
         ? customStages
         : buildSubjectLevelMap(subject as SubjectConfig),
-    [isSundayEvent, customStages, subject],
+    [effectiveIsSundayEvent, effectiveIsFridayMission, customStages, subject],
   );
   const clearedForSubject = useMemo(
     () => selectedStudent?.clearedLevels?.[subject.id] || [],
@@ -199,8 +312,27 @@ export function QuizSession({
     () => getStudentCompletedSubjects(selectedStudent?.name, selectedStudent?.id, results),
     [selectedStudent, results],
   );
+
+  const smpPrereqMissing = useMemo(() => {
+    if (!isSmpModule) return [] as SubjectConfig[];
+    const modIdx = SMP8_MODULES.findIndex((m) => m.id === subject.id);
+    if (modIdx <= 0) return [];
+    const missing: SubjectConfig[] = [];
+    for (let i = 0; i < modIdx; i++) {
+      const prevMod = SMP8_MODULES[i];
+      const clearedArr = selectedStudent?.clearedLevels?.[prevMod.id] || [];
+      const passed =
+        clearedArr.length > 0 ||
+        studentOnlyResults.some((r) => r.subjectId === prevMod.id && r.score >= 60);
+      if (!passed) {
+        missing.push(prevMod);
+      }
+    }
+    return missing;
+  }, [isSmpModule, subject.id, selectedStudent, studentOnlyResults]);
+
   const scheduleStatus = useMemo(() => {
-    if (isSundayEvent || subject.id === SUNDAY_EVENT_ID) {
+    if (effectiveIsSundayEvent) {
       return {
         subjectId: 'matematika' as SubjectId,
         scheduleDay: {
@@ -208,31 +340,108 @@ export function QuizSession({
           examDate: sundayStatus.eventDateIso,
           unlockDate: sundayStatus.eventDateIso,
           dayLabel: 'Minggu Spesial · 06:00–17:00 WIB',
+          shortDateLabel: 'Minggu',
           subjects: [],
         },
-        isDateReached: sundayStatus.isActive,
+        isDateUnlocked: true,
+        isDateReached: isDeveloper || sundayStatus.isActive,
         isCompleted: false,
         missingPrereqs: [] as SubjectId[],
-        isUnlocked: sundayStatus.isActive,
-        statusKind: (sundayStatus.isActive ? 'ready' : 'date_locked') as
+        isUnlocked: isDeveloper || sundayStatus.isActive,
+        statusKind: (isDeveloper || sundayStatus.isActive ? 'ready' : 'date_locked') as
           | 'completed'
           | 'ready'
           | 'prereq_locked'
           | 'date_locked',
       };
     }
-    return getSubjectScheduleStatus(
+    if (effectiveIsFridayMission) {
+      return {
+        subjectId: 'matematika' as SubjectId,
+        scheduleDay: {
+          dayIndex: -1,
+          examDate: fridayStatus.fridayDateIso,
+          unlockDate: fridayStatus.fridayDateIso,
+          dayLabel: 'Event Mingguan Jum’at · 00:00–23:59 WIB',
+          shortDateLabel: 'Jum’at',
+          subjects: [],
+        },
+        isDateUnlocked: true,
+        isDateReached: isDeveloper || fridayStatus.isActive,
+        isCompleted: false,
+        missingPrereqs: [] as SubjectId[],
+        isUnlocked: isDeveloper || fridayStatus.isActive,
+        statusKind: (isDeveloper || fridayStatus.isActive ? 'ready' : 'date_locked') as
+          | 'completed'
+          | 'ready'
+          | 'prereq_locked'
+          | 'date_locked',
+      };
+    }
+    if (isSmpModule) {
+      const unlocked = isDeveloper || smpPrereqMissing.length === 0;
+      return {
+        subjectId: subject.id as SubjectId,
+        scheduleDay: {
+          dayIndex: Math.max(0, SMP8_MODULES.findIndex((m) => m.id === subject.id)),
+          examDate: '2026-11-30',
+          unlockDate: '2026-11-30',
+          dayLabel: 'Jalur Berurutan OSN IPA SMP Kelas 8',
+          shortDateLabel: 'OSN IPA SMP',
+          subjects: SMP8_MODULES.map((m) => m.id),
+        },
+        isDateUnlocked: true,
+        isDateReached: true,
+        isCompleted: completedSubjects.has(subject.id as SubjectId),
+        missingPrereqs: isDeveloper ? ([] as SubjectId[]) : smpPrereqMissing.map((m) => m.id),
+        isUnlocked: unlocked,
+        statusKind: (unlocked ? 'ready' : 'prereq_locked') as
+          | 'completed'
+          | 'ready'
+          | 'prereq_locked'
+          | 'date_locked',
+      };
+    }
+    const sdStatus = getSubjectScheduleStatus(
       subject.id as SubjectId,
       completedSubjects,
-      parentConfig.enforceSchedule !== false,
+      !isDeveloper && parentConfig.enforceSchedule !== false,
     );
-  }, [isSundayEvent, subject.id, sundayStatus, completedSubjects, parentConfig.enforceSchedule]);
+    if (isDeveloper) {
+      return { ...sdStatus, isUnlocked: true, missingPrereqs: [] as SubjectId[], statusKind: 'ready' as const };
+    }
+    return sdStatus;
+  }, [
+    effectiveIsSundayEvent,
+    effectiveIsFridayMission,
+    isSmpModule,
+    isDeveloper,
+    subject.id,
+    sundayStatus,
+    fridayStatus,
+    smpPrereqMissing,
+    completedSubjects,
+    parentConfig.enforceSchedule,
+  ]);
+
+  const configuredSundayMaxCoins = useMemo(() => {
+    const raw = cmsStore?.gameSettings?.sundayMaxCoins;
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      return Math.max(500, Math.min(20000, Math.round(raw)));
+    }
+    return SUNDAY_EVENT_MAX_COINS;
+  }, [cmsStore?.gameSettings?.sundayMaxCoins]);
 
   const sundayEarnedCoins = useMemo(
-    () => getStudentSundayEventEarnedCoins(studentOnlyResults, sundayStatus.eventDateIso),
-    [studentOnlyResults, sundayStatus.eventDateIso],
+    () =>
+      getStudentSundayEventEarnedCoins(
+        studentOnlyResults,
+        sundayStatus.eventDateIso,
+        configuredSundayMaxCoins,
+      ),
+    [studentOnlyResults, sundayStatus.eventDateIso, configuredSundayMaxCoins],
   );
-  const sundayRemainingCoins = Math.max(0, SUNDAY_EVENT_MAX_COINS - sundayEarnedCoins);
+  const sundayRemainingCoins = Math.max(0, configuredSundayMaxCoins - sundayEarnedCoins);
   const studentEarnedBadges = useMemo(
     () =>
       selectedStudent
@@ -241,20 +450,70 @@ export function QuizSession({
     [selectedStudent, studentOnlyResults, parentConfig.targetScore],
   );
 
+  const completedMainBadgeCount = useMemo(() => {
+    const set = new Set<string>();
+    completedSubjects.forEach((sid) => {
+      if ((sid as string) !== SUNDAY_EVENT_ID && (sid as string) !== FRIDAY_MISSION_ID) {
+        set.add(sid);
+      }
+    });
+    if (selectedStudent?.clearedLevels) {
+      for (const [sid, arr] of Object.entries(selectedStudent.clearedLevels)) {
+        if (
+          sid !== SUNDAY_EVENT_ID &&
+          sid !== FRIDAY_MISSION_ID &&
+          Array.isArray(arr) &&
+          arr.length > 0
+        ) {
+          set.add(sid);
+        }
+      }
+    }
+    return set.size;
+  }, [completedSubjects, selectedStudent]);
+
+  const sundayBadgeEligibility = useMemo(
+    () => getSundayEventEligibility(completedMainBadgeCount, SUNDAY_EVENT_MIN_SUBJECT_BADGES),
+    [completedMainBadgeCount],
+  );
+  const isSundayGateLocked =
+    effectiveIsSundayEvent &&
+    !isDeveloper &&
+    (!scheduleStatus.isUnlocked || !sundayBadgeEligibility.eligible);
+
   const recommendedLevelId = useMemo<LevelId>(() => {
+    if (effectiveIsFridayMission) {
+      return levelStages[0]?.id || 'komplit';
+    }
     for (const st of levelStages) {
-      if (isLevelUnlocked(st.id, clearedForSubject, isSundayEvent) && !clearedForSubject.includes(st.id)) {
+      if (
+        (isDeveloper || isLevelUnlocked(st.id, clearedForSubject, effectiveIsSundayEvent)) &&
+        !clearedForSubject.includes(st.id)
+      ) {
         return st.id;
       }
     }
-    if (isSundayEvent) {
+    if (effectiveIsSundayEvent) {
       return clearedForSubject.includes('pos-4') ? 'boss' : 'pos-1';
     }
     return clearedForSubject.includes('pos-3') ? 'boss' : 'pos-1';
-  }, [levelStages, clearedForSubject, isSundayEvent]);
+  }, [effectiveIsFridayMission, levelStages, clearedForSubject, effectiveIsSundayEvent, isDeveloper]);
 
   const [stage, setStage] = useState<Stage>('START');
-  const [selectedLevelId, setSelectedLevelId] = useState<LevelId>(recommendedLevelId);
+  const [examMode, setExamMode] = useState<ExamMode>(initialExamMode || 'challenge');
+  const [selectedLevelId, setSelectedLevelId] = useState<LevelId>(() => {
+    if (effectiveIsFridayMission) return levelStages[0]?.id || 'komplit';
+    if (!effectiveIsSundayEvent && initialExamMode === 'practice') return 'komplit';
+    if (
+      !effectiveIsSundayEvent &&
+      initialExamMode === 'boss' &&
+      (isDeveloper || clearedForSubject.includes('pos-3'))
+    ) {
+      return 'boss';
+    }
+    return recommendedLevelId;
+  });
+  const [examSecondsLeft, setExamSecondsLeft] = useState<number>(0);
   const [showKisiPreview, setShowKisiPreview] = useState(false);
   const [showShopModal, setShowShopModal] = useState(false);
   const [nameWarning, setNameWarning] = useState(false);
@@ -263,9 +522,12 @@ export function QuizSession({
   const [inlineAvatar, setInlineAvatar] = useState<Avatar3DConfig>({ ...DEFAULT_AVATAR_3D });
   const [registering, setRegistering] = useState(false);
   const [registerError, setRegisterError] = useState<string | null>(null);
+  const [inlineResumePin, setInlineResumePin] = useState('');
   const [pendingInlineConfirm, setPendingInlineConfirm] = useState<{
     name: string;
     preview: NonNullable<AddStudentResult['existingPreview']>;
+    pinRequired?: boolean;
+    recoveryRequired?: boolean;
   } | null>(null);
   const [sessionLevelTransition, setSessionLevelTransition] = useState<{
     before: number;
@@ -283,7 +545,10 @@ export function QuizSession({
       ? fairXpSummary.totalFairXp
       : selectedStudent.totalXp || 0
     : 0;
-  const studentLevelInfo = useMemo(() => getLevelInfo(studentFairXp), [studentFairXp]);
+  const studentLevelInfo = useMemo(
+    () => getLevelInfo(studentFairXp, selectedStudent?.gradeId || subject.gradeId),
+    [studentFairXp, selectedStudent?.gradeId, subject.gradeId],
+  );
   const sundayDiscountTier = useMemo(
     () => getDiscountTierForLevel(studentLevelInfo.level),
     [studentLevelInfo.level],
@@ -291,10 +556,88 @@ export function QuizSession({
 
   // Sync recommended level when switching child roster if current choice is locked
   useEffect(() => {
-    if (!isLevelUnlocked(selectedLevelId, clearedForSubject, isSundayEvent)) {
+    if (!isDeveloper && !isLevelUnlocked(selectedLevelId, clearedForSubject, effectiveIsSundayEvent)) {
       setSelectedLevelId(recommendedLevelId);
     }
-  }, [clearedForSubject, recommendedLevelId, selectedLevelId, isSundayEvent]);
+  }, [clearedForSubject, recommendedLevelId, selectedLevelId, effectiveIsSundayEvent, isDeveloper]);
+
+  const [selectedPracticeTopic, setSelectedPracticeTopic] = useState<string>('ALL');
+  const [practiceRevealTiming, setPracticeRevealTiming] = useState<'immediate' | 'end'>('immediate');
+  const [examDraftAnswers, setExamDraftAnswers] = useState<Record<string, ExamAnswerDraft>>({});
+  const examDraftAnswersRef = useRef<Record<string, ExamAnswerDraft>>({});
+  examDraftAnswersRef.current = examDraftAnswers;
+  const [flaggedQuestionIds, setFlaggedQuestionIds] = useState<string[]>([]);
+  const [showExamSubmitModal, setShowExamSubmitModal] = useState(false);
+  const [showExitConfirmModal, setShowExitConfirmModal] = useState(false);
+  const [resumableDraft, setResumableDraft] = useState<QuizSessionDraft | null>(null);
+  const [examReviewItems, setExamReviewItems] = useState<ExamReviewEntry[]>([]);
+  const [showPostExamReview, setShowPostExamReview] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<
+    'idle' | 'syncing' | 'confirmed' | 'pending_local' | 'rejected'
+  >('idle');
+  const lastNewlyUnlockedTitlesRef = useRef<string[]>([]);
+
+  const activeCmsExam = useMemo(() => {
+    if (effectiveIsSundayEvent || effectiveIsFridayMission || !cmsStore?.examSchedules) return null;
+    const gradeKey = selectedStudent?.gradeId || subject.gradeId || 'sd-4';
+    const nowMs = Date.now();
+    return (
+      cmsStore.examSchedules.find((e) => {
+        if (e.status !== 'published' || e.subjectId !== subject.id || e.mode !== 'exam') return false;
+        if (e.gradeId && e.gradeId !== gradeKey) return false;
+        if (e.startsAtWib) {
+          const startIso = /[zZ]|[+-]\d{2}:\d{2}$/.test(e.startsAtWib)
+            ? e.startsAtWib
+            : `${e.startsAtWib}:00+07:00`;
+          const startMs = Date.parse(startIso);
+          if (!Number.isNaN(startMs) && nowMs < startMs) return false;
+        }
+        if (e.endsAtWib) {
+          const endIso = /[zZ]|[+-]\d{2}:\d{2}$/.test(e.endsAtWib)
+            ? e.endsAtWib
+            : `${e.endsAtWib}:00+07:00`;
+          const endMs = Date.parse(endIso);
+          if (!Number.isNaN(endMs) && nowMs > endMs) return false;
+        }
+        return true;
+      }) || null
+    );
+  }, [cmsStore, effectiveIsSundayEvent, effectiveIsFridayMission, selectedStudent?.gradeId, subject.id, subject.gradeId]);
+
+  const cmsExamAttemptsUsed = useMemo(() => {
+    if (!activeCmsExam) return 0;
+    const targetTitle = activeCmsExam.title.trim().toLowerCase();
+    return studentOnlyResults.filter(
+      (r) =>
+        r.subjectId === subject.id &&
+        (r.levelTitle || '').trim().toLowerCase().includes(targetTitle),
+    ).length;
+  }, [activeCmsExam, studentOnlyResults, subject.id]);
+
+  const isCmsExamAttemptCapped = Boolean(
+    !isDeveloper &&
+      examMode === 'exam' &&
+      activeCmsExam &&
+      typeof activeCmsExam.maxAttempts === 'number' &&
+      activeCmsExam.maxAttempts > 0 &&
+      cmsExamAttemptsUsed >= activeCmsExam.maxAttempts,
+  );
+
+  const mergedSubjectQuestions = useMemo(
+    () =>
+      !effectiveIsSundayEvent &&
+      !effectiveIsFridayMission &&
+      cmsQuestions &&
+      cmsQuestions.length > 0
+        ? [...subject.questions, ...cmsQuestions]
+        : subject.questions,
+    [effectiveIsSundayEvent, effectiveIsFridayMission, cmsQuestions, subject.questions],
+  );
+
+  const practiceTopics = useMemo(
+    () => Array.from(new Set(mergedSubjectQuestions.map((q) => q.topic).filter(Boolean))),
+    [mergedSubjectQuestions],
+  );
 
   const activeStageMeta = useMemo(
     () => levelStages.find((l) => l.id === selectedLevelId) || null,
@@ -304,26 +647,54 @@ export function QuizSession({
   const activeMode: 'inti' | 'lengkap' =
     selectedLevelId === 'komplit' || selectedLevelId === 'boss' ? 'lengkap' : 'inti';
 
-  const activeStageTitle =
-    selectedLevelId === 'komplit'
-      ? `Paket Komplit (${subject.questions.length} Soal)`
-      : activeStageMeta?.title || 'Pos 1 · Gerbang Kisi-Kisi';
+  const activeStageTitle = effectiveIsFridayMission
+    ? activeStageMeta?.title || `Misi Mystery Drop Jum’at (${subject.questions.length} Soal)`
+    : examMode === 'exam'
+      ? activeCmsExam?.title || `Simulasi Ujian · ${activeStageMeta?.title || 'Paket Ujian'}`
+      : selectedLevelId === 'komplit'
+        ? selectedPracticeTopic !== 'ALL'
+          ? `Latihan Topik · ${selectedPracticeTopic}`
+          : `Paket Komplit (${mergedSubjectQuestions.length} Soal)`
+        : activeStageMeta?.title || 'Pos 1 · Gerbang Kisi-Kisi';
 
-  const hasHearts = selectedLevelId !== 'komplit';
+  const hasHearts =
+    effectiveIsFridayMission ||
+    (examMode !== 'practice' && examMode !== 'exam' && selectedLevelId !== 'komplit');
+
+  const activeSessionRevealDeferred =
+    !effectiveIsSundayEvent &&
+    !effectiveIsFridayMission &&
+    (examMode === 'exam' || (examMode === 'practice' && practiceRevealTiming === 'end'));
 
   const xpEligibility = useMemo(() => {
-    if (isSundayEvent) {
+    if (effectiveIsSundayEvent) {
       return {
         eligible: false,
         reason: 'subject_completed' as const,
         message:
-          'Event Minggu khusus panen KOIN ekstra (maks. 5.000 koin/anak) tanpa tambahan XP agar persaingan Level kelas tetap adil!',
+          `Event Minggu khusus panen KOIN ekstra (maks. ${configuredSundayMaxCoins.toLocaleString('id-ID')} koin/anak) tanpa tambahan XP agar persaingan Level kelas tetap adil!`,
+      };
+    }
+    if (effectiveIsFridayMission) {
+      return {
+        eligible: false,
+        reason: 'subject_completed' as const,
+        message:
+          'Misi Mystery Drop Jum’at berhadiah item Langka / Eksklusif mingguan & koin bonus (0 XP agar ranking kelas tetap adil).',
       };
     }
     return selectedStudent
       ? checkXpEligibilityForAttempt(studentOnlyResults, subject.id, selectedLevelId)
       : { eligible: true, reason: 'ok' as const, message: '' };
-  }, [isSundayEvent, selectedStudent, studentOnlyResults, subject.id, selectedLevelId]);
+  }, [
+    effectiveIsSundayEvent,
+    effectiveIsFridayMission,
+    configuredSundayMaxCoins,
+    selectedStudent,
+    studentOnlyResults,
+    subject.id,
+    selectedLevelId,
+  ]);
 
   // Active gameplay state
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -337,7 +708,7 @@ export function QuizSession({
   const [startedAt, setStartedAt] = useState<number>(Date.now());
   const [durationSeconds, setDurationSeconds] = useState(0);
 
-  // Power-ups (2 each per session)
+  // Power-ups (2 each per session; hidden in formal exam simulation)
   const [fiftyLeft, setFiftyLeft] = useState(2);
   const [hintLeft, setHintLeft] = useState(2);
   const [hiddenOptionIds, setHiddenOptionIds] = useState<string[]>([]);
@@ -360,8 +731,11 @@ export function QuizSession({
   const [lastCorrect, setLastCorrect] = useState(false);
   const [lastPointsEarned, setLastPointsEarned] = useState(0);
   const [lostHeartThisTurn, setLostHeartThisTurn] = useState(false);
+  const [showVideoModal, setShowVideoModal] = useState(false);
+  const [lastSelectedSummary, setLastSelectedSummary] = useState('');
 
   // Result persistence & rank state
+  const finishLockRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [savedRecord, setSavedRecord] = useState<QuizResultRecord | null>(null);
@@ -378,12 +752,56 @@ export function QuizSession({
   const [aiMotivationLoading, setAiMotivationLoading] = useState(false);
   const [aiMotivationError, setAiMotivationError] = useState<string | null>(null);
 
+  const isNavigationLocked = Boolean(lockBackNavigation && !isDeveloper && (!savedRecord || submitting));
+
   const activeQuestions: QuizQuestion[] = useMemo(() => {
-    if (selectedLevelId === 'komplit') {
-      return subject.questions;
+    if (effectiveIsFridayMission) {
+      return activeStageMeta?.questions || subject.questions;
     }
-    return activeStageMeta?.questions || subject.questions;
-  }, [subject.questions, selectedLevelId, activeStageMeta]);
+    if (!effectiveIsSundayEvent && examMode === 'practice' && selectedPracticeTopic !== 'ALL') {
+      const topicFiltered = mergedSubjectQuestions.filter((q) => q.topic === selectedPracticeTopic);
+      if (topicFiltered.length > 0) return topicFiltered;
+    }
+    if (!effectiveIsSundayEvent && examMode === 'exam' && activeCmsExam) {
+      if (Array.isArray(activeCmsExam.questionIds) && activeCmsExam.questionIds.length > 0) {
+        const byId = new Map(mergedSubjectQuestions.map((q) => [q.id, q]));
+        const selectedById = activeCmsExam.questionIds
+          .map((qid) => byId.get(qid))
+          .filter((q): q is QuizQuestion => Boolean(q));
+        if (selectedById.length > 0) {
+          return activeCmsExam.questionCount && activeCmsExam.questionCount > 0
+            ? selectedById.slice(0, activeCmsExam.questionCount)
+            : selectedById;
+        }
+      }
+      if (activeCmsExam.questionCount && activeCmsExam.questionCount > 0) {
+        const pool =
+          selectedLevelId === 'komplit'
+            ? mergedSubjectQuestions
+            : activeStageMeta?.questions || mergedSubjectQuestions;
+        return pool.slice(0, Math.min(pool.length, activeCmsExam.questionCount));
+      }
+    }
+    if (selectedLevelId === 'komplit') {
+      return mergedSubjectQuestions;
+    }
+    const base = activeStageMeta?.questions || subject.questions;
+    if (!effectiveIsSundayEvent && selectedLevelId === 'boss' && cmsQuestions && cmsQuestions.length > 0) {
+      return [...base, ...cmsQuestions];
+    }
+    return base;
+  }, [
+    effectiveIsFridayMission,
+    effectiveIsSundayEvent,
+    examMode,
+    selectedPracticeTopic,
+    activeCmsExam,
+    mergedSubjectQuestions,
+    subject.questions,
+    selectedLevelId,
+    activeStageMeta,
+    cmsQuestions,
+  ]);
 
   const currentQuestion = activeQuestions[currentIndex];
 
@@ -398,40 +816,137 @@ export function QuizSession({
     sfx.muted = muted;
   }, [muted]);
 
-  const resetQuestionInputs = () => {
-    setSelectedSingle(null);
-    setSelectedMulti([]);
-    setSelectedBool(null);
-    setIsianText('');
-    setUraianText('');
+  // Detect recoverable quiz draft on START screen
+  useEffect(() => {
+    if (stage !== 'START' || !selectedStudent?.id) {
+      setResumableDraft(null);
+      return;
+    }
+    setResumableDraft(loadQuizDraft(selectedStudent.id, subject.id));
+  }, [stage, selectedStudent?.id, subject.id]);
+
+  // Persist active gameplay draft checkpoint
+  const examSecondsRef = useRef(examSecondsLeft);
+  examSecondsRef.current = examSecondsLeft;
+  useEffect(() => {
+    if (stage !== 'PLAYING' || !selectedStudent?.id) return;
+    saveQuizDraft({
+      studentId: selectedStudent.id,
+      subjectId: subject.id,
+      levelId: selectedLevelId,
+      examMode,
+      selectedPracticeTopic,
+      practiceRevealTiming,
+      currentIndex,
+      startedAt,
+      hearts,
+      xp,
+      streak,
+      maxStreak,
+      correctPoints,
+      totalPossiblePoints,
+      topicStats,
+      examSecondsLeft: examSecondsRef.current,
+      examDraftAnswers,
+      flaggedQuestionIds,
+      savedAt: new Date().toISOString(),
+    });
+  }, [
+    stage,
+    selectedStudent?.id,
+    subject.id,
+    selectedLevelId,
+    examMode,
+    selectedPracticeTopic,
+    practiceRevealTiming,
+    currentIndex,
+    startedAt,
+    hearts,
+    xp,
+    streak,
+    maxStreak,
+    correctPoints,
+    totalPossiblePoints,
+    topicStats,
+    examDraftAnswers,
+    flaggedQuestionIds,
+  ]);
+
+  const resetQuestionInputs = (hydrateDraft?: ExamAnswerDraft) => {
+    setSelectedSingle(hydrateDraft?.selectedSingle ?? null);
+    setSelectedMulti(hydrateDraft?.selectedMulti ?? []);
+    setSelectedBool(
+      typeof hydrateDraft?.selectedBool === 'boolean' ? hydrateDraft.selectedBool : null,
+    );
+    setIsianText(hydrateDraft?.isianText ?? '');
+    setUraianText(hydrateDraft?.uraianText ?? '');
     setUraianRevealed(false);
     setActiveLeftId(null);
-    setMatchedPairs({});
+    setMatchedPairs(hydrateDraft?.matchedPairs ?? {});
     setHiddenOptionIds([]);
     setHintVisible(false);
     setAnswered(false);
     setLastCorrect(false);
     setLastPointsEarned(0);
     setLostHeartThisTurn(false);
+    setShowVideoModal(false);
+    setLastSelectedSummary('');
   };
 
-  const launchLevel = (overrideLevelId?: LevelId) => {
+  const launchLevel = (overrideLevelId?: LevelId, overrideExamMode?: ExamMode) => {
     if (!selectedStudent) {
       setNameWarning(true);
       sfx.playWrong();
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    if (!scheduleStatus.isUnlocked) {
+    if (effectiveIsSundayEvent && !isDeveloper && !sundayBadgeEligibility.eligible) {
+      sfx.playWrong();
+      return;
+    }
+    if (!isDeveloper && !scheduleStatus.isUnlocked) {
+      sfx.playWrong();
+      return;
+    }
+    const effectiveMode = overrideExamMode || examMode;
+    if (
+      !isDeveloper &&
+      effectiveMode === 'exam' &&
+      activeCmsExam &&
+      typeof activeCmsExam.maxAttempts === 'number' &&
+      activeCmsExam.maxAttempts > 0 &&
+      cmsExamAttemptsUsed >= activeCmsExam.maxAttempts
+    ) {
       sfx.playWrong();
       return;
     }
     setNameWarning(false);
+    if (overrideExamMode) {
+      setExamMode(overrideExamMode);
+    }
     const targetLevel = overrideLevelId || selectedLevelId;
     if (overrideLevelId) {
       setSelectedLevelId(overrideLevelId);
     }
 
+    const qCount =
+      effectiveMode === 'practice' && !effectiveIsSundayEvent && !effectiveIsFridayMission && selectedPracticeTopic !== 'ALL'
+        ? Math.max(1, mergedSubjectQuestions.filter((q) => q.topic === selectedPracticeTopic).length)
+        : effectiveMode === 'exam' && activeCmsExam?.questionCount && activeCmsExam.questionCount > 0
+          ? activeCmsExam.questionCount
+          : targetLevel === 'komplit' && !effectiveIsFridayMission
+            ? mergedSubjectQuestions.length
+            : levelStages.find((l) => l.id === targetLevel)?.questions.length || subject.questions.length;
+
+    if (effectiveMode === 'exam') {
+      const cmsSeconds = activeCmsExam?.durationMinutes ? activeCmsExam.durationMinutes * 60 : 0;
+      setExamSecondsLeft(cmsSeconds > 0 ? cmsSeconds : Math.max(120, qCount * 45));
+    } else {
+      setExamSecondsLeft(0);
+    }
+
+    clearQuizDraft();
+    setResumableDraft(null);
     sfx.playTap();
     setCurrentIndex(0);
     setHearts(3);
@@ -441,11 +956,20 @@ export function QuizSession({
     setCorrectPoints(0);
     setTotalPossiblePoints(0);
     setTopicStats({});
+    setExamDraftAnswers({});
+    examDraftAnswersRef.current = {};
+    setFlaggedQuestionIds([]);
+    setExamReviewItems([]);
+    setShowPostExamReview(false);
+    setShowExamSubmitModal(false);
+    setShowExitConfirmModal(false);
     setFiftyLeft(2);
     setHintLeft(2);
     setStartedAt(Date.now());
     setSavedRecord(null);
+    finishLockRef.current = false;
     setSubmitError(null);
+    setSyncStatus('idle');
     setAchievedRank(null);
     setSessionLevelTransition(null);
     resetQuestionInputs();
@@ -454,30 +978,95 @@ export function QuizSession({
     }
     setStage('PLAYING');
 
-    // Broadcast real-time live ticker notification when a child starts practicing a subject
-    const stageTitleForLive =
-      targetLevel === 'komplit'
-        ? `Paket Komplit (${subject.questions.length} Soal)`
-        : levelStages.find((l) => l.id === targetLevel)?.title || 'Pos 1';
-    const liveHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (studentLockToken) {
-      liveHeaders['x-student-token'] = studentLockToken;
+    // Broadcast real-time live ticker notification when a regular student starts practicing
+    if (!isDeveloper) {
+      const stageTitleForLive =
+        effectiveMode === 'exam'
+          ? activeCmsExam?.title || 'Simulasi Ujian'
+          : targetLevel === 'komplit'
+            ? effectiveIsFridayMission
+              ? activeStageTitle
+              : `Paket Komplit (${subject.questions.length} Soal)`
+            : levelStages.find((l) => l.id === targetLevel)?.title || 'Pos 1';
+      const liveHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (studentLockToken) {
+        liveHeaders['x-student-token'] = studentLockToken;
+      }
+      apiFetch('/api/live-activity/quiz-start', {
+        method: 'POST',
+        headers: liveHeaders,
+        body: JSON.stringify({
+          studentId: selectedStudent.id,
+          studentName: selectedStudent.name,
+          subjectId: subject.id,
+          subjectTitle: subject.shortTitle,
+          levelTitle: stageTitleForLive,
+        }),
+      }).catch(() => {});
     }
-    apiFetch('/api/live-activity/quiz-start', {
-      method: 'POST',
-      headers: liveHeaders,
-      body: JSON.stringify({
-        studentId: selectedStudent.id,
-        studentName: selectedStudent.name,
-        subjectId: subject.id,
-        subjectTitle: subject.shortTitle,
-        levelTitle: stageTitleForLive,
-      }),
-    }).catch(() => {});
   };
 
-  const recordOutcome = (topic: string, earned: number, possible: number) => {
+  const resumeFromDraft = (draft: QuizSessionDraft) => {
+    sfx.playTap();
+    setExamMode(draft.examMode);
+    setSelectedLevelId(draft.levelId);
+    setSelectedPracticeTopic(draft.selectedPracticeTopic || 'ALL');
+    setPracticeRevealTiming(draft.practiceRevealTiming || 'immediate');
+    setCurrentIndex(draft.currentIndex || 0);
+    setStartedAt(draft.startedAt || Date.now());
+    setHearts(draft.hearts ?? 3);
+    setXp(draft.xp ?? 0);
+    setStreak(draft.streak ?? 0);
+    setMaxStreak(draft.maxStreak ?? 0);
+    setCorrectPoints(draft.correctPoints ?? 0);
+    setTotalPossiblePoints(draft.totalPossiblePoints ?? 0);
+    setTopicStats(draft.topicStats || {});
+    setExamSecondsLeft(draft.examSecondsLeft ?? 0);
+    const drafts = draft.examDraftAnswers || {};
+    setExamDraftAnswers(drafts);
+    examDraftAnswersRef.current = drafts;
+    setFlaggedQuestionIds(draft.flaggedQuestionIds || []);
+    setExamReviewItems([]);
+    setShowPostExamReview(false);
+    setShowExamSubmitModal(false);
+    setShowExitConfirmModal(false);
+    setSavedRecord(null);
+    finishLockRef.current = false;
+    setSubmitError(null);
+    setSyncStatus('idle');
+    setResumableDraft(null);
+    let resumePool = mergedSubjectQuestions;
+    if (effectiveIsFridayMission) {
+      resumePool = levelStages.find((l) => l.id === draft.levelId)?.questions || subject.questions;
+    } else if (!effectiveIsSundayEvent && draft.examMode === 'practice' && draft.selectedPracticeTopic && draft.selectedPracticeTopic !== 'ALL') {
+      const f = mergedSubjectQuestions.filter((q) => q.topic === draft.selectedPracticeTopic);
+      if (f.length > 0) resumePool = f;
+    } else if (draft.levelId !== 'komplit') {
+      resumePool = levelStages.find((l) => l.id === draft.levelId)?.questions || subject.questions;
+    }
+    const qAt = resumePool[draft.currentIndex] || resumePool[0];
+    resetQuestionInputs(qAt ? drafts[qAt.id] : undefined);
+    setStage('PLAYING');
+  };
+
+  const updateQuestionDraft = (qId: string, patch: Partial<ExamAnswerDraft>) => {
+    const prevMap = examDraftAnswersRef.current;
+    const nextDraft: ExamAnswerDraft = { ...(prevMap[qId] || {}), ...patch };
+    const nextMap = { ...prevMap, [qId]: nextDraft };
+    examDraftAnswersRef.current = nextMap;
+    setExamDraftAnswers(nextMap);
+  };
+
+  const recordOutcome = (
+    topic: string,
+    earned: number,
+    possible: number,
+    selectedLabel?: string,
+  ) => {
     const isSuccess = earned === possible;
+    if (selectedLabel !== undefined) {
+      setLastSelectedSummary(selectedLabel);
+    }
     setCorrectPoints((prev) => prev + earned);
     setTotalPossiblePoints((prev) => prev + possible);
     setLastPointsEarned(earned);
@@ -522,43 +1111,73 @@ export function QuizSession({
       sfx.playWrong();
     }
     setAnswered(true);
+    if (currentQuestion?.videoScene) {
+      setShowVideoModal(true);
+    }
   };
 
   const handleSelectSingle = (optionId: string) => {
-    if (answered || !currentQuestion) return;
+    if (!currentQuestion) return;
+    if (activeSessionRevealDeferred) {
+      sfx.playTap();
+      setSelectedSingle(optionId);
+      updateQuestionDraft(currentQuestion.id, { selectedSingle: optionId });
+      return;
+    }
+    if (answered) return;
     setSelectedSingle(optionId);
+    const picked = currentQuestion.options?.find((o) => o.id === optionId);
+    const label = picked ? `${picked.id}. ${picked.text}` : optionId;
     const isCorrect = optionId === currentQuestion.correctOptionId;
-    recordOutcome(currentQuestion.topic, isCorrect ? 1 : 0, 1);
+    recordOutcome(currentQuestion.topic, isCorrect ? 1 : 0, 1, label);
   };
 
   const handleToggleMulti = (optionId: string) => {
-    if (answered) return;
+    if (answered || !currentQuestion) return;
     sfx.playTap();
-    setSelectedMulti((prev) =>
-      prev.includes(optionId) ? prev.filter((id) => id !== optionId) : [...prev, optionId],
-    );
+    const next = selectedMulti.includes(optionId)
+      ? selectedMulti.filter((id) => id !== optionId)
+      : [...selectedMulti, optionId];
+    setSelectedMulti(next);
+    if (activeSessionRevealDeferred) {
+      updateQuestionDraft(currentQuestion.id, { selectedMulti: next });
+    }
   };
 
   const handleSubmitMulti = () => {
     if (answered || !currentQuestion || selectedMulti.length === 0) return;
     const isCorrect = areSetsEqual(selectedMulti, currentQuestion.correctOptionIds || []);
-    recordOutcome(currentQuestion.topic, isCorrect ? 1 : 0, 1);
+    const pickedLabels = (currentQuestion.options || [])
+      .filter((o) => selectedMulti.includes(o.id))
+      .map((o) => `${o.id}. ${o.text}`)
+      .join(' · ');
+    recordOutcome(currentQuestion.topic, isCorrect ? 1 : 0, 1, pickedLabels);
   };
 
   const handleSelectBool = (val: boolean) => {
-    if (answered || !currentQuestion) return;
+    if (!currentQuestion) return;
+    if (activeSessionRevealDeferred) {
+      sfx.playTap();
+      setSelectedBool(val);
+      updateQuestionDraft(currentQuestion.id, { selectedBool: val });
+      return;
+    }
+    if (answered) return;
     setSelectedBool(val);
     const isCorrect = val === currentQuestion.correctBoolean;
-    recordOutcome(currentQuestion.topic, isCorrect ? 1 : 0, 1);
+    recordOutcome(currentQuestion.topic, isCorrect ? 1 : 0, 1, val ? 'BENAR (B)' : 'SALAH (S)');
   };
 
   const handleTapLeftPair = (leftId: string) => {
-    if (answered) return;
+    if (answered || !currentQuestion) return;
     sfx.playTap();
     if (matchedPairs[leftId]) {
       const next = { ...matchedPairs };
       delete next[leftId];
       setMatchedPairs(next);
+      if (activeSessionRevealDeferred) {
+        updateQuestionDraft(currentQuestion.id, { matchedPairs: next });
+      }
       setActiveLeftId(leftId);
       return;
     }
@@ -566,7 +1185,7 @@ export function QuizSession({
   };
 
   const handleTapRightPair = (rightText: string) => {
-    if (answered) return;
+    if (answered || !currentQuestion) return;
     sfx.playTap();
     const existingOwner = Object.entries(matchedPairs).find(([, r]) => r === rightText)?.[0];
     if (!activeLeftId) {
@@ -574,6 +1193,9 @@ export function QuizSession({
         const next = { ...matchedPairs };
         delete next[existingOwner];
         setMatchedPairs(next);
+        if (activeSessionRevealDeferred) {
+          updateQuestionDraft(currentQuestion.id, { matchedPairs: next });
+        }
       }
       return;
     }
@@ -583,6 +1205,9 @@ export function QuizSession({
     }
     next[activeLeftId] = rightText;
     setMatchedPairs(next);
+    if (activeSessionRevealDeferred) {
+      updateQuestionDraft(currentQuestion.id, { matchedPairs: next });
+    }
     setActiveLeftId(null);
   };
 
@@ -594,25 +1219,50 @@ export function QuizSession({
         correctCount++;
       }
     }
-    recordOutcome(currentQuestion.topic, correctCount, currentQuestion.pairs.length);
+    recordOutcome(
+      currentQuestion.topic,
+      correctCount,
+      currentQuestion.pairs.length,
+      `${correctCount}/${currentQuestion.pairs.length} pasangan cocok`,
+    );
   };
 
   const handleSubmitIsian = (overrideText?: string) => {
-    if (answered || !currentQuestion) return;
+    if (!currentQuestion) return;
     const val = overrideText !== undefined ? overrideText : isianText;
+    if (activeSessionRevealDeferred) {
+      sfx.playTap();
+      setIsianText(val);
+      updateQuestionDraft(currentQuestion.id, { isianText: val });
+      return;
+    }
+    if (answered) return;
     if (!val.trim()) return;
     setIsianText(val);
     const isCorrect = isIsianCorrect(val, currentQuestion.acceptedAnswers);
-    recordOutcome(currentQuestion.topic, isCorrect ? 1 : 0, 1);
+    recordOutcome(currentQuestion.topic, isCorrect ? 1 : 0, 1, val);
   };
 
   const handleUraianSelfCheck = (understood: boolean) => {
     if (answered || !currentQuestion) return;
-    recordOutcome(currentQuestion.topic, understood ? 1 : 0, 1);
+    recordOutcome(
+      currentQuestion.topic,
+      understood ? 1 : 0,
+      1,
+      uraianText.trim() || (understood ? 'Sesuai kunci' : 'Perlu latihan'),
+    );
   };
 
   const useFiftyFifty = () => {
-    if (answered || fiftyLeft <= 0 || !currentQuestion || currentQuestion.type !== 'pilihan_ganda') return;
+    if (
+      examMode === 'exam' ||
+      answered ||
+      fiftyLeft <= 0 ||
+      !currentQuestion ||
+      currentQuestion.type !== 'pilihan_ganda'
+    ) {
+      return;
+    }
     const wrongIds = (currentQuestion.options || [])
       .filter((o) => o.id !== currentQuestion.correctOptionId)
       .map((o) => o.id);
@@ -623,29 +1273,109 @@ export function QuizSession({
   };
 
   const useHint = () => {
-    if (hintVisible || hintLeft <= 0) return;
+    if (examMode === 'exam' || hintVisible || hintLeft <= 0) return;
     setHintVisible(true);
     setHintLeft((prev) => prev - 1);
     sfx.playTap();
   };
 
-  const finishQuiz = async () => {
+  const submitQuizResultToServer = useCallback(
+    async (recordToSync: QuizResultRecord, badgeTitles: string[]) => {
+      setSubmitting(true);
+      setSyncStatus('syncing');
+      setSubmitError(null);
+      const out = await syncSingleQuizResult({
+        result: recordToSync,
+        newlyUnlockedBadgeTitles: badgeTitles,
+        lockToken: studentLockToken,
+      });
+      setSubmitting(false);
+
+      if (out.ok && out.json) {
+        const authoritativeRecord: QuizResultRecord = out.json.savedResult || recordToSync;
+        setSavedRecord(authoritativeRecord);
+        setSyncStatus('confirmed');
+        if (typeof out.json.subjectRank === 'number') {
+          setAchievedRank(out.json.subjectRank);
+        }
+        if (
+          out.json.levelBefore &&
+          out.json.levelInfo &&
+          out.json.levelInfo.level > out.json.levelBefore.level
+        ) {
+          setSessionLevelTransition({
+            before: out.json.levelBefore.level,
+            after: out.json.levelInfo.level,
+            title: out.json.levelInfo.title,
+            badgeName: out.json.levelInfo.badgeName,
+          });
+        }
+        onResultSaved(authoritativeRecord, out.json.student);
+        return authoritativeRecord;
+      }
+
+      if (!out.retryable) {
+        setSyncStatus('rejected');
+        setSubmitError(
+          out.error ||
+            'Waktu Event atau aturan sesi tidak valid. Sesi ini tidak dapat disimpan ke server.',
+        );
+      } else {
+        setSyncStatus('pending_local');
+        setSubmitError(
+          out.error ||
+            'Belum terkonfirmasi server. Hasil disimpan di antrean lokal untuk dikirim ulang.',
+        );
+      }
+      return recordToSync;
+    },
+    [studentLockToken, onResultSaved],
+  );
+
+  const handleRetrySync = async () => {
+    if (!savedRecord || submitting) return;
+    sfx.playTap();
+    await submitQuizResultToServer(savedRecord, lastNewlyUnlockedTitlesRef.current);
+  };
+
+  const finishQuiz = async (overrideTotals?: {
+    correctPoints: number;
+    totalPossiblePoints: number;
+    topicStats: Record<string, TopicStat>;
+    maxStreak: number;
+    xp: number;
+  }) => {
+    if (finishLockRef.current) return;
+    finishLockRef.current = true;
+    clearQuizDraft();
+    setResumableDraft(null);
+    setShowExamSubmitModal(false);
+    setShowExitConfirmModal(false);
+
+    const effCorrect = overrideTotals ? overrideTotals.correctPoints : correctPoints;
+    const effTotal = overrideTotals ? overrideTotals.totalPossiblePoints : totalPossiblePoints;
+    const effTopicStats = overrideTotals ? overrideTotals.topicStats : topicStats;
+    const effMaxStreak = overrideTotals ? overrideTotals.maxStreak : maxStreak;
+    const effXp = overrideTotals ? overrideTotals.xp : xp;
+
     const elapsed = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
     setDurationSeconds(elapsed);
     setStage('FINISHED');
     sfx.playVictory();
 
-    const safeTotal = Math.max(1, totalPossiblePoints);
-    const finalScore = Math.round((correctPoints / safeTotal) * 100);
+    const safeTotal = Math.max(1, effTotal);
+    const finalScore = Math.round((effCorrect / safeTotal) * 100);
     const stars = finalScore >= 85 ? 3 : finalScore >= 60 ? 2 : 1;
-    const wasSubjectCompletedBefore = isSundayEvent
-      ? false
-      : completedSubjects.has(subject.id as SubjectId);
+    const wasSubjectCompletedBefore =
+      effectiveIsSundayEvent || effectiveIsFridayMission
+        ? false
+        : completedSubjects.has(subject.id as SubjectId);
     const isPassedPos = finalScore >= 60;
     const isBossCleared = selectedLevelId === 'boss' && isPassedPos;
 
     setSessionCelebration({
-      newSubjectBadge: !wasSubjectCompletedBefore && !isSundayEvent,
+      newSubjectBadge:
+        !wasSubjectCompletedBefore && !effectiveIsSundayEvent && !effectiveIsFridayMission,
       passedPos: isPassedPos,
       isBossCleared,
       levelTitle: activeStageTitle,
@@ -653,7 +1383,7 @@ export function QuizSession({
 
     const strongTopics: string[] = [];
     const weakTopics: string[] = [];
-    Object.entries(topicStats).forEach(([topic, stat]) => {
+    Object.entries(effTopicStats).forEach(([topic, stat]) => {
       const ratio = stat.total > 0 ? stat.correct / stat.total : 1;
       if (ratio >= 0.75) {
         strongTopics.push(topic);
@@ -663,11 +1393,12 @@ export function QuizSession({
     });
 
     const uraianCount = activeQuestions.filter((q) => q.type === 'uraian_panduan').length;
-    const playerName = selectedStudent?.name || 'Juara Kelas 4';
+    const playerName =
+      selectedStudent?.name || (isSmp ? 'Penjelajah Sains' : 'Petualang ARENA SUKMA');
 
-    const effectiveLocalXp = xpEligibility.eligible ? xp : 0;
+    const effectiveLocalXp = xpEligibility.eligible ? effXp : 0;
     const localRecord: QuizResultRecord = {
-      id: `res-${Date.now()}`,
+      id: `res-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       studentId: selectedStudent?.id,
       studentName: playerName,
       subjectId: subject.id,
@@ -676,7 +1407,7 @@ export function QuizSession({
       levelId: selectedLevelId,
       levelTitle: activeStageTitle,
       score: finalScore,
-      correctCount: correctPoints,
+      correctCount: effCorrect,
       totalGraded: safeTotal,
       stars,
       xpEarned: effectiveLocalXp,
@@ -685,7 +1416,7 @@ export function QuizSession({
         isSundayEvent || xpEligibility.eligible || xpEligibility.reason === 'ok'
           ? undefined
           : xpEligibility.reason,
-      maxStreak,
+      maxStreak: effMaxStreak,
       durationSeconds: elapsed,
       weakTopics,
       strongTopics,
@@ -702,6 +1433,8 @@ export function QuizSession({
         )
       : [];
     setNewlyUnlockedBadges(newlyEarned);
+    const badgeTitles = newlyEarned.map((b) => b.title);
+    lastNewlyUnlockedTitlesRef.current = badgeTitles;
 
     if (finalScore === 100) {
       firePerfectScoreConfetti();
@@ -712,71 +1445,28 @@ export function QuizSession({
     }
 
     setSavedRecord(localRecord);
-    setSubmitting(true);
     setAiMotivation(null);
     setAiMotivationError(null);
     setAiMotivationLoading(true);
 
-    let resolvedRecord = localRecord;
-
-    try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (studentLockToken) {
-        headers['x-student-token'] = studentLockToken;
-      }
-      const res = await apiFetch('/api/results', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          ...localRecord,
-          newlyUnlockedBadgeTitles: newlyEarned.map((b) => b.title),
-        }),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        const authoritativeRecord: QuizResultRecord = json.savedResult || localRecord;
-        resolvedRecord = authoritativeRecord;
-        setSavedRecord(authoritativeRecord);
-        if (typeof json.subjectRank === 'number') {
-          setAchievedRank(json.subjectRank);
-        }
-        if (json.levelBefore && json.levelInfo && json.levelInfo.level > json.levelBefore.level) {
-          setSessionLevelTransition({
-            before: json.levelBefore.level,
-            after: json.levelInfo.level,
-            title: json.levelInfo.title,
-            badgeName: json.levelInfo.badgeName,
-          });
-        }
-        onResultSaved(authoritativeRecord, json.student);
-      } else if (res.status === 403) {
-        const errJson = await res.json().catch(() => ({}));
-        setSubmitError(
-          errJson?.error ||
-            'Waktu Event Spesial Minggu (06:00–17:00 WIB) sudah berakhir. Sesi ini tidak dapat disimpan.',
-        );
-      } else {
-        onResultSaved(localRecord);
-      }
-    } catch {
-      onResultSaved(localRecord);
-    } finally {
-      setSubmitting(false);
-    }
+    const resolvedRecord = await submitQuizResultToServer(localRecord, badgeTitles);
 
     // Request personalized AI motivation message based on final score & progress
     try {
+      const aiHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (studentLockToken) aiHeaders['x-student-token'] = studentLockToken;
       const aiRes = await apiFetch('/api/ai/motivation', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: aiHeaders,
         body: JSON.stringify({
+          studentId: selectedStudent?.id,
           studentName: playerName,
           subjectTitle: subject.shortTitle,
           levelTitle: activeStageTitle,
           score: finalScore,
-          correctCount: correctPoints,
+          correctCount: effCorrect,
           totalGraded: safeTotal,
-          maxStreak,
+          maxStreak: effMaxStreak,
           improvementDelta: resolvedRecord.improvementDelta || 0,
           coinsEarned: resolvedRecord.coinsEarned || 0,
           strongTopics,
@@ -796,9 +1486,145 @@ export function QuizSession({
     }
   };
 
+  const batchGradeAndFinishDeferred = () => {
+    const drafts = examDraftAnswersRef.current;
+    let totalCorrect = 0;
+    let totalPossible = 0;
+    let curStreak = 0;
+    let bestStreak = 0;
+    let totalXpEarned = 0;
+    const computedTopicStats: Record<string, TopicStat> = {};
+    const reviewList: ExamReviewEntry[] = [];
+
+    for (const q of activeQuestions) {
+      const d = drafts[q.id];
+      let earned = 0;
+      let possible = 1;
+      let userSummary = 'Tidak dijawab';
+
+      if (q.type === 'pilihan_ganda') {
+        if (d?.selectedSingle) {
+          const picked = q.options?.find((o) => o.id === d.selectedSingle);
+          userSummary = picked ? `${picked.id}. ${picked.text}` : d.selectedSingle;
+          earned = d.selectedSingle === q.correctOptionId ? 1 : 0;
+        }
+      } else if (q.type === 'pilihan_ganda_kompleks') {
+        const chosen = d?.selectedMulti || [];
+        if (chosen.length > 0) {
+          userSummary = (q.options || [])
+            .filter((o) => chosen.includes(o.id))
+            .map((o) => `${o.id}. ${o.text}`)
+            .join(' · ');
+          earned = areSetsEqual(chosen, q.correctOptionIds || []) ? 1 : 0;
+        }
+      } else if (q.type === 'benar_salah') {
+        if (typeof d?.selectedBool === 'boolean') {
+          userSummary = d.selectedBool ? 'BENAR (B)' : 'SALAH (S)';
+          earned = d.selectedBool === q.correctBoolean ? 1 : 0;
+        }
+      } else if (q.type === 'menjodohkan') {
+        const pairs = q.pairs || [];
+        possible = Math.max(1, pairs.length);
+        const mapped = d?.matchedPairs || {};
+        let matchCorrect = 0;
+        for (const pair of pairs) {
+          if (mapped[pair.id] === pair.right) matchCorrect++;
+        }
+        earned = matchCorrect;
+        userSummary = `${matchCorrect}/${pairs.length} pasangan cocok`;
+      } else if (q.type === 'isian') {
+        const txt = d?.isianText?.trim() || '';
+        if (txt) {
+          userSummary = txt;
+          earned = isIsianCorrect(txt, q.acceptedAnswers) ? 1 : 0;
+        }
+      } else if (q.type === 'uraian_panduan') {
+        const txt = d?.uraianText?.trim() || '';
+        if (txt) {
+          userSummary = txt;
+          earned = 1;
+        }
+      }
+
+      totalCorrect += earned;
+      totalPossible += possible;
+
+      const prevTopic = computedTopicStats[q.topic] || { correct: 0, total: 0 };
+      computedTopicStats[q.topic] = {
+        correct: prevTopic.correct + earned,
+        total: prevTopic.total + possible,
+      };
+
+      const isFullCorrect = earned === possible;
+      if (isFullCorrect) {
+        curStreak += 1;
+        bestStreak = Math.max(bestStreak, curStreak);
+        if (xpEligibility.eligible) {
+          totalXpEarned += earned * 10 + (curStreak >= 3 ? 15 : 10);
+        }
+      } else {
+        curStreak = 0;
+        if (earned > 0 && xpEligibility.eligible) {
+          totalXpEarned += earned * 10;
+        }
+      }
+
+      reviewList.push({
+        question: q,
+        userSummary,
+        correctSummary: getQuestionCorrectSummary(q),
+        isCorrect: isFullCorrect,
+        earned,
+        possible,
+      });
+    }
+
+    setCorrectPoints(totalCorrect);
+    setTotalPossiblePoints(totalPossible);
+    setTopicStats(computedTopicStats);
+    setMaxStreak(bestStreak);
+    setXp(totalXpEarned);
+    setExamReviewItems(reviewList);
+
+    void finishQuiz({
+      correctPoints: totalCorrect,
+      totalPossiblePoints: totalPossible,
+      topicStats: computedTopicStats,
+      maxStreak: bestStreak,
+      xp: totalXpEarned,
+    });
+  };
+
+  const goToQuestionIndex = (targetIndex: number) => {
+    if (targetIndex < 0 || targetIndex >= activeQuestions.length) return;
+    sfx.playTap();
+    setCurrentIndex(targetIndex);
+    const targetQ = activeQuestions[targetIndex];
+    resetQuestionInputs(targetQ ? examDraftAnswersRef.current[targetQ.id] : undefined);
+  };
+
+  const toggleFlagCurrentQuestion = () => {
+    if (!currentQuestion) return;
+    sfx.playTap();
+    setFlaggedQuestionIds((prev) =>
+      prev.includes(currentQuestion.id)
+        ? prev.filter((id) => id !== currentQuestion.id)
+        : [...prev, currentQuestion.id],
+    );
+  };
+
   const handleNextQuestion = () => {
     sfx.playTap();
+    if (activeSessionRevealDeferred) {
+      if (currentIndex + 1 < activeQuestions.length) {
+        goToQuestionIndex(currentIndex + 1);
+      } else {
+        setShowExamSubmitModal(true);
+      }
+      return;
+    }
     if (hasHearts && hearts <= 0) {
+      clearQuizDraft();
       setStage('OUT_OF_HEARTS');
       return;
     }
@@ -806,9 +1632,26 @@ export function QuizSession({
       setCurrentIndex((prev) => prev + 1);
       resetQuestionInputs();
     } else {
-      finishQuiz();
+      void finishQuiz();
     }
   };
+
+  useEffect(() => {
+    if (stage !== 'PLAYING' || examMode !== 'exam') return;
+    if (examSecondsLeft <= 0) return;
+    const timer = window.setInterval(() => {
+      setExamSecondsLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(timer);
+          batchGradeAndFinishDeferred();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, examMode]);
 
   // ==================== STAGE: START (Roster + Peta Level + Subject Leaderboard) ====================
   if (stage === 'START') {
@@ -816,17 +1659,24 @@ export function QuizSession({
       <div className="min-h-screen bg-[#F7F9FC] pb-14">
         <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md pt-safe">
           <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-            <button
-              type="button"
-              onClick={() => onGoHome()}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 active:scale-[0.98] transition"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span className="whitespace-nowrap">Semua Mapel</span>
-            </button>
+            {isNavigationLocked ? (
+              <span className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 shrink-0">
+                <Lock className="h-3.5 w-3.5 text-amber-600" />
+                <span>Misi Pertama Wajib</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onGoHome()}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 active:scale-[0.98] transition"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                <span className="whitespace-nowrap">Semua Mapel</span>
+              </button>
+            )}
 
             <span className="font-display text-base sm:text-lg font-bold text-slate-900 truncate">
-              {subject.shortTitle} · Kelas 4 SD
+              {subject.shortTitle} · {isSmp ? 'ARENA SAINS' : 'ARENA SUKMA'}
             </span>
 
             <div className="flex items-center gap-2 shrink-0">
@@ -905,7 +1755,12 @@ export function QuizSession({
                   />
                   <div className="text-sm text-slate-700 leading-snug space-y-1">
                     <p>
-                      <span className="font-bold text-slate-900">Kak Kiko:</span> “Taklukkan Pos 1 sampai Bos Akhir pakai 3 nyawa hati, lalu kumpulkan koin untuk menghias Avatar 3D &amp; bingkai eksklusifmu!”
+                      <span className="font-bold text-slate-900">
+                        {isSmp ? 'Pembina OSN:' : 'Kak Kiko:'}
+                      </span>{' '}
+                      {isSmp
+                        ? '“Selesaikan setiap soal modul secara berurutan, lalu tonton Video Penjelasan 3D interaktif yang langsung muncul setelah jawabanmu untuk menguasai konsepnya!”'
+                        : '“Taklukkan Pos 1 sampai Bos Akhir pakai 3 nyawa hati, lalu kumpulkan koin untuk menghias Avatar 3D & bingkai eksklusifmu!”'}
                     </p>
                     {parentConfig.encouragementNote && (
                       <p className="text-xs font-semibold text-sky-800">
@@ -935,6 +1790,7 @@ export function QuizSession({
                             frame={selectedStudent.equippedFrame}
                             size="md"
                             level={studentLevelInfo.level}
+                            hideSukmaBranding={isSmp}
                             alt={`Avatar 3D ${selectedStudent.name}`}
                           />
                           <div className="min-w-0">
@@ -1025,14 +1881,28 @@ export function QuizSession({
                         setRegisterError(null);
                         const res = await onAddStudent(cleaned, inlineAvatar, false);
                         setRegistering(false);
-                        if (res.needsConfirm && res.existingPreview) {
+                        if (
+                          (res.needsConfirm || res.pinRequired || res.recoveryRequired) &&
+                          res.existingPreview
+                        ) {
                           sfx.playTap();
-                          setPendingInlineConfirm({ name: cleaned, preview: res.existingPreview });
+                          setPendingInlineConfirm({
+                            name: cleaned,
+                            preview: res.existingPreview,
+                            pinRequired: Boolean(
+                              res.pinRequired || res.existingPreview.hasRecoveryPin,
+                            ),
+                            recoveryRequired: Boolean(res.recoveryRequired),
+                          });
+                          if (res.recoveryRequired && res.error) {
+                            setRegisterError(res.error);
+                          }
                           return;
                         }
                         if (res.student) {
                           sfx.playVictory();
                           setPendingInlineConfirm(null);
+                          setInlineResumePin('');
                           setInlineName('');
                           setNameWarning(false);
                         } else {
@@ -1059,16 +1929,59 @@ export function QuizSession({
                       </div>
 
                       <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sfx.playTap();
+                            setInlineAvatar((prev) => ({
+                              ...prev,
+                              skinTone: withSkinToneGender(prev.skinTone, false),
+                              hairOrHat: 'hair_spiky',
+                              face: 'face_happy',
+                              pants: 'pants_navy',
+                            }));
+                          }}
+                          className={`min-h-[30px] rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                            !isFemaleAvatarConfig(inlineAvatar)
+                              ? 'border-sky-600 bg-sky-600 text-white'
+                              : 'border-slate-200 bg-white text-slate-600'
+                          }`}
+                        >
+                          Putra
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sfx.playTap();
+                            setInlineAvatar((prev) => ({
+                              ...prev,
+                              skinTone: withSkinToneGender(prev.skinTone, true),
+                              hairOrHat: 'hair_ponytail',
+                              face: 'face_girl_sweet',
+                              pants: 'pants_skirt_denim',
+                            }));
+                          }}
+                          className={`min-h-[30px] rounded-lg border px-2.5 py-1 text-[11px] font-bold transition ${
+                            isFemaleAvatarConfig(inlineAvatar)
+                              ? 'border-pink-600 bg-pink-600 text-white'
+                              : 'border-slate-200 bg-white text-slate-600'
+                          }`}
+                        >
+                          Putri
+                        </button>
                         {SKIN_TONE_OPTIONS.map((tone) => (
                           <button
                             key={tone.id}
                             type="button"
                             onClick={() => {
                               sfx.playTap();
-                              setInlineAvatar((prev) => ({ ...prev, skinTone: tone.id }));
+                              setInlineAvatar((prev) => ({
+                                ...prev,
+                                skinTone: withSkinToneGender(tone.id, isFemaleAvatarConfig(prev)),
+                              }));
                             }}
                             className={`min-h-[30px] rounded-lg border px-2 py-1 text-[11px] font-bold inline-flex items-center gap-1 ${
-                              inlineAvatar.skinTone === tone.id
+                              stripSkinToneGender(inlineAvatar.skinTone) === tone.id
                                 ? 'border-sky-600 bg-white text-slate-900 ring-1 ring-sky-400'
                                 : 'border-slate-200 bg-white text-slate-600'
                             }`}
@@ -1133,34 +2046,80 @@ export function QuizSession({
                             {pendingInlineConfirm.preview.totalXp.toLocaleString('id-ID')} XP ·{' '}
                             {pendingInlineConfirm.preview.coins} Koin). Lanjutkan?
                           </div>
+                          {pendingInlineConfirm.recoveryRequired ? (
+                            <div className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] font-semibold text-amber-900">
+                              Akun ini terkunci dan belum memiliki PIN Pemulihan. Minta tautan pemulihan atau atur PIN lewat Portal Orang Tua/Admin.
+                            </div>
+                          ) : pendingInlineConfirm.pinRequired ? (
+                            <input
+                              type="password"
+                              inputMode="numeric"
+                              maxLength={6}
+                              value={inlineResumePin}
+                              onChange={(e) =>
+                                setInlineResumePin(e.target.value.replace(/\D/g, '').slice(0, 6))
+                              }
+                              placeholder="Masukkan PIN Pemulihan (4–6 digit)"
+                              className="w-56 min-h-[36px] rounded-lg border border-slate-300 bg-white px-2.5 py-1 font-mono text-xs font-bold text-slate-900"
+                            />
+                          ) : null}
                           <div className="flex flex-wrap gap-2">
+                            {!pendingInlineConfirm.recoveryRequired && (
+                              <button
+                                type="button"
+                                disabled={registering}
+                                onClick={async () => {
+                                  if (
+                                    pendingInlineConfirm.pinRequired &&
+                                    !/^\d{4,6}$/.test(inlineResumePin.trim())
+                                  ) {
+                                    setRegisterError(
+                                      'Masukkan PIN Pemulihan 4–6 digit angka terlebih dahulu.',
+                                    );
+                                    return;
+                                  }
+                                  setRegistering(true);
+                                  setRegisterError(null);
+                                  const confirmRes = await onAddStudent(
+                                    pendingInlineConfirm.name,
+                                    inlineAvatar,
+                                    true,
+                                    inlineResumePin.trim()
+                                      ? { recoveryPin: inlineResumePin.trim() }
+                                      : undefined,
+                                  );
+                                  setRegistering(false);
+                                  if (confirmRes.student) {
+                                    sfx.playVictory();
+                                    setPendingInlineConfirm(null);
+                                    setInlineResumePin('');
+                                    setInlineName('');
+                                    setNameWarning(false);
+                                  } else {
+                                    if (confirmRes.recoveryRequired) {
+                                      setPendingInlineConfirm((prev) =>
+                                        prev ? { ...prev, recoveryRequired: true } : prev,
+                                      );
+                                    }
+                                    setRegisterError(
+                                      confirmRes.error || 'Gagal melanjutkan profil.',
+                                    );
+                                  }
+                                }}
+                                className="min-h-[36px] rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-500"
+                              >
+                                {pendingInlineConfirm.pinRequired
+                                  ? 'Verifikasi PIN & Lanjutkan'
+                                  : 'Ya, Lanjutkan!'}
+                              </button>
+                            )}
                             <button
                               type="button"
-                              disabled={registering}
-                              onClick={async () => {
-                                setRegistering(true);
-                                const confirmRes = await onAddStudent(
-                                  pendingInlineConfirm.name,
-                                  inlineAvatar,
-                                  true,
-                                );
-                                setRegistering(false);
-                                if (confirmRes.student) {
-                                  sfx.playVictory();
-                                  setPendingInlineConfirm(null);
-                                  setInlineName('');
-                                  setNameWarning(false);
-                                } else {
-                                  setRegisterError(confirmRes.error || 'Gagal melanjutkan profil.');
-                                }
+                              onClick={() => {
+                                setPendingInlineConfirm(null);
+                                setInlineResumePin('');
+                                setRegisterError(null);
                               }}
-                              className="min-h-[36px] rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-500"
-                            >
-                              Ya, Lanjutkan!
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => setPendingInlineConfirm(null)}
                               className="min-h-[36px] rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-bold text-slate-700"
                             >
                               Ganti Nama
@@ -1184,7 +2143,7 @@ export function QuizSession({
           </section>
 
           {/* Schedule Gate OR Peta Level Kisi-Kisi */}
-          {!selectedStudent || !scheduleStatus.isUnlocked ? (
+          {!selectedStudent || isSundayGateLocked || !scheduleStatus.isUnlocked ? (
             <section className="rounded-3xl border-2 border-amber-200 bg-white p-6 sm:p-8 shadow-sm space-y-5">
               <div className="flex items-start gap-4">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
@@ -1196,31 +2155,47 @@ export function QuizSession({
                 </div>
                 <div className="space-y-1.5">
                   <div className="text-xs font-bold text-amber-700">
-                    {isSundayEvent
-                      ? 'Event Spesial Minggu · Buka Pukul 06:00 – 17:00 WIB'
-                      : `Jadwal Resmi ASAS · ${scheduleStatus.scheduleDay.dayLabel}`}
+                    {effectiveIsSundayEvent
+                      ? `Event Spesial Minggu · Syarat ${sundayBadgeEligibility.completedCount}/${sundayBadgeEligibility.requiredCount} Badge Mapel · 06:00–17:00 WIB`
+                      : effectiveIsFridayMission
+                        ? `Misi Mystery Drop Jum’at · Hadiah ${fridayStatus.featuredItem?.name || 'Item Rahasia'} · 00:00–23:59 WIB`
+                        : isSmpModule
+                          ? 'Jalur Berurutan OSN IPA SMP Kelas 8 · Tanpa Batas Tanggal'
+                          : `Jadwal Resmi ASAS · ${scheduleStatus.scheduleDay.dayLabel}`}
                   </div>
                   <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
                     {!selectedStudent
                       ? `Masukkan Namamu Dulu untuk Membuka ${subject.shortTitle}`
-                      : isSundayEvent
-                        ? sundayStatus.phase === 'closed_after_today'
-                          ? 'Event Minggu Hari Ini Sudah Berakhir (17:00 WIB)'
-                          : `Event Minggu Berkah Koin Belum Dibuka, ${selectedStudent.name}`
-                        : scheduleStatus.missingPrereqs.length > 0
-                          ? `Selesaikan Mapel Jadwal Sebelumnya Dulu ya, ${selectedStudent.name}!`
-                          : `${subject.shortTitle} Belum Masuk Jadwal Ujian Besok`}
+                      : effectiveIsSundayEvent && !sundayBadgeEligibility.eligible
+                        ? `Wajib Tuntaskan ${sundayBadgeEligibility.requiredCount} Badge Mapel Utama Dulu!`
+                        : effectiveIsSundayEvent
+                          ? sundayStatus.phase === 'closed_after_today'
+                            ? 'Event Minggu Hari Ini Sudah Berakhir (17:00 WIB)'
+                            : `Event Minggu Berkah Koin Belum Dibuka, ${selectedStudent.name}`
+                          : effectiveIsFridayMission
+                            ? `Misi Mystery Drop Jum’at Belum Dibuka, ${selectedStudent.name}`
+                            : isSmpModule && scheduleStatus.missingPrereqs.length > 0
+                              ? `Selesaikan Modul Sebelumnya Dulu ya, ${selectedStudent.name}!`
+                              : scheduleStatus.missingPrereqs.length > 0
+                                ? `Selesaikan Mapel Jadwal Sebelumnya Dulu ya, ${selectedStudent.name}!`
+                                : `${subject.shortTitle} Belum Masuk Jadwal Ujian Besok`}
                   </h2>
                   <p className="text-sm text-slate-600 leading-relaxed">
                     {!selectedStudent
                       ? 'Ketik namamu atau pilih namamu di kartu atas supaya profil koin, medali, dan progresmu tersimpan rapi.'
-                      : isSundayEvent
-                        ? `Event spesial ini berlangsung khusus setiap hari Minggu pukul 06:00 – 17:00 WIB (maksimal 60 soal acak dalam 5 Pos, bonus hingga 5.000 koin + diskon Toko Avatar Lv.1-4: 10%, Lv.5-8: 25%, Lv.9-10+: 50%).`
-                        : scheduleStatus.missingPrereqs.length > 0
-                          ? 'Sesuai aturan jadwal ujian harian, kamu wajib menyelesaikan mapel dari hari sebelumnya terlebih dahulu sebelum melanjutkan ke mapel berikutnya.'
-                          : `Mapel ${subject.shortTitle} dijadwalkan pada ${scheduleStatus.scheduleDay.dayLabel} dan otomatis terbuka mulai H-1 (${scheduleStatus.scheduleDay.unlockDate}).`}
+                      : effectiveIsSundayEvent && !sundayBadgeEligibility.eligible
+                        ? `Untuk mengikuti Event Minggu Berkah Koin, kamu wajib sudah menaklukkan minimal ${sundayBadgeEligibility.requiredCount} badge mata pelajaran utama (progresmu saat ini: ${sundayBadgeEligibility.completedCount}/${sundayBadgeEligibility.requiredCount}, kurang ${sundayBadgeEligibility.remainingCount} mapel lagi).`
+                        : effectiveIsSundayEvent
+                          ? `Event spesial ini berlangsung khusus setiap hari Minggu pukul 06:00 – 17:00 WIB (maksimal 60 soal acak dalam 5 Pos, bonus hingga 5.000 koin + diskon Toko Avatar Lv.1-4: 10%, Lv.5-8: 25%, Lv.9-10+: 50%).`
+                          : effectiveIsFridayMission
+                            ? `Event Mystery Drop hanya terbuka setiap hari Jum’at pukul 00:00 – 23:59 WIB. Kerjakan ${fridayStatus.questionCount} soal acak (nilai minimal ${FRIDAY_MISSION_MIN_PASS_SCORE}) untuk langsung membuka ${fridayStatus.featuredItem?.name || 'Item Rahasia'} + koin bonus!`
+                            : isSmpModule && scheduleStatus.missingPrereqs.length > 0
+                              ? 'Modul OSN IPA SMP dikerjakan secara berurutan. Tuntaskan modul sebelumnya dengan nilai minimal 60 agar modul ini langsung terbuka.'
+                              : scheduleStatus.missingPrereqs.length > 0
+                                ? 'Sesuai aturan jadwal ujian harian, kamu wajib menyelesaikan mapel dari hari sebelumnya terlebih dahulu sebelum melanjutkan ke mapel berikutnya.'
+                                : `Mapel ${subject.shortTitle} dijadwalkan pada ${scheduleStatus.scheduleDay.dayLabel} dan otomatis terbuka mulai H-1 (${scheduleStatus.scheduleDay.unlockDate}).`}
                   </p>
-                  {isSundayEvent && (
+                  {effectiveIsSundayEvent && sundayBadgeEligibility.eligible && (
                     <div className="inline-flex items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2 font-mono text-xs font-bold text-amber-900 mt-1">
                       <Clock className="h-4 w-4 text-amber-600" />
                       <span>
@@ -1231,13 +2206,56 @@ export function QuizSession({
                       </span>
                     </div>
                   )}
+                  {effectiveIsFridayMission && (
+                    <div className="inline-flex items-center gap-2 rounded-xl border border-sky-300 bg-sky-50 px-3.5 py-2 font-mono text-xs font-bold text-sky-900 mt-1">
+                      <Clock className="h-4 w-4 text-sky-600" />
+                      <span>
+                        {fridayStatus.countdownTitle} {formatCountdownWib(fridayStatus.secondsUntilChange)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {!isSundayEvent && selectedStudent && scheduleStatus.missingPrereqs.length > 0 && (
+              {effectiveIsSundayEvent && selectedStudent && !sundayBadgeEligibility.eligible && (
                 <div className="space-y-2.5">
                   <div className="text-xs font-bold text-slate-700">
-                    Mapel yang wajib kamu selesaikan terlebih dahulu:
+                    Pilih mapel utama berikut untuk melengkapi {sundayBadgeEligibility.remainingCount} badge lagi:
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {SUBJECTS.filter((s) => !completedSubjects.has(s.id))
+                      .slice(0, 4)
+                      .map((subj) => (
+                        <button
+                          key={subj.id}
+                          type="button"
+                          onClick={() => {
+                            sfx.playTap();
+                            if (onSwitchSubject) {
+                              onSwitchSubject(subj.id);
+                            } else {
+                              onGoHome('#daftar-mapel');
+                            }
+                          }}
+                          className={`min-h-[42px] rounded-xl ${subj.accentBgClass} px-3.5 py-2 font-display text-xs sm:text-sm font-bold text-white hover:brightness-105 inline-flex items-center gap-1.5`}
+                        >
+                          <span>{subj.shortTitle}</span>
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
+
+              {!effectiveIsSundayEvent &&
+                !effectiveIsFridayMission &&
+                selectedStudent &&
+                scheduleStatus.missingPrereqs.length > 0 && (
+                <div className="space-y-2.5">
+                  <div className="text-xs font-bold text-slate-700">
+                    {isSmpModule
+                      ? 'Modul yang wajib kamu selesaikan terlebih dahulu:'
+                      : 'Mapel yang wajib kamu selesaikan terlebih dahulu:'}
                   </div>
                   <div className="flex flex-wrap gap-2.5">
                     {scheduleStatus.missingPrereqs.map((reqId) => {
@@ -1266,28 +2284,48 @@ export function QuizSession({
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={() => onGoHome(isSundayEvent ? undefined : '#jadwal-ujian')}
-                className="min-h-[46px] rounded-xl border border-slate-200 bg-slate-50 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-100 inline-flex items-center gap-2"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                <span>{isSundayEvent ? 'Kembali ke Beranda Arena' : 'Lihat Peta Jadwal Ujian'}</span>
-              </button>
+              {!isNavigationLocked && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onGoHome(
+                      effectiveIsSundayEvent || effectiveIsFridayMission || isSmpModule
+                        ? undefined
+                        : '#jadwal-ujian',
+                    )
+                  }
+                  className="min-h-[46px] rounded-xl border border-slate-200 bg-slate-50 px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-100 inline-flex items-center gap-2"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>
+                    {effectiveIsSundayEvent || effectiveIsFridayMission || isSmpModule
+                      ? 'Kembali ke Beranda Arena'
+                      : 'Lihat Peta Jadwal Ujian'}
+                  </span>
+                </button>
+              )}
             </section>
           ) : (
             <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-7 shadow-sm space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
-                    {isSundayEvent
+                    {effectiveIsSundayEvent
                       ? `Peta Event Minggu · ${SUNDAY_EVENT_MAX_STAGES} Pos (${subject.questions.length}/${SUNDAY_EVENT_MAX_QUESTIONS} Soal Acak)`
-                      : `Peta Petualangan Kisi-Kisi ${subject.shortTitle}`}
+                      : effectiveIsFridayMission
+                        ? `Misi Mystery Drop Jum’at · ${subject.questions.length} Soal Acak`
+                        : isSmpModule
+                          ? `Peta Tantangan ${subject.shortTitle} (${subject.questions.length} Soal + Video 3D)`
+                          : `Peta Petualangan Kisi-Kisi ${subject.shortTitle}`}
                   </h2>
                   <p className="text-sm text-slate-600">
-                    {isSundayEvent
-                      ? `Selesaikan tiap Pos untuk memanen koin melimpah (maks. ${SUNDAY_EVENT_MAX_COINS.toLocaleString('id-ID')} Koin)! Tutup ${formatCountdownWib(sundayStatus.secondsUntilChange)}.`
-                      : 'Selesaikan tiap Pos dengan nilai minimal 60 untuk membuka Pos berikutnya & menantang Bos Akhir!'}
+                    {effectiveIsSundayEvent
+                      ? `Selesaikan tiap Pos untuk memanen koin melimpah (maks. ${configuredSundayMaxCoins.toLocaleString('id-ID')} Koin)! Tutup ${formatCountdownWib(sundayStatus.secondsUntilChange)}.`
+                      : effectiveIsFridayMission
+                        ? `Raih nilai minimal ${FRIDAY_MISSION_MIN_PASS_SCORE} untuk membuka hadiah ${fridayStatus.featuredItem?.name || 'Item Rahasia'}! Berakhir dalam ${formatCountdownWib(fridayStatus.secondsUntilChange)}.`
+                        : isSmpModule
+                          ? 'Setiap selesai menjawab akan muncul Video Animasi Penjelasan 3D agar konsep cepat dipahami.'
+                          : 'Selesaikan tiap Pos dengan nilai minimal 60 untuk membuka Pos berikutnya & menantang Bos Akhir!'}
                   </p>
                 </div>
                 <button
@@ -1298,15 +2336,104 @@ export function QuizSession({
                   <BookOpen className="h-4 w-4" />
                   <span>
                     {showKisiPreview
-                      ? isSundayEvent
+                      ? effectiveIsSundayEvent || effectiveIsFridayMission
                         ? 'Tutup Daftar Mapel'
                         : 'Tutup Kisi-Kisi'
-                      : isSundayEvent
+                      : effectiveIsSundayEvent || effectiveIsFridayMission
                         ? 'Lihat Mapel Acak'
                         : 'Lihat Kisi-Kisi'}
                   </span>
                 </button>
               </div>
+
+              {resumableDraft && (
+                <div className="rounded-2xl border-2 border-sky-300 bg-sky-50/90 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <Clock className="h-5 w-5 text-sky-600 shrink-0 mt-0.5" />
+                    <div className="text-xs sm:text-sm text-slate-800">
+                      <div className="font-display font-bold text-slate-900">
+                        Sesi Belum Selesai Ditemukan
+                      </div>
+                      <p className="text-slate-600">
+                        Kamu terakhir berada di Soal #{(resumableDraft.currentIndex || 0) + 1} (Mode{' '}
+                        <span className="font-bold uppercase">{resumableDraft.examMode}</span>).
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => resumeFromDraft(resumableDraft)}
+                      className="min-h-[40px] rounded-xl bg-sky-600 border-b-4 border-sky-800 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-sky-500"
+                    >
+                      Lanjutkan Sesi Terakhir
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        clearQuizDraft();
+                        setResumableDraft(null);
+                      }}
+                      className="min-h-[40px] rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                    >
+                      Abaikan
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {(effectiveIsSundayEvent || effectiveIsFridayMission) && selectedStudent && (() => {
+                const eventHistory = studentOnlyResults
+                  .filter((r) => r.subjectId === subject.id)
+                  .slice(0, 5);
+                return (
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-display text-xs sm:text-sm font-bold text-slate-900 inline-flex items-center gap-1.5">
+                        <CalendarDays className="h-4 w-4 text-amber-600" />
+                        <span>
+                          {effectiveIsSundayEvent
+                            ? 'Aturan & Riwayat Event Minggu'
+                            : 'Aturan & Riwayat Misi Jum’at'}
+                        </span>
+                      </span>
+                      <span className="font-mono text-[11px] font-bold text-slate-500">
+                        {effectiveIsSundayEvent
+                          ? `Batas Harian ${configuredSundayMaxCoins.toLocaleString('id-ID')} Koin · 06:00–17:00 WIB`
+                          : `Nilai Min. ${FRIDAY_MISSION_MIN_PASS_SCORE} · 00:00–23:59 WIB`}
+                      </span>
+                    </div>
+                    {eventHistory.length === 0 ? (
+                      <p className="text-xs text-slate-600">
+                        Belum ada riwayat keikutsertaanmu di event ini. Selesaikan tantangan pertama untuk melihat riwayat hasil &amp; perolehan koinmu!
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {eventHistory.map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                          >
+                            <div className="font-semibold text-slate-800 truncate">
+                              {item.levelTitle} ·{' '}
+                              <span className="text-slate-500 font-normal">
+                                {new Date(item.completedAt).toLocaleDateString('id-ID', {
+                                  day: 'numeric',
+                                  month: 'short',
+                                })}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2 font-mono font-bold shrink-0">
+                              <span className="text-sky-700">{item.score}/100</span>
+                              <span className="text-amber-700">+{item.coinsEarned || 0} Koin</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {isSundayEvent && (
                 <div className="rounded-2xl border border-amber-300 bg-amber-50/80 p-4 space-y-2.5">
@@ -1315,7 +2442,7 @@ export function QuizSession({
                       <Coins className="h-4 w-4 text-amber-600" />
                       <span>
                         Kuota Koin Event Minggu Hari Ini: {sundayEarnedCoins.toLocaleString('id-ID')} /{' '}
-                        {SUNDAY_EVENT_MAX_COINS.toLocaleString('id-ID')} Koin
+                        {configuredSundayMaxCoins.toLocaleString('id-ID')} Koin
                       </span>
                     </span>
                     <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-100 border border-emerald-300 px-2 py-0.5 text-emerald-900 font-mono">
@@ -1331,7 +2458,7 @@ export function QuizSession({
                           100,
                           Math.max(
                             sundayEarnedCoins > 0 ? 4 : 0,
-                            Math.round((sundayEarnedCoins / SUNDAY_EVENT_MAX_COINS) * 100),
+                            Math.round((sundayEarnedCoins / configuredSundayMaxCoins) * 100),
                           ),
                         )}%`,
                       }}
@@ -1339,7 +2466,7 @@ export function QuizSession({
                   </div>
                   {sundayRemainingCoins === 0 && (
                     <p className="text-xs font-bold text-amber-900">
-                      Hebat! Kamu sudah mencapai batas maksimal {SUNDAY_EVENT_MAX_COINS.toLocaleString('id-ID')} Koin untuk Event Minggu ini. Jangan lupa gunakan diskon -{sundayDiscountTier.discountPct}% di Toko Avatar sebelum pukul 17:00 WIB!
+                      Hebat! Kamu sudah mencapai batas maksimal {configuredSundayMaxCoins.toLocaleString('id-ID')} Koin untuk Event Minggu ini. Jangan lupa gunakan diskon -{sundayDiscountTier.discountPct}% di Toko Avatar sebelum pukul 17:00 WIB!
                     </p>
                   )}
                 </div>
@@ -1407,7 +2534,8 @@ export function QuizSession({
               {/* Stepped Adventure Map Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 {levelStages.map((lvl) => {
-                  const unlocked = isLevelUnlocked(lvl.id, clearedForSubject, isSundayEvent);
+                  const unlocked =
+                    isDeveloper || isLevelUnlocked(lvl.id, clearedForSubject, effectiveIsSundayEvent);
                   const cleared = clearedForSubject.includes(lvl.id);
                   const isSelected = selectedLevelId === lvl.id;
 
@@ -1485,32 +2613,235 @@ export function QuizSession({
                 })}
               </div>
 
-              {/* Optional Full-Review Safe Mode (regular subjects only; Sunday Event is capped at 5 Pos / 60 random questions) */}
-              {!isSundayEvent && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sfx.playTap();
-                    setSelectedLevelId('komplit');
-                  }}
-                  className={`w-full rounded-2xl border-2 p-4 text-left transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                    selectedLevelId === 'komplit'
-                      ? `${subject.accentBorderClass} ${subject.softBgClass} ring-2 ring-sky-500/25`
-                      : 'border-slate-200 bg-slate-50/70 hover:border-slate-300'
-                  }`}
-                >
-                  <div>
-                    <div className="font-display text-base font-bold text-slate-900">
-                      Mode Santai · Paket Komplit ({subject.questions.length} Soal)
-                    </div>
-                    <p className="text-xs text-slate-600 mt-0.5">
-                      Latih seluruh soal termasuk Isian Singkat & Uraian Panduan tanpa batas nyawa hati.
-                    </p>
+              {/* 4-Mode Exam Arena Selector + Mode-Specific Configuration */}
+              {!effectiveIsSundayEvent && !effectiveIsFridayMission && (
+                <div className="space-y-3">
+                  <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                    Pilih Mode Tantangan Arena Ujian
                   </div>
-                  <span className="text-xs font-mono font-bold text-sky-700 shrink-0">
-                    Tanpa Batas Nyawa ✓
-                  </span>
-                </button>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    {(
+                      [
+                        {
+                          id: 'practice' as ExamMode,
+                          title: 'Mode Latihan',
+                          desc: 'Filter topik, pilih pembahasan langsung/akhir, 0 nyawa',
+                        },
+                        {
+                          id: 'challenge' as ExamMode,
+                          title: 'Mode Tantangan',
+                          desc: 'Petualangan Pos 1–3 dengan 3 nyawa & combo',
+                        },
+                        {
+                          id: 'exam' as ExamMode,
+                          title: 'Simulasi Ujian',
+                          desc: 'Timer resmi, navigasi nomor & evaluasi akhir',
+                        },
+                        {
+                          id: 'boss' as ExamMode,
+                          title: 'Tantangan Bos',
+                          desc: 'Tantangan Bos Akhir tingkat tinggi',
+                        },
+                      ] as const
+                    ).map((m) => {
+                      const bossLocked =
+                        !isDeveloper &&
+                        m.id === 'boss' &&
+                        !isLevelUnlocked('boss', clearedForSubject, false);
+                      const isActiveMode = examMode === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          disabled={bossLocked}
+                          onClick={() => {
+                            sfx.playTap();
+                            setExamMode(m.id);
+                            if (m.id === 'practice') {
+                              setSelectedLevelId('komplit');
+                            } else if (m.id === 'boss') {
+                              setSelectedLevelId('boss');
+                            } else if (selectedLevelId === 'komplit' && m.id === 'challenge') {
+                              setSelectedLevelId(recommendedLevelId);
+                            }
+                          }}
+                          className={`rounded-2xl border p-3 text-left transition ${
+                            bossLocked
+                              ? 'border-slate-200 bg-slate-100 opacity-55 cursor-not-allowed'
+                              : isActiveMode
+                                ? 'border-sky-600 bg-sky-50 ring-2 ring-sky-500/20'
+                                : 'border-slate-200 bg-white hover:border-slate-300'
+                          }`}
+                        >
+                          <div className="font-display text-xs sm:text-sm font-bold text-slate-900">
+                            {m.title}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-slate-600 leading-snug">
+                            {bossLocked ? 'Selesaikan Pos 1–3 lebih dulu' : m.desc}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {examMode === 'practice' && (
+                    <div className="rounded-2xl border-2 border-sky-200 bg-sky-50/70 p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-display text-sm font-bold text-slate-900">
+                          Pengaturan Mode Latihan Bebas
+                        </div>
+                        <span className="text-[11px] font-mono font-bold text-sky-800">
+                          Tanpa Nyawa · 0 Farming XP
+                        </span>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-bold text-slate-700">
+                          Filter Topik / Bab ({activeQuestions.length} Soal Aktif):
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sfx.playTap();
+                              setSelectedPracticeTopic('ALL');
+                            }}
+                            className={`min-h-[32px] rounded-xl border px-3 py-1 text-xs font-bold transition ${
+                              selectedPracticeTopic === 'ALL'
+                                ? 'border-sky-600 bg-sky-600 text-white'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            Semua Topik ({mergedSubjectQuestions.length})
+                          </button>
+                          {practiceTopics.map((topicName) => {
+                            const count = mergedSubjectQuestions.filter(
+                              (q) => q.topic === topicName,
+                            ).length;
+                            const active = selectedPracticeTopic === topicName;
+                            return (
+                              <button
+                                key={topicName}
+                                type="button"
+                                onClick={() => {
+                                  sfx.playTap();
+                                  setSelectedPracticeTopic(topicName);
+                                }}
+                                className={`min-h-[32px] rounded-xl border px-3 py-1 text-xs font-bold transition ${
+                                  active
+                                    ? 'border-sky-600 bg-sky-600 text-white'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                                }`}
+                              >
+                                {topicName} ({count})
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-bold text-slate-700">
+                          Waktu Tampil Pembahasan:
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sfx.playTap();
+                              setPracticeRevealTiming('immediate');
+                            }}
+                            className={`rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${
+                              practiceRevealTiming === 'immediate'
+                                ? 'border-sky-600 bg-white text-sky-900 ring-1 ring-sky-400'
+                                : 'border-slate-200 bg-white/70 text-slate-600'
+                            }`}
+                          >
+                            Pembahasan Langsung per Soal
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sfx.playTap();
+                              setPracticeRevealTiming('end');
+                            }}
+                            className={`rounded-xl border px-3 py-2 text-left text-xs font-bold transition ${
+                              practiceRevealTiming === 'end'
+                                ? 'border-sky-600 bg-white text-sky-900 ring-1 ring-sky-400'
+                                : 'border-slate-200 bg-white/70 text-slate-600'
+                            }`}
+                          >
+                            Kumpulkan &amp; Bahas di Akhir Sesi
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {examMode === 'exam' && (
+                    <div className="rounded-2xl border-2 border-indigo-200 bg-indigo-50/70 p-4 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="font-display text-sm sm:text-base font-bold text-indigo-950">
+                          Briefing {activeCmsExam?.title || 'Simulasi Ujian Formal'}
+                        </div>
+                        <span className="font-mono text-xs font-bold text-indigo-800">
+                          {activeQuestions.length} Soal ·{' '}
+                          {activeCmsExam?.durationMinutes
+                            ? `${activeCmsExam.durationMinutes} Menit`
+                            : `${Math.max(2, Math.ceil((activeQuestions.length * 45) / 60))} Menit`}{' '}
+                          · KKM {parentConfig.targetScore}
+                        </span>
+                      </div>
+                      <ul className="space-y-1 text-xs text-indigo-900/90 leading-relaxed">
+                        <li>
+                          • Mode ujian menonaktifkan bantuan <strong>50:50</strong> &amp; <strong>Petunjuk</strong> dan tidak memotong nyawa hati di tengah ujian.
+                        </li>
+                        <li>
+                          • Kamu bebas berpindah nomor lewat <strong>Peta Navigasi Soal</strong> dan menandai soal <strong>Ragu-ragu</strong> sebelum menekan Kumpulkan.
+                        </li>
+                        <li>
+                          • Kunci &amp;{' '}
+                          {activeCmsExam?.showExplanationAfter === false
+                            ? 'evaluasi nilai'
+                            : 'pembahasan lengkap pasca-ujian'}{' '}
+                          ditampilkan setelah kamu mengumpulkan seluruh jawaban atau waktu berakhir.
+                        </li>
+                        {activeCmsExam?.maxAttempts ? (
+                          <li>
+                            • Kuota percobaan ujian ini: <strong>{cmsExamAttemptsUsed}/{activeCmsExam.maxAttempts}</strong> kali.
+                            {isCmsExamAttemptCapped ? ' (Batas percobaan telah tercapai)' : ''}
+                          </li>
+                        ) : null}
+                      </ul>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.playTap();
+                      setExamMode('practice');
+                      setSelectedLevelId('komplit');
+                    }}
+                    className={`w-full rounded-2xl border-2 p-4 text-left transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      selectedLevelId === 'komplit'
+                        ? `${subject.accentBorderClass} ${subject.softBgClass} ring-2 ring-sky-500/25`
+                        : 'border-slate-200 bg-slate-50/70 hover:border-slate-300'
+                    }`}
+                  >
+                    <div>
+                      <div className="font-display text-base font-bold text-slate-900">
+                        Mode Santai · Paket Komplit ({mergedSubjectQuestions.length} Soal)
+                      </div>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        Latih seluruh soal termasuk Isian Singkat, Uraian Panduan &amp; bank soal tambahan guru tanpa batas nyawa hati.
+                      </p>
+                    </div>
+                    <span className="text-xs font-mono font-bold text-sky-700 shrink-0">
+                      Tanpa Batas Nyawa ✓
+                    </span>
+                  </button>
+                </div>
               )}
 
               {(() => {
@@ -1539,13 +2870,18 @@ export function QuizSession({
 
               <button
                 type="button"
+                disabled={isCmsExamAttemptCapped}
                 onClick={() => launchLevel()}
                 className={`w-full min-h-[58px] rounded-2xl ${
                   selectedLevelId === 'boss' ? 'bg-amber-500 hover:bg-amber-400' : subject.accentBgClass
-                } border-b-4 border-black/25 px-6 py-3.5 font-display text-lg font-bold text-white shadow-sm hover:brightness-105 active:translate-y-0.5 transition flex items-center justify-center gap-2`}
+                } border-b-4 border-black/25 px-6 py-3.5 font-display text-lg font-bold text-white shadow-sm hover:brightness-105 active:translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center justify-center gap-2`}
               >
-                <span>Mulai {activeStageTitle}</span>
-                <ArrowRight className="h-5 w-5" />
+                <span>
+                  {isCmsExamAttemptCapped
+                    ? 'Batas Percobaan Ujian Tercapai'
+                    : `Mulai ${activeStageTitle}`}
+                </span>
+                {!isCmsExamAttemptCapped && <ArrowRight className="h-5 w-5" />}
               </button>
             </section>
           )}
@@ -1556,6 +2892,7 @@ export function QuizSession({
             results={results}
             students={students}
             currentStudentName={selectedStudent?.name || ''}
+            gradeId={subject.gradeId || selectedStudent?.gradeId}
           />
         </main>
 
@@ -1578,14 +2915,21 @@ export function QuizSession({
       <div className="min-h-screen bg-[#F7F9FC] pb-14">
         <header className="border-b border-slate-200 bg-white pt-safe">
           <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3 sm:px-6">
-            <button
-              type="button"
-              onClick={() => setStage('START')}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Peta Level</span>
-            </button>
+            {isNavigationLocked ? (
+              <span className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-amber-50 px-3 py-1 text-xs font-bold text-amber-900">
+                <Lock className="h-3.5 w-3.5 text-amber-600" />
+                <span>Misi Pertama Wajib</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setStage('START')}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                <span>Peta Level</span>
+              </button>
+            )}
             <span className="font-display text-base font-bold text-slate-900">
               {subject.shortTitle} · {activeStageTitle}
             </span>
@@ -1624,23 +2968,25 @@ export function QuizSession({
                 <span>Coba Ulang Pos Ini (3 Nyawa Baru)</span>
               </button>
 
-              {!isSundayEvent && (
+              {!effectiveIsSundayEvent && !effectiveIsFridayMission && (
                 <button
                   type="button"
-                  onClick={() => launchLevel('komplit')}
+                  onClick={() => launchLevel('komplit', 'practice')}
                   className="w-full min-h-[50px] rounded-2xl border-2 border-slate-200 bg-white px-5 py-3 font-display text-sm font-bold text-slate-800 hover:bg-slate-50"
                 >
                   Beralih ke Mode Santai (Tanpa Nyawa Hati)
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => setStage('START')}
-                className="min-h-[44px] text-sm font-semibold text-slate-500 hover:text-slate-800"
-              >
-                Kembali ke Peta Level
-              </button>
+              {!isNavigationLocked && (
+                <button
+                  type="button"
+                  onClick={() => setStage('START')}
+                  className="min-h-[44px] text-sm font-semibold text-slate-500 hover:text-slate-800"
+                >
+                  Kembali ke Peta Level
+                </button>
+              )}
             </div>
           </div>
         </main>
@@ -1712,7 +3058,7 @@ export function QuizSession({
                   frame={selectedStudent?.equippedFrame}
                   emote={finalScore >= 85 ? 'cheer' : 'dance'}
                   orbitBadges={
-                    isSundayEvent
+                    effectiveIsSundayEvent || effectiveIsFridayMission
                       ? Array.from(completedSubjects)
                       : Array.from(new Set([...Array.from(completedSubjects), subject.id as SubjectId]))
                   }
@@ -1722,6 +3068,7 @@ export function QuizSession({
                     badgeName: studentLevelInfo.badgeName,
                     colorHex: studentLevelInfo.colorHex,
                   }}
+                  hideSukmaBranding={isSmp}
                   heightClass="h-52 sm:h-56"
                 />
               </div>
@@ -1746,20 +3093,21 @@ export function QuizSession({
                       }`}
                     >
                       <span>Kartu Profil Juara · {activeFrame.label}</span>
-                      {hasEquippedSukmaItem(
-                        resolveStudentAvatar3d(
-                          selectedStudent || { name: savedRecord?.studentName || 'Juara' },
-                        ),
-                        selectedStudent?.equippedFrame,
-                      ) && (
-                        <span
-                          className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-1.5 py-0.5 text-[10px] font-extrabold text-slate-900"
-                          title="Atribut Resmi SUKMA Malang"
-                        >
-                          <SukmaLogoBadge size={16} showText={false} />
-                          <span>SUKMA</span>
-                        </span>
-                      )}
+                      {!isSmp &&
+                        hasEquippedSukmaItem(
+                          resolveStudentAvatar3d(
+                            selectedStudent || { name: savedRecord?.studentName || 'Juara' },
+                          ),
+                          selectedStudent?.equippedFrame,
+                        ) && (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-white px-1.5 py-0.5 text-[10px] font-extrabold text-slate-900"
+                            title="Atribut Resmi SUKMA"
+                          >
+                            <SukmaLogoBadge size={16} showText={false} />
+                            <span>SUKMA</span>
+                          </span>
+                        )}
                     </div>
                     <h1
                       className={`font-display text-2xl sm:text-3xl font-bold truncate ${
@@ -1768,7 +3116,9 @@ export function QuizSession({
                           : 'text-slate-900'
                       }`}
                     >
-                      {selectedStudent?.name || savedRecord?.studentName || 'Juara Kelas 4'}
+                      {selectedStudent?.name ||
+                        savedRecord?.studentName ||
+                        (isSmp ? 'Penjelajah Sains' : 'Petualang ARENA SUKMA')}
                     </h1>
                     <div
                       className={`mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold ${
@@ -1835,37 +3185,117 @@ export function QuizSession({
                   </span>
                   <span
                     className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1 font-mono text-xs font-bold ${
-                      isSundayEvent || savedRecord?.xpCappedReason || !xpEligibility.eligible
+                      effectiveIsSundayEvent ||
+                      effectiveIsFridayMission ||
+                      savedRecord?.xpCappedReason ||
+                      !xpEligibility.eligible
                         ? 'bg-slate-100 border-slate-300 text-slate-700'
                         : 'bg-sky-100 border-sky-200 text-sky-900'
                     }`}
                   >
                     <Award className="h-3.5 w-3.5 text-sky-600" />
-                    +{isSundayEvent ? 0 : savedRecord?.xpEarned ?? (xpEligibility.eligible ? xp : 0)} XP
-                    {isSundayEvent
+                    +
+                    {effectiveIsSundayEvent || effectiveIsFridayMission
+                      ? 0
+                      : savedRecord?.xpEarned ?? (xpEligibility.eligible ? xp : 0)}{' '}
+                    XP
+                    {effectiveIsSundayEvent
                       ? ' (Event Koin Minggu)'
-                      : savedRecord?.xpCappedReason || !xpEligibility.eligible
-                        ? ' (Sudah Diklaim 1x)'
-                        : ''}
+                      : effectiveIsFridayMission
+                        ? ' (Mystery Drop Jum’at)'
+                        : savedRecord?.xpCappedReason || !xpEligibility.eligible
+                          ? ' (Sudah Diklaim 1x)'
+                          : ''}
                   </span>
                 </div>
               </div>
 
-              {submitError && (
+              {syncStatus === 'syncing' && (
+                <div className="rounded-2xl border border-sky-300 bg-sky-50 px-4 py-3 text-xs sm:text-sm font-bold text-sky-900 flex items-center gap-2.5">
+                  <RefreshCw className="h-4 w-4 text-sky-600 animate-spin shrink-0" />
+                  <span>Menunggu Konfirmasi Server... Sedang mengamankan nilai &amp; koinmu.</span>
+                </div>
+              )}
+
+              {syncStatus === 'confirmed' && (
+                <div className="rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                    <span>Terkonfirmasi Server ✓ · Hasil &amp; koin tersimpan permanen.</span>
+                  </span>
+                  {savedRecord?.id && (
+                    <span className="font-mono text-[11px] text-emerald-700">{savedRecord.id}</span>
+                  )}
+                </div>
+              )}
+
+              {syncStatus === 'pending_local' && (
+                <div className="rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-3 text-xs sm:text-sm text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <CloudOff className="h-5 w-5 text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="font-bold">Tersimpan Lokal · Belum Tersinkron ke Server</div>
+                      <p className="text-xs text-amber-900 mt-0.5">
+                        {submitError || 'Koneksi terputus sebelum server mengonfirmasi.'} Koin baru masuk setelah sinkron berhasil.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    onClick={handleRetrySync}
+                    className="min-h-[40px] rounded-xl bg-amber-600 border-b-4 border-amber-800 px-3.5 py-1.5 font-display text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-50 inline-flex items-center gap-1.5 shrink-0"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    <span>Kirim Ulang (Retry)</span>
+                  </button>
+                </div>
+              )}
+
+              {syncStatus === 'rejected' && submitError && (
                 <div className="rounded-2xl border-2 border-rose-300 bg-rose-50 px-4 py-3 text-xs sm:text-sm font-bold text-rose-900">
                   {submitError}
                 </div>
               )}
 
-              {isSundayEvent && (
-                <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950">
-                  {savedRecord?.coinsCappedReason === 'event_cap_5000'
-                    ? `Kuota maksimal ${SUNDAY_EVENT_MAX_COINS.toLocaleString('id-ID')} Koin Event Minggu sudah terpenuhi! Gunakan diskon Toko Avatar sebelum pukul 17:00 WIB.`
-                    : `Total perolehan Koin Event Minggu hari ini: ${sundayEarnedCoins.toLocaleString('id-ID')} / ${SUNDAY_EVENT_MAX_COINS.toLocaleString('id-ID')} Koin (0 XP agar ranking kelas tetap adil).`}
+              {effectiveIsSundayEvent && (
+                <div className="space-y-2">
+                  <div className="rounded-2xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-950">
+                    {savedRecord?.coinsCappedReason === 'event_cap_5000'
+                      ? `Kuota maksimal ${configuredSundayMaxCoins.toLocaleString('id-ID')} Koin Event Minggu sudah terpenuhi! Gunakan diskon Toko Avatar sebelum pukul 17:00 WIB.`
+                      : `Total perolehan Koin Event Minggu hari ini: ${sundayEarnedCoins.toLocaleString('id-ID')} / ${configuredSundayMaxCoins.toLocaleString('id-ID')} Koin (0 XP agar ranking kelas tetap adil).`}
+                  </div>
+                  {isSundayAllStagesCleared(selectedStudent?.clearedLevels?.[SUNDAY_EVENT_ID]) && (
+                    <div className="rounded-2xl border-2 border-emerald-300 bg-gradient-to-r from-emerald-50 to-amber-50 px-4 py-3 text-xs sm:text-sm font-bold text-emerald-950 flex items-center gap-2.5">
+                      <Gift className="h-5 w-5 text-emerald-600 shrink-0" />
+                      <span>
+                        Selamat! 5/5 Pos Event Minggu tuntas — {sundayStatus.rewardBundle.title} ({sundayStatus.rewardBundle.subtitle}) resmi terbuka di koleksimu!
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {!isSundayEvent && (savedRecord?.xpCappedReason || !xpEligibility.eligible) && (
+              {effectiveIsFridayMission && (
+                <div
+                  className={`rounded-2xl border-2 px-4 py-3 text-xs sm:text-sm font-bold flex items-center gap-2.5 ${
+                    finalScore >= FRIDAY_MISSION_MIN_PASS_SCORE
+                      ? 'border-emerald-300 bg-gradient-to-r from-emerald-50 to-sky-50 text-emerald-950'
+                      : 'border-amber-300 bg-amber-50 text-amber-950'
+                  }`}
+                >
+                  <Gift className="h-5 w-5 shrink-0 text-rose-600" />
+                  <span>
+                    {finalScore >= FRIDAY_MISSION_MIN_PASS_SCORE
+                      ? `Luar Biasa! Hadiah Misi Jum’at "${fridayStatus.featuredItem?.name || 'Item Rahasia'}" (+${coinsEarned} Koin) otomatis terbuka & tersimpan di Koleksi Avatar 3D kamu!`
+                      : `Nilai minimal ${FRIDAY_MISSION_MIN_PASS_SCORE}/100 untuk membuka hadiah "${fridayStatus.featuredItem?.name || 'Item Rahasia'}". Yuk coba lagi sekarang!`}
+                  </span>
+                </div>
+              )}
+
+              {!effectiveIsSundayEvent &&
+                !effectiveIsFridayMission &&
+                (savedRecord?.xpCappedReason || !xpEligibility.eligible) && (
                 <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-semibold text-slate-700">
                   Agar peringkat kelas tetap adil, tambahan XP hanya diberikan 1x setelah menyelesaikan mapel/tahap ini. Nilai terbaik &amp; bonus koin latihan tetap aktif!
                 </div>
@@ -1986,10 +3416,14 @@ export function QuizSession({
                 <div className="text-xs sm:text-sm space-y-0.5">
                   <div className="font-bold">
                     {submitting
-                      ? 'Menyimpan koin, progres level, dan pembaruan papan peringkat...'
-                      : metTarget
-                        ? `Selamat! Nilai ${finalScore}/100 melampaui target belajar (${parentConfig.targetScore}/100) & otomatis tersimpan untuk ${parentConfig.parentName}.`
-                        : `Nilai ${finalScore}/100 hampir mencapai target (${parentConfig.targetScore}/100). Yuk ulang topik yang masih perlu dilatih!`}
+                      ? 'Menunggu konfirmasi server untuk koin, progres level, dan papan peringkat...'
+                      : syncStatus === 'pending_local'
+                        ? `Hasil (${finalScore}/100) tersimpan di antrean lokal. Ketuk "Kirim Ulang (Retry)" saat koneksi stabil agar tersinkron ke ${parentConfig.parentName}.`
+                        : syncStatus === 'rejected'
+                          ? 'Sesi tidak dapat dicatat karena melewati aturan jadwal/event server.'
+                          : metTarget
+                            ? `Selamat! Nilai ${finalScore}/100 melampaui target belajar (${parentConfig.targetScore}/100) & terkonfirmasi tersimpan untuk ${parentConfig.parentName}.`
+                            : `Nilai ${finalScore}/100 hampir mencapai target (${parentConfig.targetScore}/100). Yuk ulang topik yang masih perlu dilatih!`}
                   </div>
                   {parentConfig.encouragementNote && (
                     <p className="text-xs opacity-90">
@@ -2011,7 +3445,7 @@ export function QuizSession({
                   <div className="flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-bold text-sky-800">
                       <Sparkles className="h-3.5 w-3.5 text-sky-600" />
-                      <span>Pesan Semangat Kak Kiko</span>
+                      <span>{isSmp ? 'Catatan Pembina Sains AI' : 'Pesan Semangat Kak Kiko'}</span>
                     </span>
                     {!aiMotivationLoading && (
                       <button
@@ -2021,11 +3455,18 @@ export function QuizSession({
                           setAiMotivationLoading(true);
                           setAiMotivationError(null);
                           try {
+                            const retryHeaders: Record<string, string> = {
+                              'Content-Type': 'application/json',
+                            };
+                            if (studentLockToken) retryHeaders['x-student-token'] = studentLockToken;
                             const r = await apiFetch('/api/ai/motivation', {
                               method: 'POST',
-                              headers: { 'Content-Type': 'application/json' },
+                              headers: retryHeaders,
                               body: JSON.stringify({
-                                studentName: selectedStudent?.name || 'Juara Kelas 4',
+                                studentId: selectedStudent?.id,
+                                studentName:
+                                  selectedStudent?.name ||
+                                  (isSmp ? 'Penjelajah Sains' : 'Petualang ARENA SUKMA'),
                                 subjectTitle: subject.shortTitle,
                                 levelTitle: activeStageTitle,
                                 score: finalScore,
@@ -2122,7 +3563,10 @@ export function QuizSession({
                 rank: achievedRank || 1,
                 id: savedRecord?.id || 'session-rank',
                 studentId: selectedStudent?.id,
-                studentName: selectedStudent?.name || savedRecord?.studentName || 'Juara Kelas 4',
+                studentName:
+                  selectedStudent?.name ||
+                  savedRecord?.studentName ||
+                  (isSmp ? 'Penjelajah Sains' : 'Petualang ARENA SUKMA'),
                 subjectId: subject.id,
                 subjectTitle: subject.shortTitle,
                 mode: activeMode,
@@ -2145,10 +3589,11 @@ export function QuizSession({
                 avatar3d: resolveStudentAvatar3d(
                   selectedStudent || { name: savedRecord?.studentName || 'Juara' },
                 ),
-                completedSubjects: isSundayEvent
-                  ? Array.from(completedSubjects)
-                  : Array.from(new Set([...Array.from(completedSubjects), subject.id as SubjectId])),
-                earnedBadgeCount: (isSundayEvent
+                completedSubjects:
+                  effectiveIsSundayEvent || effectiveIsFridayMission
+                    ? Array.from(completedSubjects)
+                    : Array.from(new Set([...Array.from(completedSubjects), subject.id as SubjectId])),
+                earnedBadgeCount: (effectiveIsSundayEvent || effectiveIsFridayMission
                   ? completedSubjects
                   : new Set([...Array.from(completedSubjects), subject.id as SubjectId])
                 ).size,
@@ -2163,10 +3608,96 @@ export function QuizSession({
             students={students}
             currentStudentName={selectedStudent?.name || savedRecord?.studentName || ''}
             highlightResultId={savedRecord?.id}
+            gradeId={subject.gradeId || selectedStudent?.gradeId}
             compact
           />
 
-          {/* Topic breakdown */}
+          {/* Post-Exam / Deferred Practice Explanation Accordion */}
+          {examReviewItems.length > 0 &&
+            (examMode === 'practice' || activeCmsExam?.showExplanationAfter !== false) && (
+              <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-lg font-bold text-slate-900">
+                      Pembahasan Lengkap Pasca-Ujian / Akhir Sesi
+                    </h2>
+                    <p className="text-xs text-slate-600">
+                      Bandingkan jawabanmu dengan kunci jawaban dan langkah penyelesaian tiap nomor.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.playTap();
+                      setShowPostExamReview((v) => !v);
+                    }}
+                    className="min-h-[40px] rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-1.5 text-xs font-bold text-sky-800 hover:bg-sky-100 inline-flex items-center gap-1.5"
+                  >
+                    <span>
+                      {showPostExamReview
+                        ? 'Tutup Pembahasan'
+                        : `Lihat Pembahasan (${examReviewItems.length} Soal)`}
+                    </span>
+                    {showPostExamReview ? (
+                      <ChevronUp className="h-4 w-4" />
+                    ) : (
+                      <ChevronDown className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+
+                {showPostExamReview && (
+                  <div className="space-y-3 pt-1">
+                    {examReviewItems.map((item, idx) => (
+                      <div
+                        key={item.question.id}
+                        className={`rounded-2xl border p-4 space-y-2 ${
+                          item.isCorrect
+                            ? 'border-emerald-200 bg-emerald-50/50'
+                            : 'border-amber-200 bg-amber-50/50'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+                          <span className="text-slate-700">
+                            No. {idx + 1} · {item.question.topic}
+                          </span>
+                          <span
+                            className={`rounded-lg px-2 py-0.5 ${
+                              item.isCorrect
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {item.isCorrect ? 'Benar ✓' : `Skor ${item.earned}/${item.possible}`}
+                          </span>
+                        </div>
+                        <p className="font-display text-sm font-bold text-slate-900">
+                          {item.question.prompt}
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                          <div className="rounded-xl border border-slate-200 bg-white px-3 py-2">
+                            <span className="font-bold text-slate-500">Jawaban Kamu: </span>
+                            <span className="font-semibold text-slate-900">{item.userSummary}</span>
+                          </div>
+                          <div className="rounded-xl border border-emerald-200 bg-white px-3 py-2">
+                            <span className="font-bold text-emerald-700">Kunci Jawaban: </span>
+                            <span className="font-semibold text-slate-900">{item.correctSummary}</span>
+                          </div>
+                        </div>
+                        <div className="rounded-xl border border-slate-200 bg-white/90 px-3 py-2 text-xs text-slate-700 leading-relaxed">
+                          <span className="font-bold text-slate-900">Pembahasan: </span>
+                          {item.question.steps && item.question.steps.length > 0
+                            ? item.question.steps.join(' → ')
+                            : item.question.explanation}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+          {/* Topic breakdown + Academy recommendation */}
           <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
             <h2 className="font-display text-lg font-bold text-slate-900 mb-3">
               Rincian Penguasaan Kisi-Kisi
@@ -2178,7 +3709,7 @@ export function QuizSession({
                 return (
                   <div
                     key={topic}
-                    className="flex items-center justify-between gap-4 rounded-xl border border-slate-200 px-4 py-3"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 px-4 py-3"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       {isGood ? (
@@ -2188,10 +3719,23 @@ export function QuizSession({
                       )}
                       <span className="text-sm font-semibold text-slate-800 truncate">{topic}</span>
                     </div>
-                    <div className="flex items-center gap-3 shrink-0 font-mono text-sm font-bold tabular-nums">
+                    <div className="flex items-center gap-2.5 shrink-0 font-mono text-sm font-bold tabular-nums">
                       <span className={isGood ? 'text-emerald-700' : 'text-amber-700'}>
                         {stat.correct}/{stat.total} ({pct}%)
                       </span>
+                      {!isGood && !effectiveIsSundayEvent && !effectiveIsFridayMission && onOpenAcademyTopic && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sfx.playTap();
+                            onOpenAcademyTopic(subject.id as SubjectId, topic);
+                          }}
+                          className="font-sans inline-flex min-h-[34px] items-center gap-1 rounded-lg border border-sky-300 bg-sky-50 px-2.5 py-1 text-xs font-bold text-sky-800 hover:bg-sky-100"
+                        >
+                          <GraduationCap className="h-3.5 w-3.5" />
+                          <span>Pelajari di Academy</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -2221,11 +3765,12 @@ export function QuizSession({
             </button>
             <button
               type="button"
+              disabled={isNavigationLocked}
               onClick={() => onGoHome()}
-              className="flex-1 min-h-[54px] rounded-2xl border-2 border-slate-200 bg-white px-6 py-3 font-display text-base font-bold text-slate-800 hover:bg-slate-50 flex items-center justify-center gap-2"
+              className="flex-1 min-h-[54px] rounded-2xl border-2 border-slate-200 bg-white px-6 py-3 font-display text-base font-bold text-slate-800 hover:bg-slate-50 disabled:opacity-50 flex items-center justify-center gap-2"
             >
               <Home className="h-5 w-5" />
-              <span>Pilih Mapel Lain</span>
+              <span>{submitting ? 'Menyimpan...' : 'Kembali ke Arena'}</span>
             </button>
           </div>
         </main>
@@ -2244,7 +3789,13 @@ export function QuizSession({
   }
 
   // ==================== STAGE: PLAYING ====================
-  const progressPct = Math.round(((currentIndex + (answered ? 1 : 0)) / activeQuestions.length) * 100);
+  const deferredAnsweredCount = activeSessionRevealDeferred
+    ? activeQuestions.filter((q) => isDraftQuestionAnswered(q, examDraftAnswers[q.id])).length
+    : currentIndex + (answered ? 1 : 0);
+  const progressPct = Math.round((deferredAnsweredCount / Math.max(1, activeQuestions.length)) * 100);
+  const isCurrentFlagged = Boolean(
+    currentQuestion && flaggedQuestionIds.includes(currentQuestion.id),
+  );
   const typeLabelMap: Record<QuizQuestion['type'], string> = {
     pilihan_ganda: 'Pilihan Ganda',
     pilihan_ganda_kompleks: 'Pilihan Ganda Kompleks',
@@ -2259,19 +3810,37 @@ export function QuizSession({
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md pt-safe">
         <div className="mx-auto max-w-4xl px-4 py-2.5 sm:px-6">
           <div className="flex items-center justify-between gap-3">
-            <button
-              type="button"
-              onClick={() => setStage('START')}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100"
-              aria-label="Kembali ke peta level"
-            >
-              <X className="h-5 w-5" />
-            </button>
+            {isNavigationLocked ? (
+              <span
+                title="Selesaikan misi pertamamu terlebih dahulu"
+                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl bg-amber-50 text-amber-700"
+              >
+                <Lock className="h-4 w-4" />
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowExitConfirmModal(true)}
+                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl text-slate-600 hover:bg-slate-100"
+                aria-label="Keluar dari sesi"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            )}
 
             <div className="flex-1 max-w-md">
               <div className="flex items-center justify-between text-xs font-bold text-slate-600 mb-1">
                 <span className="truncate">
-                  {subject.shortTitle} · {selectedLevelId === 'komplit' ? 'Komplit' : selectedLevelId === 'boss' ? 'Bos Akhir' : selectedLevelId.toUpperCase()}
+                  {subject.shortTitle} ·{' '}
+                  {examMode === 'exam'
+                    ? 'Simulasi Ujian'
+                    : examMode === 'practice'
+                      ? 'Latihan'
+                      : selectedLevelId === 'komplit'
+                        ? 'Komplit'
+                        : selectedLevelId === 'boss'
+                          ? 'Bos Akhir'
+                          : selectedLevelId.toUpperCase()}
                 </span>
                 <span className="font-mono tabular-nums">
                   {currentIndex + 1}/{activeQuestions.length}
@@ -2288,6 +3857,19 @@ export function QuizSession({
             </div>
 
             <div className="flex items-center gap-2 sm:gap-3 shrink-0 font-mono text-xs sm:text-sm font-bold tabular-nums">
+              {examMode === 'exam' && examSecondsLeft > 0 && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 border ${
+                    examSecondsLeft <= 60
+                      ? 'border-rose-300 bg-rose-50 text-rose-700 animate-pulse'
+                      : 'border-sky-200 bg-sky-50 text-sky-800'
+                  }`}
+                >
+                  <Clock className="h-3.5 w-3.5" />
+                  {String(Math.floor(examSecondsLeft / 60)).padStart(2, '0')}:
+                  {String(examSecondsLeft % 60).padStart(2, '0')}
+                </span>
+              )}
               {hasHearts && (
                 <div className="flex items-center gap-0.5" title={`Nyawa hati tersisa: ${hearts}/3`}>
                   {[1, 2, 3].map((h) => (
@@ -2345,7 +3927,59 @@ export function QuizSession({
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-4 pt-5 sm:px-6 sm:pt-7">
+      <main className="mx-auto max-w-3xl px-4 pt-5 sm:px-6 sm:pt-7 space-y-4">
+        {activeSessionRevealDeferred && (
+          <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="font-display font-bold text-slate-900">
+                Navigasi Nomor Soal ({deferredAnsweredCount}/{activeQuestions.length} Dijawab
+                {flaggedQuestionIds.length > 0 ? ` · ${flaggedQuestionIds.length} Ragu-ragu` : ''})
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowExamSubmitModal(true)}
+                className="min-h-[34px] rounded-xl bg-emerald-600 border-b-2 border-emerald-800 px-3 py-1 font-display text-xs font-bold text-white hover:bg-emerald-500 inline-flex items-center gap-1.5"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>Kumpulkan &amp; Nilai</span>
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {activeQuestions.map((qItem, qIdx) => {
+                const isDone = isDraftQuestionAnswered(qItem, examDraftAnswers[qItem.id]);
+                const isFlagged = flaggedQuestionIds.includes(qItem.id);
+                const isHere = qIdx === currentIndex;
+                return (
+                  <button
+                    key={qItem.id}
+                    type="button"
+                    onClick={() => goToQuestionIndex(qIdx)}
+                    className={`h-8 min-w-[34px] rounded-lg border px-2 font-mono text-xs font-bold transition ${
+                      isHere
+                        ? 'border-sky-600 bg-sky-600 text-white ring-2 ring-sky-300'
+                        : isFlagged
+                          ? 'border-amber-400 bg-amber-100 text-amber-900'
+                          : isDone
+                            ? 'border-emerald-400 bg-emerald-100 text-emerald-900'
+                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                    }`}
+                    title={
+                      isFlagged
+                        ? `No. ${qIdx + 1} (Ditandai Ragu-ragu)`
+                        : isDone
+                          ? `No. ${qIdx + 1} (Sudah Dijawab)`
+                          : `No. ${qIdx + 1} (Belum Dijawab)`
+                    }
+                  >
+                    {qIdx + 1}
+                    {isFlagged ? '*' : ''}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-7 shadow-sm">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-slate-500">
             <div className="flex items-center gap-2">
@@ -2356,7 +3990,7 @@ export function QuizSession({
               <span className="text-slate-700">{typeLabelMap[currentQuestion.type]}</span>
             </div>
 
-            {!answered && (
+            {!answered && examMode !== 'exam' && (
               <div className="flex items-center gap-2">
                 {currentQuestion.type === 'pilihan_ganda' && (
                   <button
@@ -2394,6 +4028,16 @@ export function QuizSession({
 
           <VisualAidDiagram type={currentQuestion.visualAid} />
 
+          {currentQuestion.imageUrl && /^(https?:\/\/|\/assets\/)/i.test(currentQuestion.imageUrl) && (
+            <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-3">
+              <img
+                src={currentQuestion.imageUrl}
+                alt={`Ilustrasi soal ${currentQuestion.number}`}
+                className="max-h-72 w-full rounded-xl object-contain bg-white"
+              />
+            </div>
+          )}
+
           <h2 className="mt-4 font-display text-xl sm:text-2xl font-bold text-slate-900 leading-snug">
             {currentQuestion.prompt}
           </h2>
@@ -2402,7 +4046,9 @@ export function QuizSession({
             <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 p-3.5 text-sm text-amber-900">
               <HelpCircle className="h-5 w-5 shrink-0 text-amber-600 mt-0.5" />
               <div>
-                <span className="font-bold">Petunjuk Kak Kiko: </span>
+                <span className="font-bold">
+                  {isSmp ? 'Petunjuk Sains: ' : 'Petunjuk Kak Kiko: '}
+                </span>
                 {currentQuestion.hint}
               </div>
             </div>
@@ -2417,7 +4063,9 @@ export function QuizSession({
                   const isRightOpt = opt.id === currentQuestion.correctOptionId;
 
                   let tileStyle =
-                    'border-slate-200 bg-white hover:border-sky-400 hover:bg-sky-50/40 text-slate-800';
+                    activeSessionRevealDeferred && isSelected
+                      ? 'border-sky-600 bg-sky-50 text-sky-950 ring-2 ring-sky-400/30'
+                      : 'border-slate-200 bg-white hover:border-sky-400 hover:bg-sky-50/40 text-slate-800';
                   if (answered) {
                     if (isRightOpt) {
                       tileStyle = 'border-emerald-500 bg-emerald-50 text-emerald-950';
@@ -2432,7 +4080,7 @@ export function QuizSession({
                     <button
                       key={opt.id}
                       type="button"
-                      disabled={answered || isHidden}
+                      disabled={(!activeSessionRevealDeferred && answered) || isHidden}
                       onClick={() => handleSelectSingle(opt.id)}
                       className={`min-h-[64px] rounded-2xl border-2 border-b-4 p-4 text-left flex items-center gap-3.5 transition active:translate-y-0.5 ${tileStyle} ${
                         isHidden ? 'opacity-20 pointer-events-none' : ''
@@ -2444,7 +4092,9 @@ export function QuizSession({
                             ? 'bg-emerald-600 text-white'
                             : answered && isSelected && !isRightOpt
                               ? 'bg-rose-600 text-white'
-                              : 'bg-slate-100 text-slate-700'
+                              : activeSessionRevealDeferred && isSelected
+                                ? 'bg-sky-600 text-white'
+                                : 'bg-slate-100 text-slate-700'
                         }`}
                       >
                         {opt.id}
@@ -2505,7 +4155,7 @@ export function QuizSession({
                     );
                   })}
                 </div>
-                {!answered && (
+                {!answered && !activeSessionRevealDeferred && (
                   <button
                     type="button"
                     disabled={selectedMulti.length === 0}
@@ -2527,7 +4177,9 @@ export function QuizSession({
                   const isPicked = selectedBool === value;
                   const isRight = currentQuestion.correctBoolean === value;
                   let style =
-                    'border-slate-200 bg-white hover:border-sky-400 hover:bg-sky-50/40 text-slate-800';
+                    activeSessionRevealDeferred && isPicked
+                      ? 'border-sky-600 bg-sky-50 text-sky-950 ring-2 ring-sky-400/30'
+                      : 'border-slate-200 bg-white hover:border-sky-400 hover:bg-sky-50/40 text-slate-800';
                   if (answered) {
                     if (isRight) style = 'border-emerald-500 bg-emerald-50 text-emerald-900';
                     else if (isPicked) style = 'border-rose-500 bg-rose-50 text-rose-900';
@@ -2538,7 +4190,7 @@ export function QuizSession({
                     <button
                       key={String(value)}
                       type="button"
-                      disabled={answered}
+                      disabled={!activeSessionRevealDeferred && answered}
                       onClick={() => handleSelectBool(value)}
                       className={`min-h-[84px] rounded-2xl border-2 border-b-4 p-5 flex items-center justify-center gap-3 font-display text-xl font-bold transition active:translate-y-0.5 ${style}`}
                     >
@@ -2640,7 +4292,7 @@ export function QuizSession({
                   </div>
                 </div>
 
-                {!answered && (
+                {!answered && !activeSessionRevealDeferred && (
                   <button
                     type="button"
                     disabled={Object.keys(matchedPairs).length < currentQuestion.pairs.length}
@@ -2661,14 +4313,20 @@ export function QuizSession({
                     inputMode={currentQuestion.inputMode || 'text'}
                     disabled={answered}
                     value={isianText}
-                    onChange={(e) => setIsianText(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setIsianText(val);
+                      if (activeSessionRevealDeferred && currentQuestion) {
+                        updateQuestionDraft(currentQuestion.id, { isianText: val });
+                      }
+                    }}
                     onKeyDown={(e) => {
-                      if (e.key === 'Enter' && !answered) handleSubmitIsian();
+                      if (e.key === 'Enter' && !answered && !activeSessionRevealDeferred) handleSubmitIsian();
                     }}
                     placeholder={currentQuestion.placeholder || 'Ketik jawabanmu...'}
                     className="flex-1 min-h-[54px] rounded-2xl border-2 border-slate-200 bg-white px-4 py-3 text-base font-bold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:border-sky-500 focus:outline-none disabled:bg-slate-50"
                   />
-                  {!answered && (
+                  {!answered && !activeSessionRevealDeferred && (
                     <button
                       type="button"
                       disabled={!isianText.trim()}
@@ -2708,12 +4366,18 @@ export function QuizSession({
                   rows={3}
                   disabled={answered}
                   value={uraianText}
-                  onChange={(e) => setUraianText(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setUraianText(val);
+                    if (activeSessionRevealDeferred && currentQuestion) {
+                      updateQuestionDraft(currentQuestion.id, { uraianText: val });
+                    }
+                  }}
                   placeholder="Tuliskan jawaban atau langkahmu di sini (boleh singkat)..."
                   className="w-full rounded-2xl border-2 border-slate-200 bg-white p-4 text-base text-slate-900 placeholder:text-slate-400 focus:border-sky-500 focus:outline-none disabled:bg-slate-50"
                 />
 
-                {!uraianRevealed && !answered && (
+                {!uraianRevealed && !answered && !activeSessionRevealDeferred && (
                   <button
                     type="button"
                     onClick={() => {
@@ -2807,9 +4471,11 @@ export function QuizSession({
                           <>
                             <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
                             <span>
-                              {isSundayEvent
+                              {effectiveIsSundayEvent
                                 ? `Benar! (+${getSundayStageBlueprint(selectedLevelId).coinPerCorrect} Koin Minggu · 0 XP)`
-                                : `Benar! (+${lastPointsEarned * 10} XP · +5 Koin)`}
+                                : effectiveIsFridayMission
+                                  ? 'Benar! (Misi Jum’at · 0 XP)'
+                                  : `Benar! (+${lastPointsEarned * 10} XP · +5 Koin)`}
                             </span>
                           </>
                         ) : (
@@ -2861,6 +4527,20 @@ export function QuizSession({
                         </p>
                       )}
                     </div>
+
+                    {currentQuestion.videoScene && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sfx.playTap();
+                          setShowVideoModal(true);
+                        }}
+                        className="mt-3 w-full sm:w-auto min-h-[44px] rounded-xl bg-gradient-to-r from-indigo-600 via-sky-600 to-cyan-600 border-b-4 border-indigo-900 px-4 py-2 font-display text-xs sm:text-sm font-bold text-white shadow-sm hover:brightness-105 active:translate-y-0.5 transition inline-flex items-center justify-center gap-2"
+                      >
+                        <Play className="h-4 w-4 fill-white shrink-0" />
+                        <span>Tonton Video Animasi Penjelasan 3D</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -2883,8 +4563,167 @@ export function QuizSession({
               </div>
             );
           })()}
+          {activeSessionRevealDeferred && (
+            <div className="mt-6 pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={currentIndex === 0}
+                  onClick={() => goToQuestionIndex(currentIndex - 1)}
+                  className="min-h-[44px] rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-40 inline-flex items-center gap-1.5"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>Sebelumnya</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleFlagCurrentQuestion}
+                  className={`min-h-[44px] rounded-xl border px-3.5 py-2 text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition ${
+                    isCurrentFlagged
+                      ? 'border-amber-400 bg-amber-100 text-amber-900'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <Flag className="h-4 w-4" />
+                  <span>{isCurrentFlagged ? 'Ditandai Ragu' : 'Ragu-ragu'}</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleNextQuestion}
+                className={`min-h-[46px] rounded-xl ${
+                  currentIndex + 1 < activeQuestions.length
+                    ? subject.accentBgClass
+                    : 'bg-emerald-600'
+                } border-b-4 border-black/25 px-5 py-2 font-display text-xs sm:text-sm font-bold text-white inline-flex items-center gap-1.5 hover:brightness-105`}
+              >
+                <span>
+                  {currentIndex + 1 < activeQuestions.length
+                    ? 'Soal Berikutnya'
+                    : 'Kumpulkan & Nilai'}
+                </span>
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          )}
         </div>
       </main>
+
+      {showExitConfirmModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Konfirmasi Keluar Sesi"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="font-display text-lg font-bold text-slate-900">
+                  Keluar dari Sesi Sekarang?
+                </h3>
+                <p className="mt-1 text-xs sm:text-sm text-slate-600">
+                  Progres sesi ini belum dikirim ke server. Jika keluar, jawaban sesi ini akan direset.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowExitConfirmModal(false)}
+                className="min-h-[42px] rounded-xl bg-sky-600 border-b-4 border-sky-800 px-4 py-2 text-xs sm:text-sm font-bold text-white hover:bg-sky-500"
+              >
+                Lanjutkan Mengerjakan
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  clearQuizDraft();
+                  setShowExitConfirmModal(false);
+                  setStage('START');
+                }}
+                className="min-h-[42px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Keluar ke Peta
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showExamSubmitModal && (() => {
+        const totalCount = activeQuestions.length;
+        const unansweredCount = Math.max(0, totalCount - deferredAnsweredCount);
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-sm"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Konfirmasi Kumpulkan Jawaban"
+          >
+            <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
+              <h3 className="font-display text-lg sm:text-xl font-bold text-slate-900">
+                Kumpulkan &amp; Nilai Sekarang?
+              </h3>
+              <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-2.5">
+                  <div className="font-mono text-lg font-bold text-emerald-700">
+                    {deferredAnsweredCount}
+                  </div>
+                  <div className="font-semibold text-emerald-900">Dijawab</div>
+                </div>
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-2.5">
+                  <div className="font-mono text-lg font-bold text-amber-700">
+                    {flaggedQuestionIds.length}
+                  </div>
+                  <div className="font-semibold text-amber-900">Ragu-ragu</div>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5">
+                  <div className="font-mono text-lg font-bold text-slate-700">
+                    {unansweredCount}
+                  </div>
+                  <div className="font-semibold text-slate-700">Kosong</div>
+                </div>
+              </div>
+              {(unansweredCount > 0 || flaggedQuestionIds.length > 0) && (
+                <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-950">
+                  Masih ada {unansweredCount} soal kosong dan {flaggedQuestionIds.length} soal ditandai ragu-ragu. Kamu masih bisa memeriksa ulang sebelum nilai dikunci.
+                </div>
+              )}
+              <div className="flex flex-wrap justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowExamSubmitModal(false)}
+                  className="min-h-[44px] rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-50"
+                >
+                  Periksa Kembali
+                </button>
+                <button
+                  type="button"
+                  onClick={batchGradeAndFinishDeferred}
+                  className="min-h-[44px] rounded-xl bg-emerald-600 border-b-4 border-emerald-800 px-4 py-2 font-display text-xs sm:text-sm font-bold text-white hover:bg-emerald-500"
+                >
+                  Ya, Kumpulkan Sekarang
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {currentQuestion && (
+        <InteractiveVideoExplanationModal
+          open={showVideoModal}
+          question={currentQuestion}
+          selectedLabel={lastSelectedSummary}
+          isCorrect={lastCorrect}
+          onClose={() => setShowVideoModal(false)}
+        />
+      )}
     </div>
   );
 }

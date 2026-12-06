@@ -1,6 +1,223 @@
-# Changelog · Arena SUKMA4
+# Changelog · ARENA SUKMA
 
-Seluruh catatan pembaruan, perbaikan bug, dan penambahan fitur pada aplikasi **Arena SUKMA4 · Petualangan Kisi-Kisi Kelas 4 SD/MI** dicatat secara kronologis pada dokumen ini.
+Seluruh catatan pembaruan, perbaikan bug, dan penambahan fitur pada aplikasi **ARENA SUKMA · THE LEARNING ADVENTURE** (termasuk track **ARENA SAINS · OSN IPA SMP**) dicatat secara kronologis pada dokumen ini.
+
+---
+
+## [v.0.11.5-Release] — 2026-12-06
+
+### Fixed
+- **Posisi Tengah Avatar 3D & Pijakan Ground Courtyard (`GameLobbyStage.tsx`, `RobloxAvatar3D.tsx`)**:
+  - Memosisikan karakter 3D, label `SUKMA WORLD` / `SCIENCE WORLD 3D`, dan tombol **`Jelajahi Sekarang`** tepat di tengah horizontal panggung Beranda desktop/tablet dengan gelembung sapaan di kiri atas dan panel ringkas **`Misi Harian`** di sisi kanan.
+  - Menghilangkan piringan mengambang putih/krem pada `transparentStage`, menggantinya dengan bayangan kontak halus di lantai batu kastil serta penyesuaian jarak kamera agar sepatu karakter menapak rapi di pelataran utama baik dengan maupun tanpa PET pendamping.
+- **Menu Bawah 5 Tombol & Highlight Eksklusif `Hadiah Utama` (`GameLobbyChrome.tsx`, `StudentArena.tsx`)**:
+  - Merapikan bilah navigasi bawah menjadi tepat 5 menu (**Beranda**, **Mini Game**, **Hadiah Utama**, **Studio & Shop**, **Leaderboard**) serta memindahkan **`Panduan & Tur Interaktif`** ke menu **Pengaturan**.
+  - Menyelaraskan bilah footer `GameBottomDock` secara penuh di dalam bingkai desktop/tablet dan menghapus highlight kotak pada tombol **Beranda** agar hanya tombol tengah **Hadiah Utama / Hadiah** yang tampil menonjol.
+- **Responsivitas Lintas Perangkat (HP, Foldable, iPad, Laptop/PC) & HUD (`GameLobbyChrome.tsx`, `LiveActivityTicker.tsx`, `RobloxAvatar3D.tsx`, `StudentPersonalProfile.tsx`, `AchievementBadges.tsx`)**:
+  - Memisahkan posisi badge `#rank` (`-left-2`) dan `Lv.` (`-right-2`) pada `RobloxAvatarSnapshot` agar tidak bertabrakan pada kartu profil mobile.
+  - Menyesuaikan lebar fleksibel identitas dan label tombol `GameTopHud` pada rentang `768px–840px` (iPad Portrait & Foldable Unfolded), menggeser `LiveActivityTicker` ke bawah header HUD (`md:top-[170px]`), serta memverifikasi *horizontal overflow* `0px` di seluruh ukuran layar (`docs/screenshots/home-*.png`).
+  - Memulihkan utilitas penulisan JSON atomik `server/atomicFs.ts` agar server Express + Vite berjalan normal di port `3000`.
+
+---
+
+## [v.0.11.4-Phase6] — 2026-12-05
+
+### Security & Fixed
+- **Penutupan Kebocoran Field Rahasia di `PATCH /api/parent/students/:id` (`server.ts`)**: Menyaring daftar `parentStudents` berdasarkan peran aktor dan menerapkan `stripSecretStudentFields` agar `lockToken`, `recoveryPinHash`, dan `recoveryPinSalt` tidak pernah dikirim ke klien.
+- **Cleanup Resource Unmount WebGL (`RobloxPodium3D.tsx`)**: Memastikan seluruh objek panggung podium didisposisi bersih saat unmount.
+
+---
+
+## [v.0.11.3] — 2026-12-05
+
+### Added
+- **Upgrade Karakter 3D Roblox R15 Putra & Putri + 13 Item Toko Koin Baru**: Menambahkan mode karakter Putra & Putri, detail wajah kanvas `512×512`, rok 3D, gaya rambut berlapis, dan 13 item aksesoris/kostum/sayap baru di `SHOP_CATALOG` & `server.ts`.
+
+### Fixed
+- **Panggung Avatar Lobi & Hapus Teks Aturan Poin di Leaderboard**: Merapatkan posisi PET pendamping, auto-zoom kamera untuk PET terbang/sayap lebar, dan menyederhanakan subjudul `SubjectLeaderboard.tsx`.
+
+---
+
+## [v.0.11.2] — 2026-12-05
+
+### Added
+- **PIN Login Siswa (`4–6 digit`), Onboarding Jenjang Wajib, Tur Interaktif 6 Langkah & Arsip Event Selesai (`FinishedEventsSection.tsx`)**.
+
+### Fixed
+- **Deduplikasi Notifikasi Live (`useLiveActivityTicker.ts`) & Tombol Tutup Popup Event Mingguan (`SundayPromoModal.tsx`)**.
+
+---
+
+## [v.0.11.1] — 2026-12-05
+
+### Added
+- **PIN Pemulihan Akun Siswa (`scryptSync`), Banked Overflow XP Pasca-Lv.15 (`XP Ditahan`), serta Edit & Hapus Paket Soal Portal Guru**.
+
+### Fixed
+- **Penyimpanan Atomik, CORS Allowlist, Token Portal Memori JS & Pembatasan Kuota Firestore**.
+
+---
+
+## [v.0.11.0-Phase5] — 2026-12-05
+
+### Added
+- **Arsitektur RBAC 3 Peran (`Parent`, `Teacher`, `Admin`), Google Login Portal, Studio Materi & Bank Soal 6 Tipe, serta Dry-Run Impor/Ekspor CSV/JSON (`server/rbac.ts`, `server/portalRoutes.ts`, `server/cmsValidation.ts`)**.
+
+---
+
+## [v.0.10.0-Phase4] — 2026-12-03
+
+### Added
+- **Character Studio 360°, Pusat Prestasi & Hadiah 4 Tab (`RewardsGiftModal.tsx`), Podium 2.5D Fallback, serta Idempotency Transaksi Toko (`clientTxId`)**.
+
+---
+
+## [v.0.9.0-Phase3] — 2026-12-03
+
+### Added
+- **4 Mode Quiz & Exam Arena (`practice`, `challenge`, `exam`, `event`), Cadangan Draft Sesi (`sessionStorage`) & Antrean Sinkronisasi Idempoten (`pendingSyncQueue.ts`)**.
+
+---
+
+## [v.0.11.5-Release] — 2026-12-06
+
+### Fixed
+- **Posisi Tengah Avatar 3D & Pijakan Ground Courtyard (`GameLobbyStage.tsx`, `RobloxAvatar3D.tsx`)**:
+  - Memosisikan karakter 3D, label `SUKMA WORLD` / `SCIENCE WORLD 3D`, dan tombol **`Jelajahi Sekarang`** tepat di tengah horizontal panggung Beranda desktop/tablet dengan gelembung sapaan di kiri atas dan panel ringkas **`Misi Harian`** di sisi kanan.
+  - Menghilangkan piringan mengambang putih/krem pada `transparentStage`, menggantinya dengan bayangan kontak halus di lantai batu kastil serta penyesuaian jarak kamera agar sepatu karakter menapak rapi di pelataran utama baik dengan maupun tanpa PET pendamping.
+- **Menu Bawah 5 Tombol & Highlight Eksklusif `Hadiah Utama` (`GameLobbyChrome.tsx`, `StudentArena.tsx`)**:
+  - Merapikan bilah navigasi bawah menjadi tepat 5 menu (**Beranda**, **Mini Game**, **Hadiah Utama**, **Studio & Shop**, **Leaderboard**) serta memindahkan **`Panduan & Tur Interaktif`** ke menu **Pengaturan**.
+  - Menyelaraskan bilah footer `GameBottomDock` secara penuh di dalam bingkai desktop/tablet dan menghapus highlight kotak pada tombol **Beranda** agar hanya tombol tengah **Hadiah Utama / Hadiah** yang tampil menonjol.
+- **Responsivitas Lintas Perangkat (HP, Foldable, iPad, Laptop/PC) & HUD (`GameLobbyChrome.tsx`, `LiveActivityTicker.tsx`, `RobloxAvatar3D.tsx`, `StudentPersonalProfile.tsx`, `AchievementBadges.tsx`)**:
+  - Memisahkan posisi badge `#rank` (`-left-2`) dan `Lv.` (`-right-2`) pada `RobloxAvatarSnapshot` agar tidak bertabrakan pada kartu profil mobile.
+  - Menyesuaikan lebar fleksibel identitas dan label tombol `GameTopHud` pada rentang `768px–840px` (iPad Portrait & Foldable Unfolded), menggeser `LiveActivityTicker` ke bawah header HUD (`md:top-[170px]`), serta memverifikasi *horizontal overflow* `0px` di seluruh ukuran layar (`docs/screenshots/home-*.png`).
+  - Memulihkan utilitas penulisan JSON atomik `server/atomicFs.ts` agar server Express + Vite berjalan normal di port `3000`.
+
+---
+
+## [v.0.11.4-Phase6] — 2026-12-05
+
+### Security & Fixed
+- **Penutupan Kebocoran Field Rahasia di `PATCH /api/parent/students/:id` (`server.ts`)**: Menyaring daftar `parentStudents` berdasarkan peran aktor dan menerapkan `stripSecretStudentFields` agar `lockToken`, `recoveryPinHash`, dan `recoveryPinSalt` tidak pernah dikirim ke klien.
+- **Cleanup Resource Unmount WebGL (`RobloxPodium3D.tsx`)**: Memastikan seluruh objek panggung podium didisposisi bersih saat unmount.
+
+---
+
+## [v.0.11.3] — 2026-12-05
+
+### Added
+- **Upgrade Karakter 3D Roblox R15 Putra & Putri + 13 Item Toko Koin Baru**: Menambahkan mode karakter Putra & Putri, detail wajah kanvas `512×512`, rok 3D, gaya rambut berlapis, dan 13 item aksesoris/kostum/sayap baru di `SHOP_CATALOG` & `server.ts`.
+
+### Fixed
+- **Panggung Avatar Lobi & Hapus Teks Aturan Poin di Leaderboard**: Merapatkan posisi PET pendamping, auto-zoom kamera untuk PET terbang/sayap lebar, dan menyederhanakan subjudul `SubjectLeaderboard.tsx`.
+
+---
+
+## [v.0.11.2] — 2026-12-05
+
+### Added
+- **PIN Login Siswa (`4–6 digit`), Onboarding Jenjang Wajib, Tur Interaktif 6 Langkah & Arsip Event Selesai (`FinishedEventsSection.tsx`)**.
+
+### Fixed
+- **Deduplikasi Notifikasi Live (`useLiveActivityTicker.ts`) & Tombol Tutup Popup Event Mingguan (`SundayPromoModal.tsx`)**.
+
+---
+
+## [v.0.11.1] — 2026-12-05
+
+### Added
+- **PIN Pemulihan Akun Siswa (`scryptSync`), Banked Overflow XP Pasca-Lv.15 (`XP Ditahan`), serta Edit & Hapus Paket Soal Portal Guru**.
+
+### Fixed
+- **Penyimpanan Atomik, CORS Allowlist, Token Portal Memori JS & Pembatasan Kuota Firestore**.
+
+---
+
+## [v.0.11.0-Phase5] — 2026-12-05
+
+### Added
+- **Arsitektur RBAC 3 Peran (`Parent`, `Teacher`, `Admin`), Google Login Portal, Studio Materi & Bank Soal 6 Tipe, serta Dry-Run Impor/Ekspor CSV/JSON (`server/rbac.ts`, `server/portalRoutes.ts`, `server/cmsValidation.ts`)**.
+
+---
+
+## [v.0.10.0-Phase4] — 2026-12-03
+
+### Added
+- **Character Studio 360°, Pusat Prestasi & Hadiah 4 Tab (`RewardsGiftModal.tsx`), Podium 2.5D Fallback, serta Idempotency Transaksi Toko (`clientTxId`)**.
+
+---
+
+## [v.0.9.0-Phase3] — 2026-12-03
+
+### Added
+- **4 Mode Quiz & Exam Arena (`practice`, `challenge`, `exam`, `event`), Cadangan Draft Sesi (`sessionStorage`) & Antrean Sinkronisasi Idempoten (`pendingSyncQueue.ts`)**.
+
+---
+
+## [v.0.8.0-Release] — 2026-12-02
+
+### Added
+- **Kompensasi Permintaan Maaf Server +1.000 Koin Gratis (`compensation-2026-12-01`)**:
+  - Menambahkan kompensasi otomatis sebesar **`+1.000 Koin Belajar Gratis`** kepada seluruh akun siswa terdaftar sebagai permohonan maaf atas kendala sinkronisasi server sebelumnya.
+  - Menampilkan modal pemberitahuan interaktif dan banner notifikasi di `StudentArena.tsx` (dengan tombol langsung ke Toko Avatar maupun lanjut belajar) lengkap dengan efek konfeti dan audio selebrasi saat siswa masuk ke lobi.
+  - Pencatatan menggunakan `claimedQuests['compensation-2026-12-01']` & `claimedQuestRewards['compensation-2026-12-01:sync_apology_1000']` sehingga kompatibel penuh dengan server JSON, Portable Passport, dan aturan keamanan Cloud Firestore.
+
+### Fixed
+- **Perbaikan Sinkronisasi Manual Cloud Firestore (`PERMISSION_DENIED`)**:
+  - Mengisolasi pembacaan `configs/global-parent-config` agar tidak terkena penolakan rule `list` pada koleksi `/configs` milik akun lain.
+  - Mengubah pembaruan dokumen `students`, `results`, `learning`, dan `configs` yang sudah ada di Cloud Firestore menggunakan **partial update (`batch.update` / `updateDoc`)** agar field immutable (`serverCreatedAt`, `createdAt`, `completedAt`, `ownerUid`) terjaga sesuai `firestore.rules`.
+  - Menambahkan pemecahan batch bertahap (*phased batch commits*) dan fallback penyimpanan per dokumen di `src/services/firebaseClient.ts` untuk keandalan maksimal saat sinkron manual.
+- **Perbaikan Race Condition Passport Awal & Cache Hadiah Misi**:
+  - Memperbaiki urutan bootstrap passport di `src/App.tsx` serta meneruskan `claimedQuestRewards` dari `localStorage` maupun API `/api/learning/state` agar status kompensasi dan hadiah misi langsung terbaca konsisten.
+  - Memperbarui Service Worker PWA ke `arena-sukma-shell-v9` (`public/sw.js`) dan memulihkan cadangan terpadu `backup-arena-sukma-2026-12-01.json`.
+
+---
+
+## [v.0.7.0-Release] — 2026-12-01
+
+### Added
+- **Platform Terpisah Kelas 8 SMP — `ARENA SAINS` (OSN IPA Tingkat Provinsi)**:
+  - **40 Soal Prediksi OSN IPA SMP (`src/data/smp8Science.ts`)**: Disusun interaktif dalam **4 Modul Berurutan** (`Biologi Sel & Genetika`, `Ekologi & Bioteknologi`, `Mekanika & Fluida`, `Listrik, Optik & Antariksa`, @10 soal) tanpa pembatasan hari (*sequential-only*), lengkap dengan fitur XP, Koin, Toko Avatar, Misi Harian/Mingguan, dan Misi Jum’at.
+  - **40 Video Animasi 3D Interaktif (`InteractiveVideoExplanationModal.tsx`)**: Setiap selesai menjawab soal SMP (benar maupun salah), siswa otomatis memperoleh pop-up simulasi animasi 3D isometrik ringan yang menjelaskan konsep & penyelesaian soalnya, lengkap dengan kontrol Putar/Jeda, Ulangi, suara narasi, dan tombol tutup sewaktu-waktu.
+  - **SUKMA World 3D & Academy Khusus SMP (`worldConfig.ts`, `SukmaAcademy.tsx`)**: 5 zona sains tematik (*BioCell Sanctuary, DNA & Eco Genome, Mechanics & Hydro Peak, Optics & Cosmos Spire, Science Duel Citadel*) dengan materi konsep SMP.
+  - **Kunci Jenjang Akademik (`gradeId` & `gradeLocked`)**: Seluruh siswa SD eksisting dikunci di `sd-4`, sedangkan pendaftar baru memilih jenjang saat onboarding dan terkunci pada jenjang pilihannya.
+- **Misi Mingguan Mystery Drop Hari Jum’at (`fridayDrop.ts` & `FridayDropMarquee.tsx`)**:
+  - Aktif setiap hari Jum’at (`00:00–23:59 WIB`) untuk jenjang SD & SMP; menyelesaikan 15 soal (Langka) atau 25 soal (Eksklusif) dengan nilai ≥ 60 langsung membuka item unggulan minggu tersebut secara gratis.
+- **Upgrade Pet Phoenix Air, Singa Emas Minggu Berkah & Podium Top 3**:
+  - Merancang ulang **Water Phoenix Pet (`av_pet_water_phoenix`)** bertema air dengan efek partikel gelombang air dinamis dan proporsi tubuh & sayap yang serasi.
+  - Menambahkan hadiah otomatis **Pet Singa Emas 3D (`av_pet_golden_lion`)** bersama `frame_sunday_champion` bagi penakluk 5/5 Pos Event Minggu (serta paket Minggu Genap: `av_emote_samba_juara` & `av_bg_palace_garden`).
+  - Menyesuaikan proporsi tinggi pedestal & skala avatar pada **Podium Top 3 (`RobloxPodium3D.tsx`)**.
+  - Memperbarui ikon launcher Android & PWA dengan desain puzzle terbaru berlatar transparan saat terpasang.
+
+### Fixed
+- **Normalisasi Koin Misi Harian/Mingguan & Penghapusan Bug Hilang Saat Refresh**:
+  - Menyimpan dan mengaudit bonus misi melalui `claimedQuestRewards` di `data/learning.json` agar saldo koin hasil klaim misi harian/mingguan (termasuk kasus Hafizah) tidak pernah hilang setelah refresh atau sinkronisasi.
+- **Auto-Sync Otomatis Saat Server Startup / Republish (`baseline 01 Desember 2026 · 16:00 WIB`)**:
+  - Mengintegrasikan sinkronisasi otomatis CSV (`rapor-belajar-kelas4-2026-11-30_e2979f15.csv`) dan seluruh snapshot backup JSON (`backup-arena-sukma-2026-12-01.json`) di startup `server.ts`.
+  - Menghapus akun `Alfian Alfarisi (0 XP)` dan akun uji coba `Test` secara permanen ke tombstone.
+
+---
+
+## [v.0.6.0-Release] — 2026-11-29
+
+### Added
+- **Transformasi Platform Edukasi 3D ARENA SUKMA (`THE LEARNING ADVENTURE`)**:
+  - **Identitas Resmi & Multi-Jenjang**: Mengadopsi identitas resmi **ARENA SUKMA** (*LEARN. PLAY. EXPLORE. ACHIEVE.* / *Belajar Lebih Seru, Raih Prestasi Lebih Tinggi!*) dengan dukungan jenjang **SD/MI (Kelas 1–6)**, **SMP/MTs (Kelas 7–9)**, dan **SMA/MA (Kelas 10–12)**.
+  - **SUKMA World 3D (`/dunia`)**: Peta dunia interaktif berbasis Three.js dengan 6 pulau tematik (*Math Kingdom, Literacy Forest, Science Galaxy, Culture Kingdom, Skill Arena, Exam Citadel*) serta fallback aman untuk perangkat non-WebGL.
+  - **SUKMA Academy (`/academy`)**: Pusat pembelajaran konsep per jenjang lengkap dengan poin ringkas, diagram visual SVG, contoh soal langkah demi langkah, dan sinkronisasi topik selesai (`/api/academy/progress`).
+  - **4 Mode Tantangan Arena Ujian (`QuizSession`)**: Pilihan **Practice Mode**, **Challenge Mode**, **Exam Simulation** (dengan *timer* otomatis), dan **Boss Challenge**, ditambah penggabungan soal kustom dari Studio Konten CMS.
+  - **Misi Harian & Mingguan (`quests.ts`)**: Sistem misi berhadiah koin ekstra dengan klaim tervalidasi server (`POST /api/students/:id/quests/claim`).
+  - **SUKMA Content Studio CMS (`#studio-cms` di `/pantau`)**: Editor konten bagi guru/orang tua untuk menambah bab belajar, soal kustom, jadwal ujian, dan konfigurasi tahun ajaran.
+- **Pembaruan Aturan & Hadiah Event Spesial Minggu (`/event-minggu`)**:
+  - **Syarat Wajib 6 Badge Mapel Utama**: Siswa wajib menuntaskan minimal **6 badge mata pelajaran utama** sebelum dapat membuka Event Minggu (divalidasi di UI & `HTTP 403` di server).
+  - **Hadiah Eksklusif Juara Minggu Berkah**: Menaklukkan Pos 5 Bos Event Minggu otomatis membuka lencana **`sunday-champion`** serta **Bingkai Profil Langka `Juara Minggu Berkah`** (*reward-only*, tidak diperjualbelikan di Toko Avatar).
+  - **Poster Promo Event Minggu (`SundayPromoModal`)**: Muncul saat siswa masuk ke lobi beranda; mengklik tombol tutup maupun poster langsung mengarahkan siswa ke halaman Event Minggu.
+  - **Countdown WIB & Diskon Level di Profil Anak**: Menampilkan hitung mundur WIB langsung serta tier diskon toko pribadi (`Lv.1–4: 10%`, `Lv.5–8: 25%`, `Lv.9–10+: 50%`) di `StudentPersonalProfile`.
+- **Onboarding & Misi Pertama Wajib (`OnboardingFlow`)**:
+  - Siswa baru dan akun Level 1 tanpa riwayat sesi diarahkan melalui alur pengenalan interaktif, merancang Avatar 3D awal, lalu dikunci pada pengerjaan misi pertamanya hingga tersimpan minimal 1 hasil kuis.
+
+### Changed
+- **Toko Avatar 3D (`CoinShopModal`)**: Seksi **"Gaya Dasar Avatar 3D (Gratis Kapan Saja)"** kini selalu tertutup secara *default* agar tampilan toko lebih ringkas dan rapi.
 
 ---
 
@@ -40,9 +257,9 @@ Seluruh catatan pembaruan, perbaikan bug, dan penambahan fitur pada aplikasi **A
 
 ### Changed
 - **Pembaruan Keseluruhan Ikon Launcher (Android + PWA + Web)**:
-  - Mengganti seluruh aset ikon dengan paket ikon resmi Arena SUKMA4: Master Icon `1024×1024`, Android Adaptive Foreground PNG (`drawable-nodpi/ic_launcher_foreground.png`), `colors.xml` (`#F2EDFF`), Adaptive & Round XML (`mipmap-anydpi-v26`), serta Legacy PNG `mdpi` hingga `xxxhdpi` di `app/src/main/res/`.
+  - Mengganti seluruh aset ikon dengan paket ikon resmi ARENA SUKMA: Master Icon `1024×1024`, Android Adaptive Foreground PNG (`drawable-nodpi/ic_launcher_foreground.png`), `colors.xml` (`#F2EDFF`), Adaptive & Round XML (`mipmap-anydpi-v26`), serta Legacy PNG `mdpi` hingga `xxxhdpi` di `app/src/main/res/`.
   - Memperbarui ikon web dan PWA (`favicon.ico` multi-ukuran 16/32/48, `favicon-16x16.png`, `favicon-32x32.png`, `apple-touch-icon.png` 180×180, `pwa-192x192.png`, `pwa-512x512.png`, `pwa-maskable-512x512.png`, dan `launcher-master-1024.png`).
-  - Memperbarui versi cache Service Worker (`arena-sukma4-shell-v3`) dan warna latar manifest PWA menjadi `#F2EDFF`.
+  - Memperbarui versi cache Service Worker dan warna latar manifest PWA menjadi `#F2EDFF`.
 
 ---
 

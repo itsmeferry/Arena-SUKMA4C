@@ -66,7 +66,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'name', 'usernameKey', 'ownerUid', 'coins', 'totalCoinsEarned',
           'shopDiscountSaved', 'totalXp', 'unlockedItems', 'equippedAccessory', 'equippedFrame',
-          'avatar3d', 'clearedLevels', 'achievements', 'createdAt',
+          'avatar3d', 'clearedLevels', 'achievements', 'gradeId', 'gradeLocked', 'createdAt',
           'serverCreatedAt', 'serverUpdatedAt'
         ])
         && isValidId(data.id)
@@ -84,9 +84,11 @@ service cloud.firestore {
         && data.equippedAccessory is string && data.equippedAccessory.size() >= 1 && data.equippedAccessory.size() <= 64
         && data.equippedFrame is string && data.equippedFrame.size() >= 1 && data.equippedFrame.size() <= 64
         && isValidAvatar3d(data.avatar3d)
-        && data.clearedLevels is map && data.clearedLevels.size() <= 20
+        && data.clearedLevels is map && data.clearedLevels.size() <= 30
         && data.achievements is list && data.achievements.size() <= 60
         && (data.achievements.size() == 0 || data.achievements[0] is string)
+        && (!('gradeId' in data) || (data.gradeId is string && data.gradeId.size() >= 3 && data.gradeId.size() <= 16 && data.gradeId.matches('^(sd|smp|sma)-\\d{1,2}$')))
+        && (!('gradeLocked' in data) || data.gradeLocked is bool)
         && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 40
         && data.serverCreatedAt is timestamp
         && data.serverUpdatedAt is timestamp;
@@ -144,6 +146,30 @@ service cloud.firestore {
         && data.serverUpdatedAt is timestamp;
     }
 
+    function isValidLearning(data, docId) {
+      return data.keys().hasAll([
+          'studentId', 'ownerUid', 'gradeLevel', 'completedTopics',
+          'claimedQuests', 'updatedAt', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && data.keys().hasOnly([
+          'studentId', 'ownerUid', 'gradeLevel', 'completedTopics',
+          'claimedQuests', 'claimedQuestRewards', 'updatedAt', 'serverCreatedAt', 'serverUpdatedAt'
+        ])
+        && isValidId(data.studentId)
+        && data.studentId == docId
+        && data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128
+        && (isAdmin() || data.ownerUid == request.auth.uid)
+        && data.gradeLevel is string && data.gradeLevel.size() >= 3 && data.gradeLevel.size() <= 16
+        && data.gradeLevel.matches('^(sd|smp|sma)-\\d{1,2}$')
+        && data.completedTopics is list && data.completedTopics.size() <= 300
+        && (data.completedTopics.size() == 0 || data.completedTopics[0] is string)
+        && data.claimedQuests is map && data.claimedQuests.size() <= 120
+        && (!('claimedQuestRewards' in data) || (data.claimedQuestRewards is map && data.claimedQuestRewards.size() <= 240))
+        && data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 40
+        && data.serverCreatedAt is timestamp
+        && data.serverUpdatedAt is timestamp;
+    }
+
     function isValidConfig(data) {
       return data.keys().hasAll([
           'ownerUid', 'parentName', 'targetScore', 'encouragementNote',
@@ -197,12 +223,12 @@ service cloud.firestore {
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'usernameKey', 'coins', 'totalCoinsEarned', 'shopDiscountSaved', 'totalXp',
             'unlockedItems', 'equippedAccessory', 'equippedFrame', 'avatar3d',
-            'clearedLevels', 'achievements', 'serverUpdatedAt'
+            'clearedLevels', 'achievements', 'gradeId', 'gradeLocked', 'serverUpdatedAt'
           ])) ||
           (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'usernameKey', 'coins', 'totalCoinsEarned', 'shopDiscountSaved', 'totalXp',
             'unlockedItems', 'equippedAccessory', 'equippedFrame', 'avatar3d',
-            'clearedLevels', 'achievements', 'serverUpdatedAt'
+            'clearedLevels', 'achievements', 'gradeId', 'gradeLocked', 'serverUpdatedAt'
           ]))
         );
 
@@ -248,6 +274,44 @@ service cloud.firestore {
         );
 
       allow delete: if isValidId(resultId)
+        && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+    }
+
+    // Collection: /learning/{studentId}
+    match /learning/{studentId} {
+      allow get: if isValidId(studentId)
+        && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+
+      allow list: if isAdmin()
+        || (isVerifiedUser() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(studentId)
+        && isValidLearning(incoming(), studentId)
+        && incoming().serverCreatedAt == request.time
+        && incoming().serverUpdatedAt == request.time
+        && (
+          exists(/databases/$(database)/documents/students/$(studentId)) ||
+          existsAfter(/databases/$(database)/documents/students/$(studentId))
+        );
+
+      allow update: if isVerifiedUser()
+        && isValidId(studentId)
+        && isValidLearning(incoming(), studentId)
+        && incoming().studentId == existing().studentId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().serverCreatedAt == existing().serverCreatedAt
+        && incoming().serverUpdatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'gradeLevel', 'completedTopics', 'claimedQuests', 'claimedQuestRewards', 'updatedAt', 'serverUpdatedAt'
+          ])) ||
+          (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'gradeLevel', 'completedTopics', 'claimedQuests', 'claimedQuestRewards', 'updatedAt', 'serverUpdatedAt'
+          ]))
+        );
+
+      allow delete: if isValidId(studentId)
         && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
     }
 

@@ -14,14 +14,24 @@ import {
   getDocFromServer,
   getDocs,
   getFirestore,
+  limit,
   query,
   serverTimestamp,
+  setDoc,
+  updateDoc,
   where,
   writeBatch,
   type Timestamp,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { SHOP_CATALOG, resolveStudentAvatar3d } from '../data/shopCatalog';
+import {
+  SUNDAY_EVEN_WEEK_REWARD_IDS,
+  SUNDAY_EVENT_ACHIEVEMENT_ID,
+  SUNDAY_EVENT_ID,
+  getEarnedSundayRewardBundles,
+} from '../data/sundayEvent';
+import type { LearningProgressStore, StudentLearningProgress } from '../types/platform';
 import type {
   Avatar3DConfig,
   FrameId,
@@ -31,7 +41,12 @@ import type {
   StudentProfile,
   SubjectId,
 } from '../types/quiz';
-import { computeFairSubjectXpSummary } from '../utils/leveling';
+import {
+  computeFairSubjectXpSummary,
+  normalizeStudentAttemptsFairXpAndCoins,
+} from '../utils/leveling';
+import { computeClaimedQuestCoins } from '../utils/quests';
+import { isDeveloperStudent } from '../utils/developer';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -168,7 +183,7 @@ function sanitizeAvatarMap(name: string, av?: Partial<Avatar3DConfig> | null) {
 function sanitizeClearedLevels(raw?: Record<string, string[]> | null): Record<string, string[]> {
   const out: Record<string, string[]> = {};
   if (!raw || typeof raw !== 'object') return out;
-  for (const [subId, arr] of Object.entries(raw).slice(0, 20)) {
+  for (const [subId, arr] of Object.entries(raw).slice(0, 30)) {
     if (!Array.isArray(arr)) continue;
     out[subId.slice(0, 40)] = Array.from(new Set(arr.map((x) => clampStr(x, 32, 'pos-1'))));
   }
@@ -221,11 +236,13 @@ export async function deleteStudentFromFirestore(
   const adminMode = isAdminEmail(user.email);
   const safeId = sanitizeSafeId(studentId, 'stu');
   const targetKey = studentName ? studentName.trim().toLowerCase() : '';
-  const docsToDelete: Array<{ col: 'students' | 'results'; id: string }> = [];
+  const docsToDelete: Array<{ col: 'students' | 'results' | 'learning'; id: string }> = [];
 
   try {
     const stuRef = collection(db, 'students');
-    const stuQuery = adminMode ? stuRef : query(stuRef, where('ownerUid', '==', user.uid));
+    const stuQuery = adminMode
+      ? query(stuRef, limit(250))
+      : query(stuRef, where('ownerUid', '==', user.uid), limit(250));
     const stuSnap = await getDocs(stuQuery);
     stuSnap.forEach((docSnap) => {
       const raw = docSnap.data();
@@ -233,11 +250,14 @@ export async function deleteStudentFromFirestore(
       const rawKey = String(raw?.name || raw?.usernameKey || '').trim().toLowerCase();
       if (rawId === safeId || docSnap.id === safeId || (targetKey && rawKey === targetKey)) {
         docsToDelete.push({ col: 'students', id: docSnap.id });
+        docsToDelete.push({ col: 'learning', id: docSnap.id });
       }
     });
 
     const resRef = collection(db, 'results');
-    const resQuery = adminMode ? resRef : query(resRef, where('ownerUid', '==', user.uid));
+    const resQuery = adminMode
+      ? query(resRef, limit(600))
+      : query(resRef, where('ownerUid', '==', user.uid), limit(600));
     const resSnap = await getDocs(resQuery);
     resSnap.forEach((docSnap) => {
       const raw = docSnap.data();
@@ -258,6 +278,7 @@ export async function deleteStudentFromFirestore(
     }
     if (docsToDelete.length === 0) {
       await deleteDoc(doc(db, 'students', safeId)).catch(() => {});
+      await deleteDoc(doc(db, 'learning', safeId)).catch(() => {});
     }
   } catch {
     // non-fatal best-effort Firestore delete
@@ -268,6 +289,7 @@ export interface CloudSyncPayload {
   localStudents: StudentProfile[];
   localResults: QuizResultRecord[];
   localConfig: ParentConfig;
+  localLearning?: LearningProgressStore;
   deletedUsernames?: string[];
 }
 
@@ -275,6 +297,7 @@ export interface CloudSyncResult {
   pulledStudents: StudentProfile[];
   pulledResults: QuizResultRecord[];
   pulledConfig: ParentConfig | null;
+  pulledLearning: Record<string, StudentLearningProgress>;
   pushedStudentsCount: number;
   pushedResultsCount: number;
   syncedAt: string;
@@ -294,10 +317,76 @@ interface ExistingCloudResultMeta {
   data: QuizResultRecord;
 }
 
+interface ExistingCloudLearningMeta {
+  ownerUid: string;
+  serverCreatedAt: Timestamp;
+  data: StudentLearningProgress;
+}
+
 interface ExistingCloudConfigMeta {
   ownerUid: string;
   serverCreatedAt: Timestamp;
   data: ParentConfig;
+}
+
+function mergeClientLearningProgress(
+  base?: StudentLearningProgress | null,
+  extra?: StudentLearningProgress | null,
+  fallbackGrade: string = 'sd-4',
+): StudentLearningProgress {
+  const completedTopics = Array.from(
+    new Set([
+      ...(Array.isArray(base?.completedTopics) ? base!.completedTopics.map(String) : []),
+      ...(Array.isArray(extra?.completedTopics) ? extra!.completedTopics.map(String) : []),
+    ]),
+  ).slice(0, 300);
+
+  const claimedQuests: Record<string, string[]> = {};
+  for (const src of [base?.claimedQuests, extra?.claimedQuests]) {
+    if (!src || typeof src !== 'object') continue;
+    for (const [cycle, list] of Object.entries(src)) {
+      if (!Array.isArray(list)) continue;
+      claimedQuests[cycle.slice(0, 40)] = Array.from(
+        new Set([...(claimedQuests[cycle.slice(0, 40)] || []), ...list.map(String)]),
+      ).slice(0, 30);
+    }
+  }
+
+  const claimedQuestRewards: Record<string, number> = {
+    ...(base?.claimedQuestRewards && typeof base.claimedQuestRewards === 'object'
+      ? base.claimedQuestRewards
+      : {}),
+  };
+  if (extra?.claimedQuestRewards && typeof extra.claimedQuestRewards === 'object') {
+    for (const [k, v] of Object.entries(extra.claimedQuestRewards)) {
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+        claimedQuestRewards[k.slice(0, 64)] = Math.max(
+          claimedQuestRewards[k.slice(0, 64)] || 0,
+          Math.round(v),
+        );
+      }
+    }
+  }
+
+  const baseTs = base?.updatedAt ? Date.parse(base.updatedAt) : 0;
+  const extraTs = extra?.updatedAt ? Date.parse(extra.updatedAt) : 0;
+  const updatedAt =
+    extraTs > baseTs && extra?.updatedAt
+      ? extra.updatedAt
+      : base?.updatedAt || extra?.updatedAt || new Date().toISOString();
+
+  const rawGrade =
+    (typeof base?.gradeLevel === 'string' && /^(sd|smp|sma)-\d{1,2}$/.test(base.gradeLevel) && base.gradeLevel) ||
+    (typeof extra?.gradeLevel === 'string' && /^(sd|smp|sma)-\d{1,2}$/.test(extra.gradeLevel) && extra.gradeLevel) ||
+    fallbackGrade;
+
+  return {
+    gradeLevel: rawGrade,
+    completedTopics,
+    claimedQuests,
+    ...(Object.keys(claimedQuestRewards).length > 0 ? { claimedQuestRewards } : {}),
+    updatedAt: clampStr(updatedAt, 40, new Date().toISOString()),
+  };
 }
 
 export async function syncWorkspaceWithFirestore(
@@ -319,21 +408,29 @@ export async function syncWorkspaceWithFirestore(
   );
   const existingStudentsMap = new Map<string, ExistingCloudStudentMeta>();
   const existingResultsMap = new Map<string, ExistingCloudResultMeta>();
-  const cloudDeletes: Array<{ collectionName: 'students' | 'results'; docId: string }> = [];
+  const existingLearningMap = new Map<string, ExistingCloudLearningMeta>();
+  const cloudDeletes: Array<{ collectionName: 'students' | 'results' | 'learning'; docId: string }> = [];
   let existingConfigMeta: ExistingCloudConfigMeta | null = null;
+  let pulledConfigMeta: ExistingCloudConfigMeta | null = null;
 
   // 1. Read existing students (and collect tombstoned deletions)
   try {
     const stuRef = collection(db, 'students');
-    const stuQuery = adminMode ? stuRef : query(stuRef, where('ownerUid', '==', user.uid));
+    const stuQuery = adminMode
+      ? query(stuRef, limit(250))
+      : query(stuRef, where('ownerUid', '==', user.uid), limit(250));
     const snap = await getDocs(stuQuery);
     snap.forEach((docSnap) => {
       const raw = docSnap.data();
       if (!raw || typeof raw.name !== 'string') return;
+      if (isDeveloperStudent({ id: String(raw.id || docSnap.id), name: String(raw.name) })) {
+        return;
+      }
       const nameKey = String(raw.name).trim().toLowerCase();
       if (deletedSet.has(nameKey)) {
         if (adminMode || raw.ownerUid === user.uid) {
           cloudDeletes.push({ collectionName: 'students', docId: docSnap.id });
+          cloudDeletes.push({ collectionName: 'learning', docId: docSnap.id });
         }
         return;
       }
@@ -351,6 +448,11 @@ export async function syncWorkspaceWithFirestore(
         clearedLevels:
           raw.clearedLevels && typeof raw.clearedLevels === 'object' ? raw.clearedLevels : {},
         achievements: Array.isArray(raw.achievements) ? raw.achievements.map(String) : [],
+        gradeId:
+          typeof raw.gradeId === 'string' && /^(sd|smp|sma)-\d{1,2}$/.test(raw.gradeId)
+            ? raw.gradeId
+            : 'sd-4',
+        gradeLocked: typeof raw.gradeLocked === 'boolean' ? raw.gradeLocked : true,
         createdAt: String(raw.createdAt || new Date().toISOString()),
       };
       if (raw.serverCreatedAt) {
@@ -369,11 +471,21 @@ export async function syncWorkspaceWithFirestore(
   // 2. Read existing results (and collect tombstoned deletions)
   try {
     const resRef = collection(db, 'results');
-    const resQuery = adminMode ? resRef : query(resRef, where('ownerUid', '==', user.uid));
+    const resQuery = adminMode
+      ? query(resRef, limit(600))
+      : query(resRef, where('ownerUid', '==', user.uid), limit(600));
     const snap = await getDocs(resQuery);
     snap.forEach((docSnap) => {
       const raw = docSnap.data();
       if (!raw || typeof raw.studentName !== 'string') return;
+      if (
+        isDeveloperStudent({
+          id: String(raw.studentId || ''),
+          studentName: String(raw.studentName),
+        })
+      ) {
+        return;
+      }
       const nameKey = String(raw.studentName).trim().toLowerCase();
       if (deletedSet.has(nameKey)) {
         if (adminMode || raw.ownerUid === user.uid) {
@@ -433,18 +545,63 @@ export async function syncWorkspaceWithFirestore(
     handleFirestoreError(error, OperationType.LIST, 'results');
   }
 
-  // 3. Read existing config
+  // 2b. Read existing learning progress (Academy + claimed mission quests)
+  try {
+    const learnRef = collection(db, 'learning');
+    const learnQuery = adminMode
+      ? query(learnRef, limit(250))
+      : query(learnRef, where('ownerUid', '==', user.uid), limit(250));
+    const snap = await getDocs(learnQuery);
+    snap.forEach((docSnap) => {
+      const raw = docSnap.data();
+      if (!raw) return;
+      const stuId = String(raw.studentId || docSnap.id);
+      if (isDeveloperStudent({ id: stuId })) return;
+      const bareNameKey = stuId.replace(/^stu-/, '').replace(/-/g, ' ').trim().toLowerCase();
+      if (deletedSet.has(bareNameKey) || deletedSet.has(stuId.toLowerCase())) {
+        if (adminMode || raw.ownerUid === user.uid) {
+          cloudDeletes.push({ collectionName: 'learning', docId: docSnap.id });
+        }
+        return;
+      }
+      if (!raw.serverCreatedAt) return;
+      const prog: StudentLearningProgress = {
+        gradeLevel:
+          typeof raw.gradeLevel === 'string' && /^(sd|smp|sma)-\d{1,2}$/.test(raw.gradeLevel)
+            ? raw.gradeLevel
+            : 'sd-4',
+        completedTopics: Array.isArray(raw.completedTopics) ? raw.completedTopics.map(String) : [],
+        claimedQuests:
+          raw.claimedQuests && typeof raw.claimedQuests === 'object'
+            ? (raw.claimedQuests as Record<string, string[]>)
+            : {},
+        ...(raw.claimedQuestRewards && typeof raw.claimedQuestRewards === 'object'
+          ? { claimedQuestRewards: raw.claimedQuestRewards as Record<string, number> }
+          : {}),
+        updatedAt: String(raw.updatedAt || new Date().toISOString()),
+      };
+      existingLearningMap.set(stuId, {
+        ownerUid: String(raw.ownerUid || user.uid),
+        serverCreatedAt: raw.serverCreatedAt as Timestamp,
+        data: prog,
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'learning');
+  }
+
+  // 3. Read existing config (only match docSnap.id === configDocId for update target)
   const configDocId = adminMode ? 'global-parent-config' : sanitizeSafeId(`cfg-${user.uid}`, 'cfg');
-  let resolvedConfigMeta: ExistingCloudConfigMeta | null = null;
   try {
     const cfgRef = collection(db, 'configs');
-    const cfgQuery = adminMode ? cfgRef : query(cfgRef, where('ownerUid', '==', user.uid));
+    const cfgQuery = adminMode
+      ? query(cfgRef, limit(25))
+      : query(cfgRef, where('ownerUid', '==', user.uid), limit(25));
     const snap = await getDocs(cfgQuery);
     for (const docSnap of snap.docs) {
-      if (docSnap.id !== configDocId && resolvedConfigMeta) continue;
       const raw = docSnap.data();
       if (!raw || !raw.serverCreatedAt) continue;
-      resolvedConfigMeta = {
+      const meta: ExistingCloudConfigMeta = {
         ownerUid: String(raw.ownerUid || user.uid),
         serverCreatedAt: raw.serverCreatedAt as Timestamp,
         data: {
@@ -455,60 +612,108 @@ export async function syncWorkspaceWithFirestore(
             typeof raw.enforceSchedule === 'boolean' ? raw.enforceSchedule : true,
         },
       };
+      if (docSnap.id === configDocId) {
+        existingConfigMeta = meta;
+        pulledConfigMeta = meta;
+      } else if (!pulledConfigMeta) {
+        pulledConfigMeta = meta;
+      }
     }
-    existingConfigMeta = resolvedConfigMeta;
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'configs');
   }
 
   // 4. Prepare batched mutations (max 400 writes per batch so Firestore 500-op limit is respected)
   type PendingWrite = {
-    collectionName: 'students' | 'results' | 'configs';
+    collectionName: 'students' | 'results' | 'learning' | 'configs';
     docId: string;
     data: Record<string, unknown>;
-    opType: OperationType;
+    opType: OperationType.CREATE | OperationType.UPDATE;
   };
   const pendingWrites: PendingWrite[] = [];
 
-  // Map results by studentId/usernameKey for fair XP check
+  // Map results by studentId/usernameKey for fair XP & coin check (excluding Developer)
+  const publicLocalStudents = payload.localStudents.filter((s) => !isDeveloperStudent(s));
+  const publicLocalResults = payload.localResults.filter((r) => !isDeveloperStudent(r));
+
   const allCombinedResultsMap = new Map<string, QuizResultRecord>();
   existingResultsMap.forEach((meta) => allCombinedResultsMap.set(meta.data.id, meta.data));
-  for (const r of payload.localResults) {
+  for (const r of publicLocalResults) {
     if (!allCombinedResultsMap.has(r.id)) {
       allCombinedResultsMap.set(r.id, r);
     }
   }
   const combinedResults = Array.from(allCombinedResultsMap.values());
+  const validStudentIdsForResults = new Set<string>(existingStudentsMap.keys());
 
-  // Students writes (no lockToken, strictly sanitized, excluding tombstones)
-  for (const stu of payload.localStudents) {
+  // Students & learning writes (no lockToken, strictly sanitized, excluding tombstones & Developer)
+  for (const stu of publicLocalStudents) {
     const cleanName = clampStr(stu.name, 40, '');
     if (cleanName.length < 2) continue;
     if (deletedSet.has(cleanName.toLowerCase())) continue;
     const safeId = sanitizeSafeId(stu.id, 'stu');
+    validStudentIdsForResults.add(safeId);
     const existingMeta = existingStudentsMap.get(safeId);
+    const resolvedGradeId =
+      typeof stu.gradeId === 'string' && /^(sd|smp|sma)-\d{1,2}$/.test(stu.gradeId)
+        ? stu.gradeId
+        : existingMeta?.data.gradeId || 'sd-4';
+    const resolvedGradeLocked =
+      typeof stu.gradeLocked === 'boolean'
+        ? stu.gradeLocked
+        : existingMeta?.data.gradeLocked ?? true;
+
+    const mergedLearn = mergeClientLearningProgress(
+      payload.localLearning?.byStudentId?.[safeId],
+      existingLearningMap.get(safeId)?.data,
+      resolvedGradeId,
+    );
+    const claimedQuestCoins = computeClaimedQuestCoins(mergedLearn);
 
     const stuResults = combinedResults.filter(
       (r) =>
         r.studentId === safeId ||
         r.studentName.trim().toLowerCase() === cleanName.toLowerCase(),
     );
-    const fairXp =
+    const audit = normalizeStudentAttemptsFairXpAndCoins(stuResults);
+    const rawFairXp =
       stuResults.length > 0
-        ? computeFairSubjectXpSummary(stuResults).totalFairXp
-        : stu.totalXp || 0;
+        ? computeFairSubjectXpSummary(audit.normalizedAttempts).totalFairXp
+        : Math.max(stu.totalXp || 0, existingMeta?.data.totalXp || 0);
+    const fairXp = Math.max(rawFairXp, stuResults.length === 0 ? existingMeta?.data.totalXp || 0 : 0);
 
-    const mergedUnlocked = Array.from(
+    const mergedCleared = sanitizeClearedLevels({
+      ...(existingMeta?.data.clearedLevels || {}),
+      ...(stu.clearedLevels || {}),
+    });
+    const sundayRewardInfo = getEarnedSundayRewardBundles(
+      audit.normalizedAttempts,
+      mergedCleared[SUNDAY_EVENT_ID],
+    );
+
+    const rawMergedUnlocked = Array.from(
       new Set([
         ...(existingMeta?.data.unlockedItems || []),
         ...(stu.unlockedItems || []),
       ]),
+    );
+    const cleanedUnlocked = rawMergedUnlocked.filter(
+      (id) => sundayRewardInfo.hasEvenWeekClear || !SUNDAY_EVEN_WEEK_REWARD_IDS.includes(id),
+    );
+    const finalUnlocked = (
+      sundayRewardInfo.clearedAll
+        ? Array.from(new Set([...cleanedUnlocked, ...sundayRewardInfo.earnedItemIds]))
+        : cleanedUnlocked
     )
       .map((x) => clampStr(x, 64, 'item'))
       .slice(0, 120);
 
+    const quizFairCoins =
+      audit.normalizedAttempts.length > 0 ? audit.totalFairCoinsEarned : 0;
     const mergedTotalCoinsEarned = clampInt(
-      Math.max(stu.totalCoinsEarned || 0, existingMeta?.data.totalCoinsEarned || 0, stu.coins || 0),
+      audit.normalizedAttempts.length > 0 || claimedQuestCoins > 0
+        ? quizFairCoins + claimedQuestCoins
+        : Math.max(stu.totalCoinsEarned || 0, existingMeta?.data.totalCoinsEarned || 0, stu.coins || 0),
       0,
       1000000,
       0,
@@ -519,9 +724,9 @@ export async function syncWorkspaceWithFirestore(
       1000000,
       0,
     );
-    const spentCoins = computeUnlockedSpendCoins(mergedUnlocked, mergedDiscountSaved);
+    const spentCoins = computeUnlockedSpendCoins(finalUnlocked, mergedDiscountSaved);
     const fairCoins =
-      stuResults.length > 0 || spentCoins > 0
+      stuResults.length > 0 || claimedQuestCoins > 0 || spentCoins > 0
         ? Math.max(0, mergedTotalCoinsEarned - spentCoins)
         : Math.max(stu.coins || 0, existingMeta?.data.coins || 0);
 
@@ -535,88 +740,218 @@ export async function syncWorkspaceWithFirestore(
       stu.equippedFrame && stu.equippedFrame !== 'frame_default'
         ? stu.equippedFrame
         : existingMeta?.data.equippedFrame || stu.equippedFrame || 'frame_default';
+    const chosenAccessory =
+      stu.equippedAccessory && stu.equippedAccessory !== 'none'
+        ? stu.equippedAccessory
+        : existingMeta?.data.equippedAccessory || stu.equippedAccessory || 'none';
 
     const mergedAchievements = Array.from(
       new Set([
         ...(existingMeta?.data.achievements || []),
         ...(stu.achievements || []),
+        ...(sundayRewardInfo.clearedAll ? [SUNDAY_EVENT_ACHIEVEMENT_ID] : []),
       ]),
     )
       .map((x) => clampStr(x, 64, 'first-step'))
       .slice(0, 60);
 
-    const studentDocPayload: Record<string, unknown> = {
-      id: safeId,
+    const nextCoins = clampInt(fairCoins, 0, 1000000, 0);
+    const nextXp = clampInt(fairXp, 0, 100000, 0);
+    const nextAvatar = sanitizeAvatarMap(cleanName, chosenAvatar);
+    const nextAccessory = clampStr(chosenAccessory, 64, 'none');
+    const nextFrame = clampStr(chosenFrame, 64, 'frame_default');
+    const nextUsernameKey = clampStr(cleanName.toLowerCase(), 40, safeId);
+
+    const studentMutableFields: Record<string, unknown> = {
       name: cleanName,
-      usernameKey: clampStr(cleanName.toLowerCase(), 40, safeId),
-      ownerUid: existingMeta ? existingMeta.ownerUid : user.uid,
-      coins: clampInt(fairCoins, 0, 1000000, 0),
+      usernameKey: nextUsernameKey,
+      coins: nextCoins,
       totalCoinsEarned: mergedTotalCoinsEarned,
       shopDiscountSaved: mergedDiscountSaved,
-      totalXp: clampInt(fairXp, 0, 100000, 0),
-      unlockedItems: mergedUnlocked,
-      equippedAccessory: clampStr(stu.equippedAccessory || 'none', 64, 'none'),
-      equippedFrame: clampStr(chosenFrame, 64, 'frame_default'),
-      avatar3d: sanitizeAvatarMap(cleanName, chosenAvatar),
-      clearedLevels: sanitizeClearedLevels({
-        ...(existingMeta?.data.clearedLevels || {}),
-        ...(stu.clearedLevels || {}),
-      }),
+      totalXp: nextXp,
+      unlockedItems: finalUnlocked,
+      equippedAccessory: nextAccessory,
+      equippedFrame: nextFrame,
+      avatar3d: nextAvatar,
+      clearedLevels: mergedCleared,
       achievements: mergedAchievements,
-      createdAt: existingMeta
-        ? clampStr(existingMeta.createdAt, 40, new Date().toISOString())
-        : clampStr(stu.createdAt, 40, new Date().toISOString()),
-      serverCreatedAt: existingMeta ? existingMeta.serverCreatedAt : serverTimestamp(),
+      gradeId: resolvedGradeId,
+      gradeLocked: resolvedGradeLocked,
       serverUpdatedAt: serverTimestamp(),
     };
 
-    pendingWrites.push({
-      collectionName: 'students',
-      docId: safeId,
-      data: studentDocPayload,
-      opType: existingMeta ? OperationType.UPDATE : OperationType.CREATE,
-    });
+    if (existingMeta) {
+      const ex = existingMeta.data;
+      const isStudentSame =
+        ex.name === cleanName &&
+        ex.coins === nextCoins &&
+        ex.totalCoinsEarned === mergedTotalCoinsEarned &&
+        (ex.shopDiscountSaved || 0) === mergedDiscountSaved &&
+        ex.totalXp === nextXp &&
+        ex.equippedAccessory === nextAccessory &&
+        ex.equippedFrame === nextFrame &&
+        (ex.gradeId || 'sd-4') === resolvedGradeId &&
+        (ex.gradeLocked ?? true) === resolvedGradeLocked &&
+        JSON.stringify(ex.unlockedItems || []) === JSON.stringify(finalUnlocked) &&
+        JSON.stringify(ex.achievements || []) === JSON.stringify(mergedAchievements) &&
+        JSON.stringify(ex.clearedLevels || {}) === JSON.stringify(mergedCleared) &&
+        JSON.stringify(ex.avatar3d || {}) === JSON.stringify(nextAvatar);
+
+      if (!isStudentSame) {
+        pendingWrites.push({
+          collectionName: 'students',
+          docId: safeId,
+          data: studentMutableFields,
+          opType: OperationType.UPDATE,
+        });
+      }
+    } else {
+      pendingWrites.push({
+        collectionName: 'students',
+        docId: safeId,
+        data: {
+          id: safeId,
+          ownerUid: user.uid,
+          ...studentMutableFields,
+          createdAt: clampStr(stu.createdAt, 40, new Date().toISOString()),
+          serverCreatedAt: serverTimestamp(),
+        },
+        opType: OperationType.CREATE,
+      });
+    }
+
+    const existingLearnMeta = existingLearningMap.get(safeId);
+    const hasLearningData =
+      mergedLearn.completedTopics.length > 0 ||
+      Object.keys(mergedLearn.claimedQuests).length > 0 ||
+      Boolean(existingLearnMeta) ||
+      Boolean(payload.localLearning?.byStudentId?.[safeId]);
+
+    if (hasLearningData) {
+      const validGradeLevel = /^(sd|smp|sma)-\d{1,2}$/.test(mergedLearn.gradeLevel || '')
+        ? mergedLearn.gradeLevel
+        : resolvedGradeId;
+      const nextCompletedTopics = mergedLearn.completedTopics.slice(0, 300);
+      const learningMutableFields: Record<string, unknown> = {
+        gradeLevel: validGradeLevel,
+        completedTopics: nextCompletedTopics,
+        claimedQuests: mergedLearn.claimedQuests,
+        ...(mergedLearn.claimedQuestRewards &&
+        Object.keys(mergedLearn.claimedQuestRewards).length > 0
+          ? { claimedQuestRewards: mergedLearn.claimedQuestRewards }
+          : {}),
+        updatedAt: clampStr(mergedLearn.updatedAt, 40, new Date().toISOString()),
+        serverUpdatedAt: serverTimestamp(),
+      };
+      if (existingLearnMeta) {
+        const exL = existingLearnMeta.data;
+        const isLearningSame =
+          exL.gradeLevel === validGradeLevel &&
+          JSON.stringify(exL.completedTopics || []) === JSON.stringify(nextCompletedTopics) &&
+          JSON.stringify(exL.claimedQuests || {}) === JSON.stringify(mergedLearn.claimedQuests) &&
+          JSON.stringify(exL.claimedQuestRewards || {}) ===
+            JSON.stringify(mergedLearn.claimedQuestRewards || {});
+        if (!isLearningSame) {
+          pendingWrites.push({
+            collectionName: 'learning',
+            docId: safeId,
+            data: learningMutableFields,
+            opType: OperationType.UPDATE,
+          });
+        }
+      } else {
+        pendingWrites.push({
+          collectionName: 'learning',
+          docId: safeId,
+          data: {
+            studentId: safeId,
+            ownerUid: user.uid,
+            ...learningMutableFields,
+            serverCreatedAt: serverTimestamp(),
+          },
+          opType: OperationType.CREATE,
+        });
+      }
+    }
   }
 
   // Results writes
-  const localStudentIds = new Set(
-    payload.localStudents.map((s) => sanitizeSafeId(s.id, 'stu')),
-  );
   let pushedResultsCount = 0;
 
-  for (const r of payload.localResults) {
+  for (const r of publicLocalResults) {
+    const cleanResStuName = clampStr(r.studentName, 40, 'Siswa');
+    if (cleanResStuName.length < 2) continue;
+    if (deletedSet.has(cleanResStuName.toLowerCase())) continue;
+
     const safeResId = sanitizeSafeId(r.id, 'res');
     const safeStudentId = sanitizeSafeId(
-      r.studentId || `stu-${r.studentName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+      r.studentId || `stu-${cleanResStuName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
       'stu',
     );
-    if (!localStudentIds.has(safeStudentId) && !existingStudentsMap.has(safeStudentId)) {
+    if (!validStudentIdsForResults.has(safeStudentId)) {
       continue;
     }
 
+    const nextXpEarned = clampInt(r.xpEarned, 0, 5000, 0);
+    const nextBaseXpAttempted = clampInt(r.baseXpAttempted ?? r.xpEarned, 0, 5000, 0);
+    const nextXpStatus: 'completed_first_attempt' | 'repeat_no_xp' =
+      r.xpStatus === 'repeat_no_xp'
+        ? 'repeat_no_xp'
+        : r.xpStatus === 'completed_first_attempt'
+          ? 'completed_first_attempt'
+          : nextXpEarned > 0
+            ? 'completed_first_attempt'
+            : 'repeat_no_xp';
+    const nextXpCappedReason: 'none' | 'stage_claimed' | 'subject_completed' =
+      r.xpCappedReason === 'stage_claimed' || r.xpCappedReason === 'subject_completed'
+        ? r.xpCappedReason
+        : 'none';
+    const nextCoinsEarned = clampInt(r.coinsEarned ?? 0, 0, 2000, 0);
+    const nextCoinsCappedReason: 'none' | 'repeat_stage_no_farm' | 'event_cap_5000' =
+      r.coinsCappedReason === 'repeat_stage_no_farm' ||
+      r.coinsCappedReason === 'event_cap_5000'
+        ? r.coinsCappedReason
+        : 'none';
+
     const existingMeta = existingResultsMap.get(safeResId);
-    // Avoid redundant re-writes on immutable attempts unless admin needs XP cap update
     if (existingMeta) {
       const normalizedDiffers =
-        existingMeta.data.xpEarned !== r.xpEarned ||
-        existingMeta.data.xpStatus !== r.xpStatus ||
-        existingMeta.data.xpCappedReason !== r.xpCappedReason ||
-        existingMeta.data.coinsEarned !== r.coinsEarned ||
-        existingMeta.data.coinsCappedReason !== r.coinsCappedReason;
-      if (!normalizedDiffers || (!adminMode && existingMeta.ownerUid !== user.uid)) {
+        existingMeta.data.studentName !== cleanResStuName ||
+        existingMeta.data.xpEarned !== nextXpEarned ||
+        existingMeta.data.baseXpAttempted !== nextBaseXpAttempted ||
+        (existingMeta.data.xpStatus || (existingMeta.data.xpEarned > 0 ? 'completed_first_attempt' : 'repeat_no_xp')) !== nextXpStatus ||
+        (existingMeta.data.xpCappedReason || 'none') !== nextXpCappedReason ||
+        (existingMeta.data.coinsEarned || 0) !== nextCoinsEarned ||
+        (existingMeta.data.coinsCappedReason || 'none') !== nextCoinsCappedReason;
+      if (!normalizedDiffers || !adminMode) {
         continue;
       }
-      if (!adminMode) {
-        // Non-admin cannot change xpEarned/coinsEarned on existing result doc per rules
-        continue;
-      }
+
+      // Partial update matching firestore.rules admin allowlist (never mutates immutable keys)
+      pendingWrites.push({
+        collectionName: 'results',
+        docId: safeResId,
+        data: {
+          studentName: cleanResStuName,
+          xpEarned: nextXpEarned,
+          baseXpAttempted: nextBaseXpAttempted,
+          xpStatus: nextXpStatus,
+          xpCappedReason: nextXpCappedReason,
+          coinsEarned: nextCoinsEarned,
+          coinsCappedReason: nextCoinsCappedReason,
+          serverUpdatedAt: serverTimestamp(),
+        },
+        opType: OperationType.UPDATE,
+      });
+      pushedResultsCount += 1;
+      continue;
     }
 
     const resultDocPayload: Record<string, unknown> = {
       id: safeResId,
       studentId: safeStudentId,
-      studentName: clampStr(r.studentName, 40, 'Siswa'),
-      ownerUid: existingMeta ? existingMeta.ownerUid : user.uid,
+      studentName: cleanResStuName,
+      ownerUid: user.uid,
       subjectId: clampStr(r.subjectId, 40, 'matematika'),
       subjectTitle: clampStr(r.subjectTitle, 80, 'Kuis ASAS'),
       mode: r.mode === 'lengkap' ? 'lengkap' : 'inti',
@@ -626,26 +961,12 @@ export async function syncWorkspaceWithFirestore(
       correctCount: clampInt(r.correctCount, 0, 200, 0),
       totalGraded: clampInt(r.totalGraded, 1, 200, 1),
       stars: clampInt(r.stars, 1, 3, 1),
-      xpEarned: clampInt(r.xpEarned, 0, 5000, 0),
-      baseXpAttempted: clampInt(r.baseXpAttempted ?? r.xpEarned, 0, 5000, 0),
-      xpStatus:
-        r.xpStatus === 'repeat_no_xp'
-          ? 'repeat_no_xp'
-          : r.xpStatus === 'completed_first_attempt'
-            ? 'completed_first_attempt'
-            : (r.xpEarned || 0) > 0
-              ? 'completed_first_attempt'
-              : 'repeat_no_xp',
-      xpCappedReason:
-        r.xpCappedReason === 'stage_claimed' || r.xpCappedReason === 'subject_completed'
-          ? r.xpCappedReason
-          : 'none',
-      coinsEarned: clampInt(r.coinsEarned ?? 0, 0, 2000, 0),
-      coinsCappedReason:
-        r.coinsCappedReason === 'repeat_stage_no_farm' ||
-        r.coinsCappedReason === 'event_cap_5000'
-          ? r.coinsCappedReason
-          : 'none',
+      xpEarned: nextXpEarned,
+      baseXpAttempted: nextBaseXpAttempted,
+      xpStatus: nextXpStatus,
+      xpCappedReason: nextXpCappedReason,
+      coinsEarned: nextCoinsEarned,
+      coinsCappedReason: nextCoinsCappedReason,
       improvementDelta: clampInt(r.improvementDelta ?? 0, 0, 100, 0),
       rankingPoints: clampInt(r.rankingPoints ?? r.score ?? 0, 0, 300, 0),
       maxStreak: clampInt(r.maxStreak, 0, 200, 0),
@@ -657,10 +978,8 @@ export async function syncWorkspaceWithFirestore(
         .map((t) => clampStr(t, 80, 'Materi'))
         .slice(0, 30),
       uraianCount: clampInt(r.uraianCount, 0, 50, 0),
-      completedAt: existingMeta
-        ? clampStr(existingMeta.completedAt, 40, new Date().toISOString())
-        : clampStr(r.completedAt, 40, new Date().toISOString()),
-      serverCreatedAt: existingMeta ? existingMeta.serverCreatedAt : serverTimestamp(),
+      completedAt: clampStr(r.completedAt, 40, new Date().toISOString()),
+      serverCreatedAt: serverTimestamp(),
       serverUpdatedAt: serverTimestamp(),
     };
 
@@ -668,30 +987,48 @@ export async function syncWorkspaceWithFirestore(
       collectionName: 'results',
       docId: safeResId,
       data: resultDocPayload,
-      opType: existingMeta ? OperationType.UPDATE : OperationType.CREATE,
+      opType: OperationType.CREATE,
     });
     pushedResultsCount += 1;
   }
 
-  // Config write
-  const configPayload: Record<string, unknown> = {
-    ownerUid: existingConfigMeta ? existingConfigMeta.ownerUid : user.uid,
-    parentName: clampStr(payload.localConfig.parentName, 60, 'Ayah & Bunda'),
-    targetScore: clampInt(payload.localConfig.targetScore, 50, 100, 80),
-    encouragementNote: String(payload.localConfig.encouragementNote || '').trim().slice(0, 200),
-    enforceSchedule: Boolean(payload.localConfig.enforceSchedule ?? true),
-    serverCreatedAt: existingConfigMeta ? existingConfigMeta.serverCreatedAt : serverTimestamp(),
+  // Config write (UPDATE mutable keys only when changed and exact configDocId exists, else CREATE)
+  const nextCfgParent = clampStr(payload.localConfig.parentName, 60, 'Ayah & Bunda');
+  const nextCfgTarget = clampInt(payload.localConfig.targetScore, 50, 100, 80);
+  const nextCfgNote = String(payload.localConfig.encouragementNote || '').trim().slice(0, 200);
+  const nextCfgEnforce = Boolean(payload.localConfig.enforceSchedule ?? true);
+  const configMutableFields: Record<string, unknown> = {
+    parentName: nextCfgParent,
+    targetScore: nextCfgTarget,
+    encouragementNote: nextCfgNote,
+    enforceSchedule: nextCfgEnforce,
     serverUpdatedAt: serverTimestamp(),
   };
 
-  pendingWrites.push({
-    collectionName: 'configs',
-    docId: configDocId,
-    data: configPayload,
-    opType: existingConfigMeta ? OperationType.UPDATE : OperationType.CREATE,
-  });
+  const isConfigSame = Boolean(
+    existingConfigMeta &&
+      existingConfigMeta.data.parentName === nextCfgParent &&
+      existingConfigMeta.data.targetScore === nextCfgTarget &&
+      existingConfigMeta.data.encouragementNote === nextCfgNote &&
+      existingConfigMeta.data.enforceSchedule === nextCfgEnforce,
+  );
 
-  // 5. Execute tombstoned cloud deletes (if any) & commit chunked writes (400 ops max per commit)
+  if (!isConfigSame) {
+    pendingWrites.push({
+      collectionName: 'configs',
+      docId: configDocId,
+      data: existingConfigMeta
+        ? configMutableFields
+        : {
+            ownerUid: user.uid,
+            ...configMutableFields,
+            serverCreatedAt: serverTimestamp(),
+          },
+      opType: existingConfigMeta ? OperationType.UPDATE : OperationType.CREATE,
+    });
+  }
+
+  // 5. Execute tombstoned cloud deletes (if any) & commit phased batched writes (400 ops max per commit)
   const CHUNK_SIZE = 400;
   for (let i = 0; i < cloudDeletes.length; i += CHUNK_SIZE) {
     const delChunk = cloudDeletes.slice(i, i + CHUNK_SIZE);
@@ -706,29 +1043,72 @@ export async function syncWorkspaceWithFirestore(
     }
   }
 
-  for (let i = 0; i < pendingWrites.length; i += CHUNK_SIZE) {
-    const chunk = pendingWrites.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    for (const op of chunk) {
-      batch.set(doc(db, op.collectionName, op.docId), op.data);
-    }
-    try {
-      await batch.commit();
-    } catch (error) {
-      const sample = chunk[0];
-      handleFirestoreError(
-        error,
-        sample ? sample.opType : OperationType.WRITE,
-        sample ? `${sample.collectionName}/${sample.docId}` : 'batch',
-      );
+  // Commit students/configs/learning first so exists(/students/...) succeeds before any /results chunk
+  const phases: Array<Array<PendingWrite>> = [
+    pendingWrites.filter((w) => w.collectionName === 'students' || w.collectionName === 'configs'),
+    pendingWrites.filter((w) => w.collectionName === 'learning'),
+    pendingWrites.filter((w) => w.collectionName === 'results'),
+  ];
+
+  for (const phaseWrites of phases) {
+    for (let i = 0; i < phaseWrites.length; i += CHUNK_SIZE) {
+      const chunk = phaseWrites.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const op of chunk) {
+        const ref = doc(db, op.collectionName, op.docId);
+        if (op.opType === OperationType.UPDATE) {
+          batch.update(ref, op.data);
+        } else {
+          batch.set(ref, op.data);
+        }
+      }
+      try {
+        await batch.commit();
+      } catch (batchErr) {
+        let firstFailure: { op: PendingWrite; err: unknown } | null = null;
+        for (const op of chunk) {
+          const ref = doc(db, op.collectionName, op.docId);
+          try {
+            if (op.opType === OperationType.UPDATE) {
+              await updateDoc(ref, op.data);
+            } else {
+              await setDoc(ref, op.data);
+            }
+          } catch (singleErr) {
+            if (!firstFailure) {
+              firstFailure = { op, err: singleErr };
+            }
+          }
+        }
+        if (firstFailure) {
+          handleFirestoreError(
+            firstFailure.err,
+            firstFailure.op.opType,
+            `${firstFailure.op.collectionName}/${firstFailure.op.docId}`,
+          );
+        } else {
+          const sample = chunk[0];
+          handleFirestoreError(
+            batchErr,
+            sample ? sample.opType : OperationType.WRITE,
+            sample ? `${sample.collectionName}/${sample.docId}` : 'batch',
+          );
+        }
+      }
     }
   }
+
+  const pulledLearning: Record<string, StudentLearningProgress> = {};
+  existingLearningMap.forEach((meta, sid) => {
+    pulledLearning[sid] = meta.data;
+  });
 
   return {
     pulledStudents: Array.from(existingStudentsMap.values()).map((m) => m.data),
     pulledResults: Array.from(existingResultsMap.values()).map((m) => m.data),
-    pulledConfig: existingConfigMeta ? existingConfigMeta.data : null,
-    pushedStudentsCount: payload.localStudents.length,
+    pulledConfig: pulledConfigMeta ? pulledConfigMeta.data : null,
+    pulledLearning,
+    pushedStudentsCount: publicLocalStudents.length,
     pushedResultsCount,
     syncedAt: new Date().toISOString(),
   };

@@ -16,6 +16,7 @@ import { QURAN_HADIS_KISI_KISI, QURAN_HADIS_QUESTIONS } from './quranHadis';
 import { BAHASA_ARAB_KISI_KISI, BAHASA_ARAB_QUESTIONS } from './bahasaArab';
 import { SKI_KISI_KISI, SKI_QUESTIONS } from './ski';
 import { ASWAJA_KISI_KISI, ASWAJA_QUESTIONS } from './aswaja';
+import { SMP8_MODULES } from './smp8Science';
 
 export const MASCOT_OWL_IMAGE = '/src/assets/images/mascot_owl_hero_1795600924526.jpg';
 
@@ -23,6 +24,7 @@ export const SUBJECTS: SubjectConfig[] = [
   {
     id: 'matematika',
     slug: 'matematika',
+    gradeId: 'sd-4',
     category: 'umum',
     title: 'Matematika Kelas 4',
     shortTitle: 'Matematika',
@@ -40,6 +42,7 @@ export const SUBJECTS: SubjectConfig[] = [
   {
     id: 'bahasa-indonesia',
     slug: 'bahasa-indonesia',
+    gradeId: 'sd-4',
     category: 'umum',
     title: 'Bahasa Indonesia Kelas 4',
     shortTitle: 'Bahasa Indonesia',
@@ -57,6 +60,7 @@ export const SUBJECTS: SubjectConfig[] = [
   {
     id: 'ipas',
     slug: 'ipas',
+    gradeId: 'sd-4',
     category: 'umum',
     title: 'IPAS Kelas 4',
     shortTitle: 'IPAS',
@@ -74,6 +78,7 @@ export const SUBJECTS: SubjectConfig[] = [
   {
     id: 'bahasa-inggris',
     slug: 'bahasa-inggris',
+    gradeId: 'sd-4',
     category: 'umum',
     title: 'Bahasa Inggris Kelas 4',
     shortTitle: 'Bahasa Inggris',
@@ -91,6 +96,7 @@ export const SUBJECTS: SubjectConfig[] = [
   {
     id: 'pendidikan-pancasila',
     slug: 'pendidikan-pancasila',
+    gradeId: 'sd-4',
     category: 'umum',
     title: 'Pendidikan Pancasila Kelas 4',
     shortTitle: 'Pendidikan Pancasila',
@@ -108,6 +114,7 @@ export const SUBJECTS: SubjectConfig[] = [
   {
     id: 'pjok',
     slug: 'pjok',
+    gradeId: 'sd-4',
     category: 'umum',
     title: 'PJOK Kelas 4',
     shortTitle: 'PJOK',
@@ -125,6 +132,7 @@ export const SUBJECTS: SubjectConfig[] = [
   {
     id: 'seni-musik',
     slug: 'seni-musik',
+    gradeId: 'sd-4',
     category: 'umum',
     title: 'Seni Musik Kelas 4',
     shortTitle: 'Seni Musik',
@@ -142,6 +150,7 @@ export const SUBJECTS: SubjectConfig[] = [
   {
     id: 'bahasa-jawa',
     slug: 'bahasa-jawa',
+    gradeId: 'sd-4',
     category: 'pai-mulok',
     title: 'Bahasa Jawa Kelas 4',
     shortTitle: 'Bahasa Jawa',
@@ -159,6 +168,7 @@ export const SUBJECTS: SubjectConfig[] = [
   {
     id: 'akidah-akhlak',
     slug: 'akidah-akhlak',
+    gradeId: 'sd-4',
     category: 'pai-mulok',
     title: 'Akidah Akhlak Kelas 4',
     shortTitle: 'Akidah Akhlak',
@@ -176,6 +186,7 @@ export const SUBJECTS: SubjectConfig[] = [
   {
     id: 'fikih',
     slug: 'fikih',
+    gradeId: 'sd-4',
     category: 'pai-mulok',
     title: 'Fikih Kelas 4',
     shortTitle: 'Fikih',
@@ -193,6 +204,7 @@ export const SUBJECTS: SubjectConfig[] = [
   {
     id: 'quran-hadis',
     slug: 'quran-hadis',
+    gradeId: 'sd-4',
     category: 'pai-mulok',
     title: 'Al-Qur’an Hadis Kelas 4',
     shortTitle: 'Qur’an Hadis',
@@ -210,6 +222,7 @@ export const SUBJECTS: SubjectConfig[] = [
   {
     id: 'bahasa-arab',
     slug: 'bahasa-arab',
+    gradeId: 'sd-4',
     category: 'pai-mulok',
     title: 'Bahasa Arab Kelas 4',
     shortTitle: 'Bahasa Arab',
@@ -227,6 +240,7 @@ export const SUBJECTS: SubjectConfig[] = [
   {
     id: 'ski',
     slug: 'ski',
+    gradeId: 'sd-4',
     category: 'pai-mulok',
     title: 'SKI Kelas 4',
     shortTitle: 'SKI',
@@ -244,6 +258,7 @@ export const SUBJECTS: SubjectConfig[] = [
   {
     id: 'aswaja',
     slug: 'aswaja',
+    gradeId: 'sd-4',
     category: 'pai-mulok',
     title: 'Aswaja Ke-NU-an Kelas 4',
     shortTitle: 'Aswaja',
@@ -260,10 +275,23 @@ export const SUBJECTS: SubjectConfig[] = [
   },
 ];
 
+export const SD4_SUBJECTS: SubjectConfig[] = SUBJECTS;
+export { SMP8_MODULES };
+export const SMP8_SUBJECTS: SubjectConfig[] = SMP8_MODULES;
+export const ALL_SUBJECTS: SubjectConfig[] = [...SD4_SUBJECTS, ...SMP8_SUBJECTS];
+
+export function isSmpGrade(gradeId?: string | null): boolean {
+  return String(gradeId || '').toLowerCase().startsWith('smp');
+}
+
+export function getSubjectsForGrade(gradeId?: string | null): SubjectConfig[] {
+  return isSmpGrade(gradeId) ? SMP8_SUBJECTS : SD4_SUBJECTS;
+}
+
 export function getSubjectById(id: string | null | undefined): SubjectConfig | undefined {
   if (!id) return undefined;
   const normalized = id.toLowerCase().trim();
-  return SUBJECTS.find(
+  return ALL_SUBJECTS.find(
     (s) => s.id === normalized || s.slug === normalized,
   );
 }

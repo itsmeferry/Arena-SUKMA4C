@@ -1,11 +1,12 @@
 <p align="center">
-  <img src="public/pwa-192x192.png" alt="Arena SUKMA4 Launcher Icon" width="110" height="110" />
+  <img src="public/pwa-192x192.png" alt="ARENA SUKMA Launcher Icon" width="110" height="110" />
 </p>
 
-<h1 align="center">Arena SUKMA4 · Petualangan Kisi-Kisi Kelas 4 SD/MI</h1>
+<h1 align="center">ARENA SUKMA &amp; ARENA SAINS · THE LEARNING ADVENTURE</h1>
 
 <p align="center">
-  Platform latihan ujian ASAS interaktif berbasis gamifikasi 3D untuk siswa kelas 4 SD/MI (14 mata pelajaran), dilengkapi sistem keadilan XP 1× per mapel, avatar 3D interaktif, podium juara, sinkronisasi lintas domain berbasis username + Firebase Cloud, serta <strong>Portal Pantau Orang Tua</strong> dengan fitur generator <strong>Laporan &amp; Rapor PDF</strong>.
+  <strong>LEARN. PLAY. EXPLORE. ACHIEVE.</strong> — <em>Belajar Lebih Seru, Raih Prestasi Lebih Tinggi!</em><br />
+  Platform petualangan edukasi 3D dual-tier terisolasi untuk <strong>Kelas 4 SD (ARENA SUKMA · 14 Mapel ASAS)</strong> dan <strong>Kelas 8 SMP (ARENA SAINS · 40 Soal Prediksi OSN IPA Provinsi + Video Penjelasan 3D Interaktif)</strong> dengan <strong>SUKMA World 3D</strong>, <strong>SUKMA Academy</strong>, <strong>Misi Harian &amp; Mingguan</strong>, <strong>Event Minggu Berkah</strong>, <strong>Misi Mystery Drop Jum’at</strong>, sistem keadilan XP 1× per mapel, Avatar &amp; PET 3D, Studio Konten CMS, serta <strong>Portal Pantau Orang Tua</strong> dengan generator <strong>Laporan &amp; Rapor PDF</strong>.
 </p>
 
 ---
@@ -14,14 +15,14 @@
 
 1. [Tangkapan Layar Aplikasi (Screenshots)](#tangkapan-layar-aplikasi-screenshots)
 2. [Fitur & Fungsi Utama Aplikasi](#fitur--fungsi-utama-aplikasi)
-   - [A. Arena Belajar Siswa (/)](#a-arena-belajar-siswa-)
-   - [B. Mesin Quiz Interaktif 14 Mata Pelajaran & Event Minggu (/mapel, /event-minggu)](#b-mesin-quiz-interaktif-14-mata-pelajaran--event-minggu)
-   - [C. Avatar 3D, Toko Koin, Diskon Level & Hierarki Item](#c-avatar-3d-toko-koin-diskon-level--hierarki-item)
+   - [A. Platform Dual-Tier (SD Kelas 4 vs SMP Kelas 8), SUKMA World 3D & Onboarding](#a-platform-dual-tier-sd-kelas-4-vs-smp-kelas-8-sukma-world-3d--onboarding)
+   - [B. SUKMA Academy, Mesin Quiz 4 Mode, Video 3D & Event Mingguan](#b-sukma-academy-mesin-quiz-4-mode-video-3d--event-mingguan)
+   - [C. Avatar 3D, Toko Koin, Water Phoenix Pet, Diskon Level & Hierarki Item](#c-avatar-3d-toko-koin-water-phoenix-pet-diskon-level--hierarki-item)
    - [D. Podium Top 3 & Papan Peringkat Adil](#d-podium-top-3--papan-peringkat-adil)
-   - [E. Sistem Leveling 15 Tingkat & Anti-Farming](#e-sistem-leveling-15-tingkat--anti-farming)
-   - [F. Portal Pantau Orang Tua (/pantau) & Generator PDF Rapor](#f-portal-pantau-orang-tua-pantau--generator-pdf-rapor)
-   - [G. Sinkronisasi Lintas Domain, Firebase Cloud & PWA](#g-sinkronisasi-lintas-domain-firebase-cloud--pwa)
-3. [Daftar 14 Mata Pelajaran ASAS Kelas 4](#daftar-14-mata-pelajaran-asas-kelas-4)
+   - [E. Sistem Leveling 15 Tingkat, Koin Misi & Kompensasi Server](#e-sistem-leveling-15-tingkat-koin-misi--kompensasi-server)
+   - [F. Portal Pantau Orang Tua (/pantau), Studio Konten CMS & Generator PDF Rapor](#f-portal-pantau-orang-tua-pantau-studio-konten-cms--generator-pdf-rapor)
+   - [G. Auto-Sync CSV/JSON, Cloud Firestore v2 & PWA](#g-auto-sync-csvjson-cloud-firestore-v2--pwa)
+3. [Daftar Mata Pelajaran (14 Mapel SD + 4 Modul OSN IPA SMP)](#daftar-mata-pelajaran-14-mapel-sd--4-modul-osn-ipa-smp)
 4. [Struktur Proyek & Paket Ikon Launcher](#struktur-proyek--paket-ikon-launcher)
 5. [Arsitektur & Endpoint API Server](#arsitektur--endpoint-api-server)
 6. [Instalasi, Konfigurasi Secret & Push ke GitHub](#instalasi-konfigurasi-secret--push-ke-github)
@@ -31,28 +32,44 @@
 
 ## Tangkapan Layar Aplikasi (Screenshots)
 
+### Tampilan Home Multi-Platform Terbaru (`v.0.11.5-Release`)
+
+Seluruh tampilan Beranda telah diuji dan dioptimalkan dengan *horizontal overflow* `0px` di **Laptop/PC (`1440×900`)**, **iPad Landscape (`1024×768`)**, **iPad Portrait (`768×1024`)**, **Foldable Unfolded (`840×674`)**, **Foldable Cover (`344×882`)**, dan **HP (`390×844`)** — menampilkan avatar 3D di tengah pelataran batu kastil, panel **Misi Harian** ringkas, dan dock **5 Menu Utama** dengan highlight khusus tombol **Hadiah Utama**.
+
+| Laptop / Desktop (`1440×900`) | Desktop Bottom 5-Menu Dock |
+| :---: | :---: |
+| ![Beranda Laptop Desktop](docs/screenshots/home-laptop.png) | ![Dock Menu Bawah Desktop](docs/screenshots/desktop-bottom-dock.png) |
+
+| iPad Landscape (`1024×768`) | iPad Portrait (`768×1024`) |
+| :---: | :---: |
+| ![Beranda iPad Landscape](docs/screenshots/home-ipad-landscape.png) | ![Beranda iPad Portrait](docs/screenshots/home-ipad-portrait.png) |
+
+| Foldable Unfolded (`840×674`) | Foldable Cover (`344×882`) | HP (`390×844`) |
+| :---: | :---: | :---: |
+| ![Beranda Foldable Terbuka](docs/screenshots/home-foldable-unfolded.png) | ![Beranda Foldable Cover](docs/screenshots/home-foldable-cover.png) | ![Beranda HP](docs/screenshots/home-hp.png) |
+
 ### 1. Arena Belajar & Profil 3D Siswa (`/`)
-Menampilkan kartu profil pribadi siswa lengkap dengan karakter 3D interaktif, progres level XP, jumlah koin, pesan penyemangat dari orang tua, emblem `SUKMA Official` (jika mengenakan perlengkapan SUKMA), serta jadwal ujian harian.
+Menampilkan kartu profil pribadi siswa lengkap dengan karakter 3D interaktif, progres level XP (serta `XP Ditahan` pasca-Lv.15), jumlah koin, emblem `SUKMA Official`, serta jadwal ujian harian atau jalur modul OSN IPA SMP.
 
 ![Arena Siswa dan Profil 3D](docs/screenshots/01-arena-siswa-profil.png)
 
 ### 2. Podium Top 3 3D & Papan Peringkat Gabungan / Per Mapel
-Podium juara 3 besar dengan efek pencahayaan VIP (khusus saat juara mengenakan *Joget Langka*), karakter & PET pendamping 3D di atas pedestal, peringkat badge `#1` `#2` `#3`, dan daftar peringkat lengkap di bawahnya.
+Podium juara 3 besar dengan proporsi tangga & skala avatar yang rapi, efek pencahayaan VIP (khusus saat juara mengenakan *Joget Langka*), karakter & PET pendamping 3D di atas pedestal, peringkat badge `#1` `#2` `#3`, dan daftar peringkat lengkap di bawahnya.
 
 ![Podium Top 3 3D dan Papan Peringkat](docs/screenshots/02-podium-leaderboard-3d.png)
 
 ### 3. Toko Avatar 3D & Kustomisasi Item (`CoinShopModal`)
-Siswa menukarkan koin hasil belajar untuk membuka topi/rambut, kacamata, ekspresi wajah, baju, celana, sayap/ransel, latar panggung, PET (termasuk PET berkaki empat yang menapak lantai), emote joget, serta bingkai profil.
+Siswa menukarkan koin hasil belajar untuk membuka topi/rambut, kacamata, ekspresi wajah, 5 seragam SUKMA, celana, sayap/ransel, latar panggung, PET (termasuk **Water Phoenix Pet** bertema gelombang air, **Singa Emas Minggu Berkah**, dan PET berkaki empat yang menapak lantai), emote joget, serta bingkai profil.
 
 ![Toko Avatar 3D dan Kustomisasi](docs/screenshots/03-toko-avatar-3d.png)
 
 ### 4. Sesi Quiz Interaktif & Pembahasan Langkah demi Langkah (`/matematika`)
-Tampilan pengerjaan soal per pos (`Pos 1`–`Pos 4 Boss`) maupun `Paket Komplit` lengkap dengan penghitung waktu, progres soal, indikator kombo jawaban benar berturut-turut, dan status keadilan XP (`1×/Mapel`).
+Tampilan pengerjaan soal per pos (`Pos 1`–`Pos 4 Boss`) maupun `Paket Komplit` lengkap dengan penghitung waktu, progres soal, indikator kombo jawaban benar berturut-turut, video animasi 3D interaktif untuk modul SMP, dan status keadilan XP (`1×/Mapel`).
 
 ![Sesi Quiz Interaktif](docs/screenshots/04-sesi-quiz-interaktif.png)
 
 ### 5. Portal Pantau Orang Tua (`/pantau`)
-Dasbor terpisah khusus orang tua/wali untuk memantau progres tiap anak, mengedit username, mengunci perangkat anak, mengatur target KKM & kunci jadwal harian H-1, melakukan backup/restore `.json`/`.csv`, dan menyinkronkan data ke cloud.
+Dasbor terpisah khusus orang tua/wali untuk memantau progres tiap anak, mengedit username, mengunci perangkat anak, mengatur target KKM & kunci jadwal harian H-1, mengelola konten di SUKMA Content Studio CMS, melakukan backup/restore `.json`/`.csv`, dan menyinkronkan data ke Cloud Firestore.
 
 ![Portal Pantau Orang Tua](docs/screenshots/05-portal-orang-tua.png)
 
@@ -70,63 +87,50 @@ Tampilan dokumen rapor formal yang tetap cerah dan tajam saat dicetak maupun dis
 
 ## Fitur & Fungsi Utama Aplikasi
 
-### A. Arena Belajar Siswa (`/`)
-- **Pendaftaran & Passport Username Terkunci**: Siswa memilih atau mendaftarkan username pada perangkatnya. Akun langsung terikat dengan `lockToken` perangkat agar siswa tidak bisa mengubah profil teman sekelas secara tidak sengaja.
-- **Kartu Profil Personal & Level Progress Bar (`StudentPersonalProfile`)**: Menampilkan avatar 3D langsung, status Level (`Lv.1`–`Lv.15`), progres bar XP menuju level berikutnya, total koin, lencana mapel yang sudah dituntaskan (`X/14`), medali prestasi, serta tombol akses cepat ke Toko Avatar dan panduan interaktif (*Walkthrough*).
-- **Kontrol Jadwal ASAS Harian (`examSchedule.ts`)**: Saat mode kunci jadwal diaktifkan orang tua, mapel terbuka secara bertahap mengikuti kalender ujian resmi (H-1 sebelum hari ujian) dan mewajibkan penyelesaian mapel hari sebelumnya lebih dulu.
-- **Banner Event Spesial Hari Minggu (`SundayEventBanner`)**: Menampilkan hitungan mundur WIB langsung menuju jadwal buka/tutup (`Minggu, 06:00–17:00 WIB`), progres koin event (`X / 5.000 Koin`), dan tier diskon Toko Avatar sesuai level siswa.
-- **Mode Malam (`Night Study Dark Mode`)**: Saklar tema terang/gelap di header atas agar nyaman dipakai belajar di ruangan redup pada iPad/tablet.
-- **Live Activity Corner Card (`LiveActivityTicker`)**: Notifikasi ringkas di pojok kanan atas yang menampilkan avatar mini siswa lain saat meraih skor tinggi, naik peringkat, atau membuka item Langka secara real-time melalui WebSocket.
+### A. Platform Dual-Tier (SD Kelas 4 vs SMP Kelas 8), SUKMA World 3D, PIN & Onboarding (`/`, `/dunia`)
+- **Isolasi Jenjang Akademik (`gradeId` & `gradeLocked`)**: Siswa Kelas 4 SD masuk ke **ARENA SUKMA**, sementara siswa Kelas 8 SMP masuk ke **ARENA SAINS**. Pendaftar baru wajib memilih jenjangnya pada Langkah 1 di `OnboardingFlow` dan terkunci pada jenjang tersebut agar pengalaman dan leaderboard tetap adil.
+- **Username, PIN Login 4–6 Digit & Tur Interaktif 6 Langkah**: Siswa baru membuat username + PIN login 4–6 digit (`scryptSync`) pada Langkah 2 dan menyelesaikan tur panduan interaktif, sementara akun lama tanpa PIN diarahkan membuat PIN login saat kembali masuk.
+- **Lobi Beranda Grounded 3D & 5-Menu Dock**: Karakter 3D berdiri menapak di pelataran kastil dengan panel **Misi Harian** di sisi kanan, **Hub 5 Tab** (*Mapel & Jadwal*, *Misi Harian*, *Event Aktif*, *Event Selesai*, *Peringkat & Lencana*), dan **5 Menu Dock** (*Beranda*, *Mini Game*, *Hadiah Utama*, *Studio & Shop*, *Leaderboard*) serta menu **Panduan** di dalam **Pengaturan**.
+- **SUKMA World 3D (`/dunia`)**: Dunia petualangan 3D berbasis Three.js berisi **6 pulau tematik SD** dan **5 zona laboratorium/kosmos SMP**, lengkap dengan fallback aman non-WebGL.
+- **Live Activity Corner Card (`LiveActivityTicker`)**: Notifikasi ringkas terdeduplikasi (`localStorage`) di pojok kanan atas yang hanya muncul 1× saat ada aktivitas baru melalui WebSocket.
 
-### B. Mesin Quiz Interaktif 14 Mata Pelajaran & Event Minggu
-- **Mode Pos Bertahap & Paket Komplit**: Setiap mapel reguler dapat dikerjakan per Pos (*Pos 1: Pemanasan*, *Pos 2: Latihan Inti*, *Pos 3: Tantangan*, *Pos 4 Boss*) atau langsung *Paket Komplit*.
-- **Event Spesial Minggu Berkah Koin (`/event-minggu`)**: Aktif otomatis hanya pada hari Minggu pukul **06:00 – 17:00 WIB**. Menyajikan maksimal **60 soal acak** dari seluruh mapel hari sebelumnya yang telah terbuka dalam **5 Pos (Pos 1–4 + Bos Akhir)** dengan hadiah koin ekstra hingga **5.000 koin per anak** (tanpa tambahan XP).
-- **Pembahasan Instan & Evaluasi Topik**: Setiap soal langsung menampilkan umpan balik benar/salah, pembahasan langkah demi langkah, serta mencatat topik yang sudah dikuasai (`strongTopics`) maupun topik yang perlu diulang (`weakTopics`).
-- **Efek Suara & Selebrasi (`sound.ts`, `celebration.ts`)**: Umpan balik audio untuk jawaban benar, kombo beruntun, serta konfeti otomatis saat siswa mencetak skor sempurna (`100`) atau membuka medali baru.
-- **Kartu Bagikan Peringkat 3D (`RankShare3DModal`)**: Setelah selesai, siswa dapat mengunduh kartu gambar peringkat bergaya 3D lengkap dengan avatar, level, dan pencapaiannya.
+### B. SUKMA Academy, Mesin Quiz 4 Mode, Video 3D & Event Mingguan (`/academy`, `/mapel`, `/event-minggu`, `/misi-jumat`)
+- **SUKMA Academy (`/academy`)**: Pusat materi konsep terstruktur per jenjang (`SD 4` & `SMP 8`) lengkap dengan ringkasan poin penting, diagram visual SVG, contoh soal langkah demi langkah, penanda ketuntasan topik, dan tombol langsung menuju mode latihan.
+- **40 Soal Prediksi OSN IPA SMP + Video Animasi 3D Interaktif (`InteractiveVideoExplanationModal`)**:
+  - 40 soal OSN IPA Provinsi dibagi menjadi **4 Modul Berurutan** tanpa kunci tanggal harian: menyelesaikan Modul 1 langsung membuka Modul 2 dst.
+  - Setiap selesai menjawab soal SMP (benar atau salah), muncul **pop-up Video Penjelasan Animasi 3D Interaktif** (40 scene simulasi fisika/biologi/kimia lengkap dengan kontrol Putar/Jeda, Ulangi, narasi suara Bahasa Indonesia, dan tombol tutup sewaktu-waktu).
+- **4 Mode Tantangan Arena Ujian (`QuizSession`)**: Mendukung **Practice Mode**, **Challenge Mode**, **Exam Simulation** (simulasi berwaktu + navigasi nomor & flag ragu-ragu), serta **Boss Challenge**.
+- **Misi Mystery Drop Hari Jum’at (`/misi-jumat`) & Event Spesial Minggu (`/event-minggu`)**: Tersedia setiap Jum’at (`00:00–23:59 WIB`) dan Minggu (`06:00–17:00 WIB`) lengkap dengan arsip **Event Selesai** (`FinishedEventsSection`) dan **Pusat Prestasi & Hadiah 4 Tab** (`RewardsGiftModal`).
 
-### C. Avatar 3D, Toko Koin, Diskon Level & Hierarki Item
-Dirender menggunakan **Three.js** dengan optimasi khusus perangkat sentuh & iPad (pembatasan DPR perangkat mobile/tablet, jeda `requestAnimationFrame` otomatis ketika kanvas berada di luar layar atau tab tidak aktif, tekstur pantulan studio bersama, dan antrean FIFO snapshot 1-per-frame):
-- **Diskon Toko Berbasis Level (Khusus Minggu 06:00–17:00 WIB)**: Siswa mendapatkan potongan harga otomatis di Toko Avatar berdasarkan level mereka — **Lv.1–4 (10%)**, **Lv.5–8 (25%)**, dan **Lv.9–10+ (50%)**.
-- **Kategori Item**: Warna Kulit, Rambut & Topi, Kacamata, Ekspresi Wajah, Baju, Celana, Aksesoris Punggung (Sayap, Jubah, Tas Ransel, Gitar), Latar Panggung, PET Pendamping, Emote (*Santai, Sapa, Joget, Sorak, Joget Viral Langka*), dan Bingkai Profil.
-- **Hierarki Rarity Visual**:
-  - **Biasa (`common`)**: Aksesori standar tanpa efek partikel khusus.
-  - **Spesial (`special` — 32%)**: Skala efek ringan (`0.32×`) dengan aksen visual terarah.
-  - **Eksklusif (`exclusive` — 55%)**: Efek menengah (`0.55×`) dan ukuran PET lebih besar tanpa mengambil alih tema latar baris leaderboard atau Live Card.
-  - **Langka (`rare` — 100%)**: Efek partikel penuh (`1.0×`), meningkatkan tema latar panggung, mengambil alih tampilan baris kartu, dan mengubah tema Live Activity Card.
-- **PET Menapak & Terbang**: PET berkaki empat (*Unta, Rusa Jawa, Cheetah, Rubah, Bunglon*) dilengkapi 4 kaki dan animasi langkah memantul di lantai panggung, sedangkan PET terbang (*Naga Api, Garuda, Burung Hantu, Kumbang*) melayang proporsional di sisi avatar.
-- **Emblem SUKMA Official**: Otomatis menampilkan logo SUKMA pada profil, bingkai avatar, dan papan nama podium saat siswa memakai perlengkapan bertema SUKMA.
+### C. Avatar 3D Roblox R15 Putra/Putri, Studio 360°, Water Phoenix Pet & Diskon Level
+Dirender menggunakan **Three.js** dengan optimasi perangkat sentuh, Foldable & iPad:
+- **Mode Putra (Cowok) & Putri (Cewek)**: Pilihan gaya tubuh, rok 3D, rambut berlapis, ekspresi wajah `512×512`, gaun/jaket, sayap kupu-kupu, serta 82 item katalog berbayar & 54 opsi gratis.
+- **Character Studio 360° (`CoinShopModal`)**: Kontrol zoom (`0.78×–1.45×`), putar otomatis `360°`, pratinjau kombinasi multi-slot sebelum menyimpan, konfirmasi pembelian eksplisit, dan riwayat belanja.
+- **Water Phoenix Pet & Singa Emas**: Efek partikel rarity (`common`, `special`, `exclusive`, `rare`), PET berkaki empat menapak lantai, PET terbang di sisi avatar, serta **5 Seragam Resmi `SUKMA Official`**.
 
 ### D. Podium Top 3 & Papan Peringkat Adil
-- **Podium 3D Top 3 (`RobloxPodium3D`)**: Pedestal juara #1, #2, dan #3 dengan jarak yang lega agar karakter dan PET tidak saling bertumpuk, dilengkapi badge peringkat di atas kepala karakter.
-- **Joget Langka VIP Stage**: Apabila salah satu juara Top 3 mengenakan emote *Joget Langka* (`emote_viral_hop`), panggung podium otomatis menampilkan sorotan kerucut VIP, cincin emas prismatik berputar, dan lencana panggung mewah.
-- **Peringkat Gabungan & Per Mapel (`SubjectLeaderboard`)**: Orang tua maupun siswa dapat memfilter peringkat keseluruhan maupun khusus 1 mata pelajaran.
+- **Podium 3D Top 3 (`RobloxPodium3D`)**: Pedestal juara #1, #2, dan #3 berproporsi rapi dengan fallback podium 2.5D apabila WebGL dibatasi.
+- **Joget Langka VIP Stage (`emote_viral_hop`)**: Sorotan kerucut VIP, cincin emas prismatik berputar, halo juara, dan lencana VIP.
+- **Peringkat Gabungan & Per Mapel (`SubjectLeaderboard`)**: Terisolasi per jenjang (`sd-4` vs `smp-8`).
 
-### E. Sistem Leveling 15 Tingkat & Anti-Farming
-- **Aturan XP Adil (`1× per Mapel`)**: Tambahan XP hanya dihitung pada penyelesaian sah pertama di tiap mata pelajaran (`completed_first_attempt`). Mengulang mapel yang sudah selesai tetap melatih pemahaman dan bisa memperbaiki skor terbaik, tetapi memberi `0 XP` agar persaingan ranking adil.
-- **Penghapusan Celah Skor & Double-Coin**: Rumus ranking (`computeFairRankingPoints`) tidak lagi memakai bonus `improvementDelta`, dan sistem koin mencegah *double farming* antara mode `Paket Komplit` dan `Pos 1–4` pada mapel yang sama.
-- **Kalibrasi 15 Level**: Disusun dari `Lv.1 (Langkah Awal)` pada `0 XP` hingga `Lv.15 (Legenda Para Juara)` pada `11.000 XP` agar selaras dengan total ~11.270–12.950 XP maksimal dari seluruh 14 mapel selama periode ujian ASAS.
-- **Deteksi Pencapaian (`achievements.ts`)**: Mendeteksi medali dan stiker prestasi secara otomatis di server dan `handleResultSaved` (kecepatan waktu penyelesaian, skor sempurna 100, ketuntasan mapel umum/PAI, rekor combo, dll.).
+### E. Sistem Leveling 15 Tingkat, Banked Overflow XP & Koin Misi
+- **Aturan XP Adil (`1× per Mapel/Modul`) + XP Ditahan Pasca-Lv.15**: Tambahan XP hanya diberikan pada penyelesaian sah pertama; setelah mencapai puncak **Level 15** (`11.000 XP`), XP tetap ditambahkan dan dicatat sebagai **`XP Ditahan` (`bankedOverflowXp`)** tanpa naik level.
+- **Klaim Misi Harian/Mingguan & Kompensasi Server**: Seluruh hadiah tersimpan permanen di `data/learning.json` dan Cloud Firestore `/learning/{studentId}`.
 
-### F. Portal Pantau Orang Tua (`/pantau`) & Generator PDF Rapor
-- **Manajemen Profil Anak**: Tambah anak baru, edit username, lihat koin & XP adil, salin link login personal (`/?masuk=...&token=...`), ikat/reset kunci perangkat, dan **hapus profil anak secara permanen** (dilengkapi sistem *tombstone* server + batch delete Firestore agar profil yang dihapus tidak kembali setelah refresh).
-- **Laporan & Rapor PDF Siswa (`ParentStudentReportModal`)**:
-  - Membuka pratinjau dokumen **Rapor Belajar A4** untuk 1 anak tertentu maupun rekap seluruh anak, dengan filter mapel dan opsi bagian laporan.
-  - Menampilkan **Grafik Tren Skor Kronologis** berbasis SVG murni (*print-safe*) beserta garis batas Target KKM dan grafik batang perbandingan nilai terbaik tiap mapel.
-  - Menyajikan **Tabel Rekap Capaian per Mapel**, **Diagnosa Topik Dikuasai vs Perlu Pendampingan**, **Riwayat Lengkap Pengerjaan Quiz** tanpa pemotongan scroll, serta **Kolom Tanda Tangan Orang Tua**.
-  - Mendukung **Cetak / Simpan sebagai PDF** langsung (`@media print` A4 putih-bersih) maupun **Unduh Rapor (.html)** mandiri untuk dibuka offline atau disimpan menjadi PDF di iPad/HP.
-- **Grafik Interaktif (`PerformanceChart`) & Diagnosa Kisi-Kisi**: Grafik garis/batang interaktif berbasis Recharts serta peta kisi-kisi lengkap 14 mapel.
-- **Pengaturan Target KKM, Pesan Penyemangat & Kunci Jadwal**: Perubahan tersimpan ke server dan tampil langsung di beranda siswa.
-- **Ekspor CSV, Backup `.json` & Restore**: Mengunduh rapor mentah `.csv` dan cadangan lengkap seluruh database `.json` beserta tombol pulihkan.
+### F. Portal RBAC 3 Peran (`/pantau`, `/guru`, `/admin`), Content Studio CMS & PDF Rapor
+- **3 Peran Terpisah (`server/rbac.ts` + `server/portalRoutes.ts`)**: Autentikasi aman memakai Google Login (Firebase ID Token) maupun kata sandi `scryptSync` untuk **Orang Tua**, **Guru**, dan **Admin Content Studio** lengkap dengan dry-run impor/ekspor CSV/JSON.
+- **Laporan & Rapor PDF Siswa (`ParentStudentReportModal`)**: Pratinjau siap cetak **A4 Portrait**, grafik tren SVG, rekap mapel SD/SMP, diagnosa kisi-kisi, serta ekspor **Cetak / Simpan PDF** dan **Unduh Rapor (.html)**.
 
-### G. Sinkronisasi Lintas Domain, Firebase Cloud & PWA
-- **Auto-Save + Tombol Sinkron Manual Tunggal**: Seluruh hasil quiz, pembelian toko, edit username, dan penghapusan profil otomatis tersimpan ke server (dan Cloud Firestore bila orang tua masuk dengan Google). Tersedia 1 tombol **`Sinkron Manual: Web → Server`** untuk memaksa unggah kondisi lokal ke server kapan pun dibutuhkan.
-- **Portable Username Passport (`server/usernameSync.ts`)**: Ketika aplikasi dipublikasikan ulang atau berganti domain (misal dari `kisi-kisi-asas.ai.studio` ke `arena-sukma4`), username siswa yang sama otomatis terikat ke data kanonik beserta histori quiz dari CSV/JSON terbaru.
-- **Progressive Web App (PWA)**: Mendukung instalasi ke *Home Screen* iPadOS/Android/Desktop via `PWAInstallButton`, Service Worker cache offline (`public/sw.js`), dan indikator koneksi (`OfflineIndicator`).
+### G. Penyimpanan Atomik, Auto-Sync CSV/JSON, Cloud Firestore v2 & PWA
+- **Startup Auto-Sync & Penulisan Atomik (`server/usernameSync.ts`, `server/atomicFs.ts`)**: Menyinkronkan data CSV/JSON secara atomik di startup server.
+- **Cloud Firestore v2 (`firebaseClient.ts` + `firestore.rules`)**: Partial update (`batch.update` / `updateDoc`), query limit terukur, serta cache peran per UID.
+- **PWA & Launcher Transparan (`public/sw.js`)**: Dukungan instalasi layar depan, mode gelap/terang, dan cache offline.
 
 ---
 
-## Daftar 14 Mata Pelajaran ASAS Kelas 4
+## Daftar Mata Pelajaran (14 Mapel SD + 4 Modul OSN IPA SMP)
+
+### Kelas 4 SD · ARENA SUKMA (14 Mapel ASAS)
 
 | No | Mata Pelajaran | Kategori | Rute Langsung | Fokus Materi Kisi-Kisi |
 |---:|---|---|---:|---|
@@ -145,47 +149,48 @@ Dirender menggunakan **Three.js** dengan optimasi khusus perangkat sentuh & iPad
 | 13 | SKI | PAI & Mulok | `/ski` | Kerasulan Nabi Muhammad saw. & Ketabahan Dakwah |
 | 14 | Aswaja Ke-NU-an | PAI & Mulok | `/aswaja` | Islam Nusantara & NU, Adab Al-Qur’an & Menghormati Ulama |
 
+### Kelas 8 SMP · ARENA SAINS (4 Modul Berurutan / 40 Soal OSN IPA Provinsi)
+
+| Modul | Judul Modul | Rute Langsung | Cakupan Soal & Video 3D |
+|---:|---|---:|---|
+| 1 | Biologi Sel, Fisiologi & Genetika | `/smp8-biologi-sel` | No. 1–10 (Kloroplas Daun, Termoregulasi, Osmosis, Nefron, Dihibrid) |
+| 2 | Klasifikasi, DNA & Bioteknologi | `/smp8-ekologi-biotek` | No. 11–20 (Pteridophyta, Transgenik, PCR DNA, Forensik, Fermentasi) |
+| 3 | Mekanika, Fluida & Kalor | `/smp8-mekanika-fluida` | No. 21–30 (Angka Penting, Asas Black, Grafik v–t, Pascal, Bandul, Bidang Miring) |
+| 4 | Optik, Listrik, Induksi & Antariksa | `/smp8-listrik-optik-antariksa` | No. 31–40 (Pemuaian, Bunyi, Sentripetal, Rotasi Bumi, Lup, Faraday, Parabola) |
+
 ---
 
 ## Struktur Proyek & Paket Ikon Launcher
 
 ```text
-├── app/src/main/res/                  # Paket Android Launcher Resmi Arena SUKMA4
-│   ├── drawable-nodpi/ic_launcher_foreground.png
-│   ├── mipmap-anydpi-v26/{ic_launcher,ic_launcher_round}.xml
-│   ├── mipmap-{mdpi,hdpi,xhdpi,xxhdpi,xxxhdpi}/{ic_launcher,ic_launcher_round}.png
-│   └── values/colors.xml              # Background adaptif (#F2EDFF)
-├── public/                            # Aset Web & PWA Launcher
-│   ├── favicon.ico (16/32/48), favicon-16x16.png, favicon-32x32.png
-│   ├── apple-touch-icon.png (180x180)
-│   ├── pwa-192x192.png, pwa-512x512.png, pwa-maskable-512x512.png
-│   ├── launcher-master-1024.png       # Master Icon 1024x1024
-│   ├── manifest.webmanifest           # Web App Manifest
-│   └── sw.js                          # Service Worker offline cache (v3)
+├── app/src/main/res/                  # Paket Android Launcher Resmi (Puzzle Transparan)
+├── data/                              # Persistensi JSON & CSV (students, results, learning, cms, config, deleted-students)
+├── public/                            # Aset Web & PWA Launcher + sw.js (arena-sukma-shell-v9)
 ├── server/
-│   └── usernameSync.ts                # Sinkronisasi CSV/JSON, normalisasi & tombstone
+│   └── usernameSync.ts                # Auto-sync CSV/JSON, normalisasi XP/Koin Misi, kompensasi & tombstone
 ├── src/
 │   ├── components/
-│   │   ├── StudentArena.tsx           # Lobi & profil utama siswa
-│   │   ├── StudentPersonalProfile.tsx # Kartu profil, level bar & emblem SUKMA
-│   │   ├── QuizSession.tsx            # Mesin quiz, timer, pembahasan & selebrasi
-│   │   ├── RobloxAvatar3D.tsx         # Renderer Avatar 3D Three.js & FIFO snapshot
+│   │   ├── StudentArena.tsx           # Lobi & profil siswa SD/SMP + modal kompensasi
+│   │   ├── InteractiveVideoExplanationModal.tsx # 40 Scene Video Penjelasan 3D OSN IPA SMP
+│   │   ├── FridayDropMarquee.tsx      # Banner Misi Mystery Drop Jum’at
+│   │   ├── SukmaWorld3D.tsx           # Peta Dunia 3D (6 Pulau SD / 5 Zona SMP)
+│   │   ├── SukmaAcademy.tsx           # Pusat Materi Konsep SD & SMP
+│   │   ├── QuizSession.tsx            # Mesin quiz 4 mode, timer, pembahasan & selebrasi
+│   │   ├── RobloxAvatar3D.tsx         # Renderer Avatar & PET 3D (Water Phoenix, Golden Lion, dll.)
 │   │   ├── RobloxPodium3D.tsx         # Panggung Podium Top 3 3D + VIP Joget Langka
-│   │   ├── CoinShopModal.tsx          # Toko kustomisasi item & PET
+│   │   ├── CoinShopModal.tsx          # Toko kustomisasi item & PET + diskon Event Minggu
 │   │   ├── ParentHub.tsx              # Portal Pemantauan Orang Tua (/pantau)
-│   │   ├── ParentStudentReportModal.tsx # Generator Laporan & Rapor PDF/HTML A4
-│   │   ├── PerformanceChart.tsx       # Grafik tren & perbandingan mapel (Recharts)
-│   │   ├── AchievementBadges.tsx      # Grid medali & stiker prestasi
-│   │   ├── LiveActivityTicker.tsx     # Kartu aktivitas real-time sudut kanan atas
-│   │   └── ...
-│   ├── data/                          # Bank soal 14 mapel, katalog toko & jadwal ASAS
-│   ├── services/firebaseClient.ts     # Integrasi Firebase Auth & Cloud Firestore
-│   └── utils/                         # Leveling 15 tingkat, pencapaian, suara & helper
+│   │   ├── ContentStudioModal.tsx     # Studio Konten CMS guru/orang tua
+│   │   └── ParentStudentReportModal.tsx # Generator Laporan & Rapor PDF/HTML A4
+│   ├── data/                          # 14 Mapel SD, smp8Science.ts, fridayDrop.ts, sundayEvent.ts, shopCatalog.ts
+│   ├── services/firebaseClient.ts     # Integrasi Firebase Auth & Cloud Firestore v2 (partial update)
+│   └── utils/                         # Leveling 15 tingkat, quests.ts, pencapaian, suara & helper
 ├── scripts/
 │   ├── sync-students.ts               # Skrip CLI sinkronisasi CSV & normalisasi data
 │   └── push-github.mjs                # Skrip CLI push aman ke GitHub via GITHUB_TOKEN
 ├── server.ts                          # Backend Express + Vite + WebSocket /ws
-├── CHANGELOG.md                       # Catatan versi mulai v.0.01-Beta-Release
+├── daftar-siswa-xp-koin.md            # Rekap XP, Saldo Koin & Lencana Siswa Terbaru
+├── CHANGELOG.md                       # Catatan versi mulai v.0.01-Beta-Release s/d v.0.8.0-Release
 └── README.md                          # Dokumentasi utama
 ```
 
@@ -193,17 +198,19 @@ Dirender menggunakan **Three.js** dengan optimasi khusus perangkat sentuh & iPad
 
 ## Arsitektur & Endpoint API Server
 
-Server backend (`server.ts`) berjalan di port `3000` dengan Express + WebSocket (`/ws`) serta persistensi JSON atomik (`data/students.json`, `data/results.json`, `data/config.json`, `data/deleted-students.json`):
+Server backend (`server.ts`) berjalan di port `3000` dengan Express + WebSocket (`/ws`) serta persistensi JSON atomik (`data/students.json`, `data/results.json`, `data/learning.json`, `data/cms.json`, `data/config.json`, `data/deleted-students.json`):
 
 - `GET /api/config` & `POST /api/config` — Memuat dan memperbarui konfigurasi orang tua (KKM, pesan penyemangat, jadwal harian).
-- `GET /api/students` & `GET /api/parent/students` — Daftar siswa publik serta daftar lengkap dengan `lockToken` untuk manajemen perangkat di Portal Orang Tua.
-- `POST /api/students` & `POST /api/students/sync-username` — Pendaftaran / ubah username baru serta sinkronisasi passport lintas domain.
-- `POST /api/students/:id/shop/buy` & `POST /api/students/:id/shop/equip` — Transaksi pembelian dan pemasangan item avatar 3D dengan validasi koin di server.
-- `DELETE /api/students/:id` — Penghapusan permanen siswa beserta pencatatan *tombstone* agar tidak kembali setelah refresh.
-- `POST /api/results` — Simpan hasil quiz dengan perhitungan keadilan XP 1×/Mapel, anti double-coin, deteksi pencapaian, dan siaran WebSocket ke Live Activity Card.
-- `GET /api/sunday-event/status` — Mengambil status jam buka Event Minggu (`06:00–17:00 WIB`), mapel sumber acak, tier diskon level, dan progres koin event siswa.
+- `GET /api/students` & `GET /api/parent/students` — Daftar siswa publik serta daftar lengkap dengan `lockToken` untuk Portal Orang Tua.
+- `POST /api/students`, `POST /api/students/sync-username` & `POST /api/students/:id/grade` — Pendaftaran, pemilihan/kunci jenjang (`sd-4` / `smp-8`), dan sinkronisasi passport lintas domain.
+- `POST /api/students/:id/shop/buy` & `POST /api/students/:id/shop/equip` — Transaksi pembelian (termasuk diskon level Event Minggu) dan pemasangan item avatar/PET 3D.
+- `DELETE /api/students/:id` — Penghapusan permanen siswa beserta pencatatan *tombstone* anti-zombi.
+- `GET /api/learning/state`, `POST /api/academy/progress` & `POST /api/students/:id/quests/claim` — Status & penyimpanan topik SUKMA Academy serta klaim hadiah koin misi harian/mingguan dan kompensasi.
+- `POST /api/results` — Simpan hasil quiz dengan perhitungan keadilan XP 1×/Mapel, anti double-coin, pembukaan otomatis hadiah Event Minggu & Misi Jum’at, serta siaran WebSocket ke Live Activity Card.
+- `GET /api/sunday-event/status` & `GET /api/friday-drop/status` — Status jendela waktu WIB Event Minggu (`06:00–17:00 WIB`) & Misi Mystery Drop Jum’at (`00:00–23:59 WIB`).
+- `GET /api/cms/public` & `POST /api/cms/save` — Memuat & menyimpan materi, soal kustom, dan jadwal ujian dari Studio Konten CMS.
 - `GET /api/students/:id/passport` & `POST /api/sync/cloud-merge` — Sinkronisasi passport siswa & penggabungan data Cloud Firestore ↔ Server.
-- `GET /api/parent/backup` & `POST /api/parent/restore` — Ekspor dan pemulihan cadangan database lengkap berformat `.json`.
+- `GET /api/parent/backup`, `POST /api/parent/restore` & `POST /api/parent/sync-csv` — Ekspor, pemulihan `.json`, dan pemicu normalisasi CSV/backup di server.
 
 ---
 
@@ -212,7 +219,7 @@ Server backend (`server.ts`) berjalan di port `3000` dengan Express + WebSocket 
 ### Menjalankan Secara Lokal
 ```bash
 npm install
-npm run sync:students   # Opsional: sinkronisasi & normalisasi ulang data CSV siswa
+npm run sync:students   # Opsional: sinkronisasi & normalisasi ulang data CSV/JSON siswa
 npm run dev             # Menjalankan Express + Vite di http://localhost:3000
 ```
 
@@ -225,17 +232,10 @@ npm run start
 
 ### Mengisi Secret `GITHUB_TOKEN` & Push ke GitHub
 1. Buat **Personal Access Token (PAT)** di GitHub (`Settings` → `Developer settings` → `Personal access tokens` dengan akses **repo** / **Contents: Read and write** untuk `itsmeferry/Arena-SUKMA4C`).
-2. Di **Google AI Studio**, buka panel **Secrets** (ikon kunci/gembok di bilah samping atau pengaturan proyek).
-3. Klik **Add Secret**, lalu isi:
-   - **Name**: `GITHUB_TOKEN`
-   - **Value**: tempelkan token GitHub Anda
-4. Simpan Secret, lalu jalankan perintah berikut (atau minta asisten mengeksekusinya setelah token disimpan):
-   ```bash
-   npm run push:github
-   ```
+2. Di **Google AI Studio**, buka panel **Secrets**, tambahkan `GITHUB_TOKEN`, lalu jalankan `npm run push:github`.
 
 ---
 
 ## Riwayat Versi
 
-Lihat catatan perubahan selengkapnya sejak rilis awal **`v.0.01-Beta-Release`** pada file [`CHANGELOG.md`](./CHANGELOG.md).
+Lihat catatan perubahan selengkapnya sejak rilis awal **`v.0.01-Beta-Release`** hingga **`v.0.11.5-Release`** pada file [`CHANGELOG.md`](./CHANGELOG.md) maupun [`docs/implementation/CHANGELOG.md`](./docs/implementation/CHANGELOG.md).

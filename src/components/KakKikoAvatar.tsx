@@ -56,6 +56,8 @@ export function FrameMiniEmblem({
       return <Trophy className={className} />;
     case 'frame_dragon_fire':
       return <Flame className={className} />;
+    case 'frame_sunday_champion':
+      return <Crown className={className} />;
     default:
       return <User className={className} />;
   }

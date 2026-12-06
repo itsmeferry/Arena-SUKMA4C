@@ -82,12 +82,12 @@ export function renderAvatarSnapshot(config: Avatar3DConfig): string | null {
   rig.leftArm.rotation.z = 0.1;
 
   if (rig.dragonFlames && rig.petOrbitPivot && rig.petBody) {
-    rig.petOrbitPivot.rotation.y = 0.72;
-    rig.petBody.position.set(1.08, 1.98, 0.1);
+    rig.petOrbitPivot.rotation.y = 0.65;
+    rig.petBody.position.set(0.96, 1.92, 0.08);
   }
 
-  sharedCamera.position.set(hasPet ? 0.08 : 0.42, 1.54, hasPet ? 5.95 : 5.05);
-  sharedCamera.lookAt(hasPet ? -0.18 : 0, 1.44, 0);
+  sharedCamera.position.set(hasPet ? -0.04 : 0.42, 1.52, hasPet ? 6.45 : 5.05);
+  sharedCamera.lookAt(hasPet ? -0.24 : 0, 1.44, 0);
 
   sharedScene.add(rig.root);
   sharedRenderer.render(sharedScene, sharedCamera);

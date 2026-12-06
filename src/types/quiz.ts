@@ -1,3 +1,9 @@
+export type SmpSubjectId =
+  | 'smp8-biologi-sel'
+  | 'smp8-ekologi-biotek'
+  | 'smp8-mekanika-fluida'
+  | 'smp8-listrik-optik-antariksa';
+
 export type SubjectId =
   | 'matematika'
   | 'bahasa-indonesia'
@@ -12,10 +18,12 @@ export type SubjectId =
   | 'quran-hadis'
   | 'bahasa-arab'
   | 'ski'
-  | 'aswaja';
+  | 'aswaja'
+  | SmpSubjectId;
 
-export type EventSubjectId = 'event-minggu';
+export type EventSubjectId = 'event-minggu' | 'misi-jumat';
 export type QuizSubjectId = SubjectId | EventSubjectId;
+export type GradeTierId = 'sd-4' | 'smp-8' | (string & {});
 
 export type QuestionType =
   | 'pilihan_ganda'
@@ -34,7 +42,58 @@ export type VisualAidType =
   | 'l_shape_8x4_4x4'
   | 'compass_rose'
   | 'kebun_pots'
-  | 'plant_parts';
+  | 'plant_parts'
+  | 'smp_leaf'
+  | 'smp_skin'
+  | 'smp_vt_graph'
+  | 'smp_pascal'
+  | 'smp_mirror'
+  | 'smp_circuit'
+  | 'smp_incline'
+  | 'smp_induction'
+  | 'smp_parabola';
+
+export type VideoSceneType =
+  | 'leaf_photosynthesis'
+  | 'skin_thermoregulation'
+  | 'plant_etiolation'
+  | 'mendel_dihybrid'
+  | 'osmosis_cell'
+  | 'auxin_phototropism'
+  | 'nephron_reabsorption'
+  | 'sachs_starch_test'
+  | 'jar_gas_cycle'
+  | 'milk_hormones'
+  | 'pteridophyta_spores'
+  | 'asexual_vs_sexual'
+  | 'gmo_transgenic'
+  | 'diploblastic_cnidaria'
+  | 'atp_organelles'
+  | 'dna_leukocyte_pcr'
+  | 'forensic_odontology'
+  | 'biotech_modern'
+  | 'pineal_melatonin'
+  | 'fermentation_tempe'
+  | 'density_significant_figs'
+  | 'calorimetry_ice_above0'
+  | 'vt_graph_distance'
+  | 'pascal_hydraulic'
+  | 'pendulum_period'
+  | 'concave_mirror_mag'
+  | 'parallel_resistors'
+  | 'gravity_work_energy'
+  | 'hydrostatic_pressure'
+  | 'inclined_plane_force'
+  | 'thermal_expansion'
+  | 'thunder_sound_speed'
+  | 'centripetal_accel'
+  | 'earth_rotation_sunrise'
+  | 'lup_magnification'
+  | 'faraday_induction'
+  | 'calorimetry_partial_ice'
+  | 'concave_mirror_zones'
+  | 'friction_heat_work'
+  | 'parabola_motion';
 
 export interface MatchingPair {
   id: string;
@@ -58,6 +117,8 @@ export interface QuizQuestion {
   funReactionCorrect: string;
   funReactionWrong: string;
   visualAid?: VisualAidType;
+  videoScene?: VideoSceneType;
+  imageUrl?: string;
   // Pilihan ganda & PG kompleks
   options?: { id: string; text: string }[];
   correctOptionId?: string;
@@ -86,6 +147,8 @@ export interface KisiKisiItem {
 export interface SubjectConfig {
   id: SubjectId;
   slug: string;
+  gradeId?: 'sd-4' | 'smp-8';
+  isSequentialOnly?: boolean;
   category?: 'umum' | 'pai-mulok';
   title: string;
   shortTitle: string;
@@ -129,6 +192,8 @@ export type FrameId =
   | 'frame_royal_batik'
   | 'frame_champion'
   | 'frame_dragon_fire'
+  | 'frame_sunday_champion'
+  | 'frame_quantum_prism'
   | 'frame_sukma_hijau'
   | 'frame_sukma_oranye'
   | 'frame_sukma_batik'
@@ -143,7 +208,8 @@ export type AvatarEmote =
   | 'emote_kicau_mania'
   | 'emote_pacu_aura'
   | 'emote_jedag_jedug'
-  | 'emote_viral_hop';
+  | 'emote_viral_hop'
+  | 'emote_samba_juara';
 
 export type AvatarPartSlot =
   | 'skinTone'
@@ -184,6 +250,9 @@ export interface ShopItem {
   price: number;
   rarity?: ShopItemRarity;
   exclusive?: boolean;
+  rewardOnly?: boolean;
+  fridayDrop?: boolean;
+  tierOnly?: 'sd' | 'smp';
   effectLabel?: string;
   themeTag?: string;
   subjectId?: SubjectId;
@@ -191,9 +260,30 @@ export interface ShopItem {
   autoEquipBackgroundValue?: string;
 }
 
+export interface ShopTransactionRecord {
+  id: string;
+  clientTxId?: string;
+  studentId: string;
+  itemId: string;
+  itemName: string;
+  slot: ShopSlot;
+  avatarPart?: AvatarPartSlot;
+  rarity: ShopItemRarity;
+  originalPrice: number;
+  discountPct: number;
+  paidPrice: number;
+  savedCoins: number;
+  balanceBefore: number;
+  balanceAfter: number;
+  status: 'completed' | 'already_owned';
+  createdAt: string;
+}
+
 export interface StudentProfile {
   id: string;
   name: string;
+  gradeId?: string;
+  gradeLocked?: boolean;
   coins: number;
   totalCoinsEarned: number;
   shopDiscountSaved?: number;
@@ -205,6 +295,8 @@ export interface StudentProfile {
   clearedLevels: Record<string, string[]>;
   achievements?: string[];
   lockToken?: string;
+  hasRecoveryPin?: boolean;
+  isDeveloper?: boolean;
   createdAt: string;
 }
 
@@ -212,9 +304,13 @@ export interface AddStudentResult {
   student: StudentProfile | null;
   error?: string;
   needsConfirm?: boolean;
+  pinRequired?: boolean;
+  pinInvalid?: boolean;
+  recoveryRequired?: boolean;
   existingPreview?: {
     id: string;
     name: string;
+    gradeId?: string;
     level: number;
     levelTitle: string;
     totalXp: number;
@@ -222,6 +318,7 @@ export interface AddStudentResult {
     sessionsCount: number;
     equippedFrame?: FrameId;
     avatar3d?: Avatar3DConfig;
+    hasRecoveryPin?: boolean;
   };
 }
 

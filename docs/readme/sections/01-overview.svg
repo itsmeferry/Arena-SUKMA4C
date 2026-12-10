@@ -1,11 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="150" viewBox="0 0 1200 150" role="img" aria-labelledby="t d">
-<title id="t">PINTARVERSE · PROJECT OVERVIEW</title><desc id="d">Learn • Play • Explore • Achieve</desc>
-<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#102A70"/><stop offset=".55" stop-color="#3157D5"/><stop offset="1" stop-color="#7C4DDB"/></linearGradient><linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#63E6D5"/><stop offset="1" stop-color="#A5F3FC"/></linearGradient></defs>
-<rect width="100%" height="100%" rx="24" fill="url(#bg)"/>
-<circle cx="1090" cy="20" r="95" fill="#fff" opacity=".07"/><circle cx="1010" cy="150" r="120" fill="#63E6D5" opacity=".10"/>
-<g opacity=".2" fill="none" stroke="#fff" stroke-width="2"><path d="M900 30 l90 60 -60 80 -90 -60z"/><circle cx="1030" cy="100" r="42"/></g>
-<g transform="translate(58 36)"><rect width="52" height="52" rx="16" fill="url(#accent)"/><path d="M13 28 l9 9 18-18" fill="none" stroke="#102A70" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g>
-<text x="130" y="93" fill="#fff" font-family="Inter,Arial,sans-serif" font-size="42" font-weight="800" letter-spacing="1">PINTARVERSE · PROJECT OVERVIEW</text>
-<text x="132" y="125" fill="#DCEBFF" font-family="Inter,Arial,sans-serif" font-size="20" font-weight="500">Learn • Play • Explore • Achieve</text>
-
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="168" viewBox="0 0 1200 168" role="img" aria-labelledby="t d">
+<title id="t">KENALAN DENGAN PINTARVERSE</title><desc id="d">Petualangan belajar yang menggabungkan materi, permainan, dan pencapaian.</desc>
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#122B70"/><stop offset=".58" stop-color="#3567E8"/><stop offset="1" stop-color="#7652D8"/></linearGradient><linearGradient id="a"><stop stop-color="#7DE8D0"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient></defs>
+<rect width="1200" height="168" rx="28" fill="url(#g)"/>
+<circle cx="1080" cy="5" r="140" fill="#fff" opacity=".07"/><circle cx="1130" cy="170" r="105" fill="#7DE8D0" opacity=".14"/>
+<g transform="translate(48 43)"><rect width="82" height="82" rx="25" fill="url(#a)" opacity=".96"/><path d="M20 24q20-12 31 2v35q-11-14-31-2zM51 26q13-14 31-2v35q-18-12-31 2z" fill="none" stroke="#1C4A91" stroke-width="5" stroke-linejoin="round"/></g>
+<text x="165" y="83" fill="#fff" font-family="Inter,Arial,sans-serif" font-size="39" font-weight="850" letter-spacing=".5">KENALAN DENGAN PINTARVERSE</text>
+<text x="168" y="119" fill="#DDEAFF" font-family="Inter,Arial,sans-serif" font-size="20" font-weight="500">Petualangan belajar yang menggabungkan materi, permainan, dan pencapaian.</text>
+<g fill="#fff" opacity=".75"><path d="M1010 40l8 18 20 2-15 13 4 20-17-10-17 10 4-20-15-13 20-2z"/><circle cx="945" cy="123" r="5"/><circle cx="1140" cy="58" r="6"/></g>
 </svg>

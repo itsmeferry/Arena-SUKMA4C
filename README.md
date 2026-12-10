@@ -264,6 +264,18 @@ npm run start
 
 ---
 
+## Lisensi & Hak Cipta
+
+**Proprietary License — All Rights Reserved**
+
+Copyright (c) 2026 **itsmefsw**.
+
+PintarVerse merupakan proyek proprietary. Akses publik ke repository ini tidak memberikan izin untuk menyalin, menggunakan, memodifikasi, menjual, mendistribusikan, atau membuat karya turunan dari materi proyek tanpa persetujuan tertulis terlebih dahulu dari pemegang hak cipta.
+
+Komponen, library, aset, dan dependensi pihak ketiga tetap mengikuti lisensi serta ketentuan masing-masing pemiliknya.
+
+Baca ketentuan lengkap pada file [LICENSE](./LICENSE).
+
 ## Riwayat Versi
 
 Lihat catatan perubahan selengkapnya sejak rilis awal **`v.0.01-Beta-Release`** hingga **`v.0.11.5-Release`** pada file [`CHANGELOG.md`](./CHANGELOG.md) maupun [`docs/implementation/CHANGELOG.md`](./docs/implementation/CHANGELOG.md).

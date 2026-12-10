@@ -108,6 +108,8 @@ Tampilan dokumen rapor formal yang tetap cerah dan tajam saat dicetak maupun dis
 - **SUKMA World 3D (`/dunia`)**: Dunia petualangan 3D berbasis Three.js berisi **6 pulau tematik SD** dan **5 zona laboratorium/kosmos SMP**, lengkap dengan fallback aman non-WebGL.
 - **Live Activity Corner Card (`LiveActivityTicker`)**: Notifikasi ringkas terdeduplikasi (`localStorage`) di pojok kanan atas yang hanya muncul 1× saat ada aktivitas baru melalui WebSocket.
 
+<p align="center"><img src="docs/branding/readme/section-08-academy.svg" alt="08 — Academy & Quiz" width="100%" /></p>
+
 ### B. SUKMA Academy, Mesin Quiz 4 Mode, Video 3D & Event Mingguan (`/academy`, `/mapel`, `/event-minggu`, `/misi-jumat`)
 - **SUKMA Academy (`/academy`)**: Pusat materi konsep terstruktur per jenjang (`SD 4` & `SMP 8`) lengkap dengan ringkasan poin penting, diagram visual SVG, contoh soal langkah demi langkah, penanda ketuntasan topik, dan tombol langsung menuju mode latihan.
 - **40 Soal Prediksi OSN IPA SMP + Video Animasi 3D Interaktif (`InteractiveVideoExplanationModal`)**:
@@ -123,6 +125,8 @@ Dirender menggunakan **Three.js** dengan optimasi perangkat sentuh, Foldable & i
 - **Mode Putra (Cowok) & Putri (Cewek)**: Pilihan gaya tubuh, rok 3D, rambut berlapis, ekspresi wajah `512×512`, gaun/jaket, sayap kupu-kupu, serta 82 item katalog berbayar & 54 opsi gratis.
 - **Character Studio 360° (`CoinShopModal`)**: Kontrol zoom (`0.78×–1.45×`), putar otomatis `360°`, pratinjau kombinasi multi-slot sebelum menyimpan, konfirmasi pembelian eksplisit, dan riwayat belanja.
 - **Water Phoenix Pet & Singa Emas**: Efek partikel rarity (`common`, `special`, `exclusive`, `rare`), PET berkaki empat menapak lantai, PET terbang di sisi avatar, serta **5 Seragam Resmi `SUKMA Official`**.
+
+<p align="center"><img src="docs/branding/readme/section-09-leaderboard.svg" alt="09 — Leaderboard" width="100%" /></p>
 
 ### D. Podium Top 3 & Papan Peringkat Adil
 - **Podium 3D Top 3 (`RobloxPodium3D`)**: Pedestal juara #1, #2, dan #3 berproporsi rapi dengan fallback podium 2.5D apabila WebGL dibatasi.
@@ -140,6 +144,8 @@ Dirender menggunakan **Three.js** dengan optimasi perangkat sentuh, Foldable & i
 ### F. Portal RBAC 3 Peran (`/pantau`, `/guru`, `/admin`), Content Studio CMS & PDF Rapor
 - **3 Peran Terpisah (`server/rbac.ts` + `server/portalRoutes.ts`)**: Autentikasi aman memakai Google Login (Firebase ID Token) maupun kata sandi `scryptSync` untuk **Orang Tua**, **Guru**, dan **Admin Content Studio** lengkap dengan dry-run impor/ekspor CSV/JSON.
 - **Laporan & Rapor PDF Siswa (`ParentStudentReportModal`)**: Pratinjau siap cetak **A4 Portrait**, grafik tren SVG, rekap mapel SD/SMP, diagnosa kisi-kisi, serta ekspor **Cetak / Simpan PDF** dan **Unduh Rapor (.html)**.
+
+<p align="center"><img src="docs/branding/readme/section-10-platform.svg" alt="10 — Platform & Sync" width="100%" /></p>
 
 ### G. Penyimpanan Atomik, Auto-Sync CSV/JSON, Cloud Firestore v2 & PWA
 - **Startup Auto-Sync & Penulisan Atomik (`server/usernameSync.ts`, `server/atomicFs.ts`)**: Menyinkronkan data CSV/JSON secara atomik di startup server.

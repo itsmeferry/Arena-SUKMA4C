@@ -14,6 +14,8 @@
   <img src="https://img.shields.io/badge/Release-v1.2.0-7257D5?style=for-the-badge" alt="Current documented release" />
 </p>
 
+<p align="center"><img src="docs/readme/sections/01-overview.svg" alt="PintarVerse project overview" width="100%" /></p>
+
 <p align="center">
   <strong>LEARN. PLAY. EXPLORE. ACHIEVE.</strong> — <em>Belajar Lebih Seru, Raih Prestasi Lebih Tinggi!</em><br />
   Platform petualangan edukasi 3D multi-sekolah &amp; multi-jenjang terisolasi untuk <strong>Kelas 4 SD (14 Mapel ASAS)</strong> dan <strong>Kelas 8 SMP (40 Soal Prediksi OSN IPA Provinsi + Video Penjelasan 3D Interaktif)</strong> dengan <strong>Dunia Belajar 3D</strong>, <strong>PintarVerse Academy</strong>, <strong>Co-Op Arena Raid Boss Lv.1–5</strong>, <strong>Duel 1v1 &amp; Mabar Live</strong>, <strong>Daily Check-In (Reset 07.00 WIB)</strong>, <strong>Sistem Leveling 20 Tingkat &amp; 51+ Medali</strong>, <strong>Notifikasi Push HP</strong>, <strong>Avatar &amp; PET 3D</strong>, <strong>Studio Konten CMS RBAC</strong>, serta <strong>Portal Pantau Orang Tua</strong> dengan <strong>Reset PIN &amp; Tautan Masuk Instan</strong> dan generator <strong>Rapor PDF A4</strong>.

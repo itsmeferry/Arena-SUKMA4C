@@ -1,8 +1,18 @@
 <p align="center">
-  <img src="public/pwa-192x192.png" alt="PintarVerse Launcher Icon" width="110" height="110" />
+  <img src="docs/readme/pintarverse-header.svg" alt="PintarVerse — Dunia Belajar, Arena Juara" width="100%" />
+</p>
+
+<p align="center">
+  <img src="public/pwa-192x192.png" alt="PintarVerse Launcher Icon" width="88" height="88" />
 </p>
 
 <h1 align="center">PINTARVERSE · DUNIA BELAJAR, ARENA JUARA</h1>
+
+<p align="center">
+  <a href="https://github.com/itsmeferry/PintarVerse"><img src="https://img.shields.io/badge/Repository-PintarVerse-3157D5?style=for-the-badge&logo=github&logoColor=white" alt="GitHub repository" /></a>
+  <img src="https://img.shields.io/badge/Platform-Web%20%2B%20Android-16A085?style=for-the-badge" alt="Web and Android" />
+  <img src="https://img.shields.io/badge/Release-v1.2.0-7257D5?style=for-the-badge" alt="Current documented release" />
+</p>
 
 <p align="center">
   <strong>LEARN. PLAY. EXPLORE. ACHIEVE.</strong> — <em>Belajar Lebih Seru, Raih Prestasi Lebih Tinggi!</em><br />
@@ -28,6 +38,8 @@
 
 ---
 
+<p align="center"><img src="docs/readme/sections/02-whats-new.svg" alt="Latest update" width="100%" /></p>
+
 ## Pembaruan Terbaru (`v.1.2.0-PintarVerse`)
 
 - **Rebranding Penuh ke PintarVerse · Dunia Belajar, Arena Juara**: Penyelarasan seluruh antarmuka publik, header, badge level, podium juara, Academy, Dunia Belajar 3D, Studio Konten CMS, Portal RBAC, kartu rapor cetak, service worker (`pintarverse-shell-v15`), serta manifest PWA.
@@ -42,6 +54,8 @@
 - **Perbaikan Tata Letak Announcement Ticker (`FeatureAnnouncementTicker`)**: Merapikan kapsul marquee pengumuman (`UPDATE` / `BARU`) dengan padding simetris, sudut membulat serasi, dan efek *fade* halus di tepi kanan-kiri pada layar desktop maupun HP.
 
 ---
+
+<p align="center"><img src="docs/readme/sections/03-gallery.svg" alt="Application gallery" width="100%" /></p>
 
 ## Tangkapan Layar Lengkap Aplikasi (Screenshots)
 
@@ -101,6 +115,8 @@ Seluruh layar di bawah ini diambil langsung dari aplikasi **PintarVerse** yang b
 
 ---
 
+<p align="center"><img src="docs/readme/sections/04-features.svg" alt="Features and architecture" width="100%" /></p>
+
 ## Fitur & Arsitektur Utama
 
 ### A. Platform Multi-Sekolah & Dual-Tier Terisolasi (`/`, `/dunia`)
@@ -130,6 +146,8 @@ Seluruh layar di bawah ini diambil langsung dari aplikasi **PintarVerse** yang b
 - **Studio Konten CMS (`AdminContentStudioView`) & Generator Rapor PDF A4 (`ParentStudentReportModal`)**: Editor materi/bank soal 6 tipe dengan *dry-run* CSV/JSON, grafik tren SVG, diagnosa kisi-kisi, dan cetak PDF A4.
 
 ---
+
+<p align="center"><img src="docs/readme/sections/05-curriculum.svg" alt="Academic content" width="100%" /></p>
 
 ## Daftar Mata Pelajaran (14 Mapel SD + 4 Modul OSN IPA SMP)
 
@@ -162,6 +180,8 @@ Seluruh layar di bawah ini diambil langsung dari aplikasi **PintarVerse** yang b
 | 4 | Optik, Listrik, Induksi & Antariksa | `/smp8-listrik-optik-antariksa` | No. 31–40 (Pemuaian, Bunyi, Sentripetal, Rotasi Bumi, Lup, Faraday, Parabola) |
 
 ---
+
+<p align="center"><img src="docs/readme/sections/06-structure.svg" alt="Project structure" width="100%" /></p>
 
 ## Struktur Proyek
 
@@ -202,6 +222,8 @@ Seluruh layar di bawah ini diambil langsung dari aplikasi **PintarVerse** yang b
 
 ---
 
+<p align="center"><img src="docs/readme/sections/07-api.svg" alt="Server API" width="100%" /></p>
+
 ## Endpoint API Server
 
 Server backend (`server.ts`) berjalan di port `3000` dengan Express + WebSocket (`/ws`):
@@ -216,6 +238,8 @@ Server backend (`server.ts`) berjalan di port `3000` dengan Express + WebSocket 
 - `GET /api/cms/public` & `/api/portal/*` — API RBAC Orang Tua, Guru, dan Admin Content Studio (impor/ekspor CSV/JSON & audit log).
 
 ---
+
+<p align="center"><img src="docs/readme/sections/08-development.svg" alt="Development guide" width="100%" /></p>
 
 ## Instalasi, Build & Push ke GitHub
 
@@ -245,3 +269,15 @@ GITHUB_TOKEN=your_github_pat_here npm run push:github
 ## Riwayat Versi
 
 Lihat catatan perubahan selengkapnya pada file [`CHANGELOG.md`](./CHANGELOG.md) dan [`docs/implementation/CHANGELOG.md`](./docs/implementation/CHANGELOG.md).
+
+---
+
+## Lisensi
+
+Status lisensi repository saat ini **belum ditetapkan**: pemeriksaan branch `main` tidak menemukan file `LICENSE` atau `LICENSE.md`, dan metadata GitHub juga belum mencatat lisensi. File lisensi tidak ditambahkan secara otomatis agar ketentuan hak cipta tidak salah diterapkan. Bagian ini akan diselaraskan setelah lisensi proyek dikonfirmasi.
+
+---
+
+<p align="center">
+  <sub>README dirawat mengikuti standar <a href="./docs/README_MAINTENANCE.md">README Maintenance</a> dan template <a href="./docs/templates/README_TEMPLATE.md">README Template</a>.</sub>
+</p>

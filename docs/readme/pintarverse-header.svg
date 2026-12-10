@@ -1,11 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="440" viewBox="0 0 1600 440" role="img" aria-labelledby="t d">
-<title id="t">PINTARVERSE</title><desc id="d">DUNIA BELAJAR · ARENA JUARA</desc>
-<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#102A70"/><stop offset=".55" stop-color="#3157D5"/><stop offset="1" stop-color="#7C4DDB"/></linearGradient><linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#63E6D5"/><stop offset="1" stop-color="#A5F3FC"/></linearGradient></defs>
-<rect width="100%" height="100%" rx="38" fill="url(#bg)"/>
-<circle cx="1420" cy="70" r="180" fill="#fff" opacity=".07"/><circle cx="1320" cy="370" r="220" fill="#63E6D5" opacity=".10"/>
-<g opacity=".2" fill="none" stroke="#fff" stroke-width="3"><path d="M1080 70 l150 100 -90 130 -150 -100z"/><circle cx="1300" cy="230" r="78"/></g>
-<g transform="translate(90 100)"><rect width="82" height="82" rx="25" fill="url(#accent)"/><path d="M21 44 l14 14 29-29" fill="none" stroke="#102A70" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g>
-<text x="205" y="205" fill="#fff" font-family="Inter,Arial,sans-serif" font-size="76" font-weight="800" letter-spacing="2">PINTARVERSE</text>
-<text x="210" y="270" fill="#DCEBFF" font-family="Inter,Arial,sans-serif" font-size="30" font-weight="500">DUNIA BELAJAR · ARENA JUARA</text>
-<g transform="translate(1240 160)"><rect width="210" height="130" rx="28" fill="#fff" opacity=".12"/><path d="M48 86 l30 -42 30 42 30 -42" fill="none" stroke="#9AF3E6" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><circle cx="155" cy="38" r="10" fill="#FFD166"/></g>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="520" viewBox="0 0 1600 520" role="img" aria-labelledby="title desc">
+<title id="title">PintarVerse — Dunia Belajar, Arena Juara</title>
+<desc id="desc">A colorful learning adventure with books, stars, planets and playful learning islands.</desc>
+<defs>
+ <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#122B70"/><stop offset=".52" stop-color="#3567E8"/><stop offset="1" stop-color="#7652D8"/></linearGradient>
+ <linearGradient id="mint" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#9CF4DA"/><stop offset="1" stop-color="#55D8CF"/></linearGradient>
+ <linearGradient id="sun" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#FFE58A"/><stop offset="1" stop-color="#FFB86B"/></linearGradient>
+ <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#071744" flood-opacity=".25"/></filter>
+</defs>
+<rect width="1600" height="520" rx="42" fill="url(#sky)"/>
+<circle cx="1390" cy="75" r="210" fill="#fff" opacity=".07"/><circle cx="1280" cy="470" r="250" fill="#72F0D5" opacity=".10"/>
+<g fill="none" stroke="#fff" stroke-width="3" opacity=".22"><path d="M1060 45l90 50-42 88-90-50z"/><circle cx="1420" cy="330" r="92"/><path d="M1180 390l58-42 58 42-58 42z"/></g>
+<g fill="#FFE58A"><path d="M1240 90l12 28 30 3-23 20 7 29-26-15-26 15 7-29-23-20 30-3z"/><circle cx="1110" cy="290" r="8"/><circle cx="1490" cy="180" r="7"/></g>
+<g transform="translate(112 122)" filter="url(#shadow)">
+ <rect x="0" y="0" width="122" height="122" rx="34" fill="url(#mint)"/>
+ <path d="M28 35q30-15 49 2v55q-21-17-49-2z" fill="#fff" opacity=".96"/>
+ <path d="M77 37q20-17 48-2v55q-28-15-48 2z" fill="#E8FFFA"/>
+ <path d="M77 38v54" stroke="#2E67A7" stroke-width="5" stroke-linecap="round"/>
+ <path d="M43 53h21M43 67h21M91 53h19M91 67h19" stroke="#5B8ED7" stroke-width="4" stroke-linecap="round"/>
+ <path d="M31 100l15 12 16-12" fill="none" stroke="#2461A7" stroke-width="5" stroke-linecap="round"/>
+</g>
+<text x="275" y="205" fill="#fff" font-family="Inter,Arial,sans-serif" font-size="88" font-weight="900" letter-spacing="1.5">PINTARVERSE</text>
+<text x="282" y="272" fill="#DDEAFF" font-family="Inter,Arial,sans-serif" font-size="34" font-weight="700" letter-spacing="2">DUNIA BELAJAR · ARENA JUARA</text>
+<text x="284" y="330" fill="#C6F9EE" font-family="Inter,Arial,sans-serif" font-size="25">Belajar, bermain, menjelajah, dan raih prestasi!</text>
+<g transform="translate(285 375)"><rect width="205" height="54" rx="27" fill="#fff" opacity=".16"/><text x="102" y="35" text-anchor="middle" fill="#fff" font-family="Inter,Arial,sans-serif" font-size="19" font-weight="700">LEARN • PLAY • GROW</text></g>
+<g transform="translate(1110 150)" filter="url(#shadow)">
+ <ellipse cx="175" cy="220" rx="185" ry="32" fill="#091D55" opacity=".28"/>
+ <path d="M28 164q8-85 100-95 92-5 130 75l-22 86H48z" fill="#59D6BD"/>
+ <path d="M65 157q13-52 68-55 55 3 78 55" fill="none" stroke="#D7FFF3" stroke-width="12" stroke-linecap="round"/>
+ <circle cx="155" cy="52" r="55" fill="url(#sun)"/>
+ <path d="M134 54q20-20 41 0" fill="none" stroke="#8D5B39" stroke-width="7" stroke-linecap="round"/>
+ <circle cx="137" cy="39" r="5" fill="#8D5B39"/><circle cx="174" cy="39" r="5" fill="#8D5B39"/>
+ <path d="M120 100q35 22 70 0" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+ <path d="M0 182q-18-70 36-95 20 45 7 95M258 181q20-70-30-95-20 45-7 95" fill="#8CE7D1"/>
+</g>
+<g fill="#fff" opacity=".9"><circle cx="1030" cy="110" r="5"/><circle cx="980" cy="390" r="7"/><circle cx="1510" cy="420" r="5"/></g>
 </svg>

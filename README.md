@@ -1,13 +1,21 @@
 <p align="center">
-  <img src="public/pwa-192x192.png" alt="ARENA SUKMA Launcher Icon" width="110" height="110" />
+  <img src="docs/branding/readme/pintarverse-header.svg" alt="PintarVerse — The Learning Adventure" width="100%" />
 </p>
-
-<h1 align="center">ARENA SUKMA &amp; ARENA SAINS · THE LEARNING ADVENTURE</h1>
 
 <p align="center">
-  <strong>LEARN. PLAY. EXPLORE. ACHIEVE.</strong> — <em>Belajar Lebih Seru, Raih Prestasi Lebih Tinggi!</em><br />
-  Platform petualangan edukasi 3D dual-tier terisolasi untuk <strong>Kelas 4 SD (ARENA SUKMA · 14 Mapel ASAS)</strong> dan <strong>Kelas 8 SMP (ARENA SAINS · 40 Soal Prediksi OSN IPA Provinsi + Video Penjelasan 3D Interaktif)</strong> dengan <strong>SUKMA World 3D</strong>, <strong>SUKMA Academy</strong>, <strong>Misi Harian &amp; Mingguan</strong>, <strong>Event Minggu Berkah</strong>, <strong>Misi Mystery Drop Jum’at</strong>, sistem keadilan XP 1× per mapel, Avatar &amp; PET 3D, Studio Konten CMS, serta <strong>Portal Pantau Orang Tua</strong> dengan generator <strong>Laporan &amp; Rapor PDF</strong>.
+  <strong>LEARN · PLAY · EXPLORE · ACHIEVE</strong><br />
+  <em>Belajar Lebih Seru, Raih Prestasi Lebih Tinggi!</em>
 </p>
+
+<p align="center">
+  <a href="https://arena-sukma4.ai.studio/"><strong>🌐 Website (domain lama — sedang dalam proses pembaruan)</strong></a>
+  ·
+  <a href="https://github.com/itsmeferry/PintarVerse"><strong>💻 Source Code</strong></a>
+</p>
+
+**PintarVerse** adalah platform petualangan edukasi interaktif yang menggabungkan pembelajaran, kuis, dunia 3D, avatar, misi, event, dan pemantauan progres. Platform ini mendukung dua jalur pengalaman belajar: **ARENA SUKMA untuk Kelas 4 SD** dan **ARENA SAINS untuk Kelas 8 SMP**.
+
+> **Catatan rebranding:** PintarVerse merupakan nama baru dari proyek yang sebelumnya dikenal sebagai **Arena-Sukma4C**. Rebranding dilakukan agar identitas aplikasi selaras dengan nama dan arah brand website. Selama proses transisi, website masih dapat diakses melalui domain lama: [arena-sukma4.ai.studio](https://arena-sukma4.ai.studio/).
 
 ---
 
@@ -29,6 +37,8 @@
 7. [Riwayat Versi](#riwayat-versi)
 
 ---
+
+<p align="center"><img src="docs/branding/readme/section-01-screenshots.svg" alt="01 — App Preview" width="100%" /></p>
 
 ## Tangkapan Layar Aplikasi (Screenshots)
 
@@ -85,7 +95,11 @@ Tampilan dokumen rapor formal yang tetap cerah dan tajam saat dicetak maupun dis
 
 ---
 
+<p align="center"><img src="docs/branding/readme/section-02-features.svg" alt="02 — Core Features" width="100%" /></p>
+
 ## Fitur & Fungsi Utama Aplikasi
+
+<p align="center"><img src="docs/branding/readme/section-03-learning.svg" alt="03 — Learning Worlds" width="100%" /></p>
 
 ### A. Platform Dual-Tier (SD Kelas 4 vs SMP Kelas 8), SUKMA World 3D, PIN & Onboarding (`/`, `/dunia`)
 - **Isolasi Jenjang Akademik (`gradeId` & `gradeLocked`)**: Siswa Kelas 4 SD masuk ke **ARENA SUKMA**, sementara siswa Kelas 8 SMP masuk ke **ARENA SAINS**. Pendaftar baru wajib memilih jenjangnya pada Langkah 1 di `OnboardingFlow` dan terkunci pada jenjang tersebut agar pengalaman dan leaderboard tetap adil.
@@ -102,6 +116,8 @@ Tampilan dokumen rapor formal yang tetap cerah dan tajam saat dicetak maupun dis
 - **4 Mode Tantangan Arena Ujian (`QuizSession`)**: Mendukung **Practice Mode**, **Challenge Mode**, **Exam Simulation** (simulasi berwaktu + navigasi nomor & flag ragu-ragu), serta **Boss Challenge**.
 - **Misi Mystery Drop Hari Jum’at (`/misi-jumat`) & Event Spesial Minggu (`/event-minggu`)**: Tersedia setiap Jum’at (`00:00–23:59 WIB`) dan Minggu (`06:00–17:00 WIB`) lengkap dengan arsip **Event Selesai** (`FinishedEventsSection`) dan **Pusat Prestasi & Hadiah 4 Tab** (`RewardsGiftModal`).
 
+<p align="center"><img src="docs/branding/readme/section-04-avatar.svg" alt="04 — Avatar & Rewards" width="100%" /></p>
+
 ### C. Avatar 3D Roblox R15 Putra/Putri, Studio 360°, Water Phoenix Pet & Diskon Level
 Dirender menggunakan **Three.js** dengan optimasi perangkat sentuh, Foldable & iPad:
 - **Mode Putra (Cowok) & Putri (Cewek)**: Pilihan gaya tubuh, rok 3D, rambut berlapis, ekspresi wajah `512×512`, gaun/jaket, sayap kupu-kupu, serta 82 item katalog berbayar & 54 opsi gratis.
@@ -113,9 +129,13 @@ Dirender menggunakan **Three.js** dengan optimasi perangkat sentuh, Foldable & i
 - **Joget Langka VIP Stage (`emote_viral_hop`)**: Sorotan kerucut VIP, cincin emas prismatik berputar, halo juara, dan lencana VIP.
 - **Peringkat Gabungan & Per Mapel (`SubjectLeaderboard`)**: Terisolasi per jenjang (`sd-4` vs `smp-8`).
 
+<p align="center"><img src="docs/branding/readme/section-05-progression.svg" alt="05 — Progression" width="100%" /></p>
+
 ### E. Sistem Leveling 15 Tingkat, Banked Overflow XP & Koin Misi
 - **Aturan XP Adil (`1× per Mapel/Modul`) + XP Ditahan Pasca-Lv.15**: Tambahan XP hanya diberikan pada penyelesaian sah pertama; setelah mencapai puncak **Level 15** (`11.000 XP`), XP tetap ditambahkan dan dicatat sebagai **`XP Ditahan` (`bankedOverflowXp`)** tanpa naik level.
 - **Klaim Misi Harian/Mingguan & Kompensasi Server**: Seluruh hadiah tersimpan permanen di `data/learning.json` dan Cloud Firestore `/learning/{studentId}`.
+
+<p align="center"><img src="docs/branding/readme/section-06-family.svg" alt="06 — Family & Content" width="100%" /></p>
 
 ### F. Portal RBAC 3 Peran (`/pantau`, `/guru`, `/admin`), Content Studio CMS & PDF Rapor
 - **3 Peran Terpisah (`server/rbac.ts` + `server/portalRoutes.ts`)**: Autentikasi aman memakai Google Login (Firebase ID Token) maupun kata sandi `scryptSync` untuk **Orang Tua**, **Guru**, dan **Admin Content Studio** lengkap dengan dry-run impor/ekspor CSV/JSON.
@@ -159,6 +179,8 @@ Dirender menggunakan **Three.js** dengan optimasi perangkat sentuh, Foldable & i
 | 4 | Optik, Listrik, Induksi & Antariksa | `/smp8-listrik-optik-antariksa` | No. 31–40 (Pemuaian, Bunyi, Sentripetal, Rotasi Bumi, Lup, Faraday, Parabola) |
 
 ---
+
+<p align="center"><img src="docs/branding/readme/section-07-technology.svg" alt="07 — Technology" width="100%" /></p>
 
 ## Struktur Proyek & Paket Ikon Launcher
 
@@ -231,7 +253,7 @@ npm run start
 ```
 
 ### Mengisi Secret `GITHUB_TOKEN` & Push ke GitHub
-1. Buat **Personal Access Token (PAT)** di GitHub (`Settings` → `Developer settings` → `Personal access tokens` dengan akses **repo** / **Contents: Read and write** untuk `itsmeferry/Arena-SUKMA4C`).
+1. Buat **Personal Access Token (PAT)** di GitHub (`Settings` → `Developer settings` → `Personal access tokens` dengan akses **repo** / **Contents: Read and write** untuk `itsmeferry/PintarVerse`).
 2. Di **Google AI Studio**, buka panel **Secrets**, tambahkan `GITHUB_TOKEN`, lalu jalankan `npm run push:github`.
 
 ---

@@ -30,6 +30,7 @@ service cloud.firestore {
     function isAdmin() {
       return isVerifiedUser() && (
         request.auth.token.email == 'fsurya.windy@gmail.com' ||
+        request.auth.token.admin == true ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -66,7 +67,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'name', 'usernameKey', 'ownerUid', 'coins', 'totalCoinsEarned',
           'shopDiscountSaved', 'totalXp', 'unlockedItems', 'equippedAccessory', 'equippedFrame',
-          'avatar3d', 'clearedLevels', 'achievements', 'gradeId', 'gradeLocked', 'createdAt',
+          'avatar3d', 'clearedLevels', 'achievements', 'gradeId', 'gradeLocked', 'schoolId', 'schoolName', 'createdAt',
           'serverCreatedAt', 'serverUpdatedAt'
         ])
         && isValidId(data.id)
@@ -89,6 +90,8 @@ service cloud.firestore {
         && (data.achievements.size() == 0 || data.achievements[0] is string)
         && (!('gradeId' in data) || (data.gradeId is string && data.gradeId.size() >= 3 && data.gradeId.size() <= 16 && data.gradeId.matches('^(sd|smp|sma)-\\d{1,2}$')))
         && (!('gradeLocked' in data) || data.gradeLocked is bool)
+        && (!('schoolId' in data) || (data.schoolId is string && data.schoolId.size() >= 2 && data.schoolId.size() <= 48))
+        && (!('schoolName' in data) || (data.schoolName is string && data.schoolName.size() >= 2 && data.schoolName.size() <= 100))
         && data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 40
         && data.serverCreatedAt is timestamp
         && data.serverUpdatedAt is timestamp;
@@ -109,7 +112,7 @@ service cloud.firestore {
           'stars', 'xpEarned', 'baseXpAttempted', 'xpStatus', 'xpCappedReason',
           'coinsEarned', 'coinsCappedReason', 'improvementDelta', 'rankingPoints',
           'maxStreak', 'durationSeconds', 'weakTopics', 'strongTopics', 'uraianCount',
-          'completedAt', 'serverCreatedAt', 'serverUpdatedAt'
+          'schoolId', 'completedAt', 'serverCreatedAt', 'serverUpdatedAt'
         ])
         && isValidId(data.id)
         && data.id == docId
@@ -141,6 +144,7 @@ service cloud.firestore {
         && data.strongTopics is list && data.strongTopics.size() <= 30
         && (data.strongTopics.size() == 0 || data.strongTopics[0] is string)
         && data.uraianCount is int && data.uraianCount >= 0 && data.uraianCount <= 50
+        && (!('schoolId' in data) || (data.schoolId is string && data.schoolId.size() >= 2 && data.schoolId.size() <= 48))
         && data.completedAt is string && data.completedAt.size() >= 10 && data.completedAt.size() <= 40
         && data.serverCreatedAt is timestamp
         && data.serverUpdatedAt is timestamp;
@@ -223,12 +227,12 @@ service cloud.firestore {
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'usernameKey', 'coins', 'totalCoinsEarned', 'shopDiscountSaved', 'totalXp',
             'unlockedItems', 'equippedAccessory', 'equippedFrame', 'avatar3d',
-            'clearedLevels', 'achievements', 'gradeId', 'gradeLocked', 'serverUpdatedAt'
+            'clearedLevels', 'achievements', 'gradeId', 'gradeLocked', 'schoolId', 'schoolName', 'serverUpdatedAt'
           ])) ||
           (existing().ownerUid == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'usernameKey', 'coins', 'totalCoinsEarned', 'shopDiscountSaved', 'totalXp',
             'unlockedItems', 'equippedAccessory', 'equippedFrame', 'avatar3d',
-            'clearedLevels', 'achievements', 'gradeId', 'gradeLocked', 'serverUpdatedAt'
+            'clearedLevels', 'achievements', 'gradeId', 'gradeLocked', 'schoolId', 'schoolName', 'serverUpdatedAt'
           ]))
         );
 

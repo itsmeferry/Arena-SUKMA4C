@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, KeyRound, Lock, ShieldCheck, X } from 'lucide-react';
 import type { StudentProfile } from '../types/quiz';
 import { apiFetch } from '../utils/apiBase';
@@ -24,32 +24,70 @@ export function LoginPinPromptModal({
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [modalInitialHasPin, setModalInitialHasPin] = useState(() =>
+    Boolean(student.hasRecoveryPin),
+  );
 
-  const hasExistingPin = Boolean(student.hasRecoveryPin);
+  const onDismissRef = useRef(onDismiss);
+  onDismissRef.current = onDismiss;
+  const closeTimerRef = useRef<number | null>(null);
+  const prevOpenSessionRef = useRef<{ open: boolean; studentId: string }>({
+    open: false,
+    studentId: '',
+  });
+
+  // Reset form state ONLY when modal opens fresh or switches to a different student
+  useEffect(() => {
+    const prev = prevOpenSessionRef.current;
+    if (isOpen && (!prev.open || prev.studentId !== student.id)) {
+      setPinInput('');
+      setConfirmPinInput('');
+      setErrorMsg(null);
+      setSavedSuccess(false);
+      setModalInitialHasPin(Boolean(student.hasRecoveryPin));
+    }
+    if (!isOpen && closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    prevOpenSessionRef.current = { open: isOpen, studentId: student.id };
+  }, [isOpen, student.id, student.hasRecoveryPin]);
 
   useEffect(() => {
     if (!isOpen) return;
-    setPinInput('');
-    setConfirmPinInput('');
-    setErrorMsg(null);
-    setSavedSuccess(false);
-
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && hasExistingPin) {
-        onDismiss();
+      if (e.key === 'Escape' && modalInitialHasPin) {
+        onDismissRef.current();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, hasExistingPin, onDismiss]);
+  }, [isOpen, modalInitialHasPin]);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+    };
+  }, []);
 
   if (!isOpen) return null;
+
+  const hasExistingPin = modalInitialHasPin;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanPin = pinInput.trim();
     const cleanConfirm = confirmPinInput.trim();
 
+    if (!studentLockToken) {
+      sfx.playWrong();
+      setErrorMsg(
+        'Sesi perangkat belum terverifikasi. Coba muat ulang halaman atau minta Orang Tua/Admin mengatur PIN di Portal Pantau.',
+      );
+      return;
+    }
     if (!/^\d{4,6}$/.test(cleanPin)) {
       sfx.playWrong();
       setErrorMsg('PIN harus berupa 4 sampai 6 digit angka (contoh: 1234).');
@@ -64,14 +102,14 @@ export function LoginPinPromptModal({
     setSaving(true);
     setErrorMsg(null);
     try {
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (studentLockToken) headers['x-student-token'] = studentLockToken;
-
       const res = await apiFetch(
         `/api/students/${encodeURIComponent(student.id)}/recovery-pin`,
         {
           method: 'POST',
-          headers,
+          headers: {
+            'Content-Type': 'application/json',
+            'x-student-token': studentLockToken,
+          },
           body: JSON.stringify({ pin: cleanPin }),
         },
       );
@@ -84,10 +122,14 @@ export function LoginPinPromptModal({
 
       sfx.playVictory();
       setSavedSuccess(true);
-      onPinSaved(json.student as StudentProfile);
-      window.setTimeout(() => {
-        onDismiss();
-      }, 650);
+      onPinSaved({ ...(json.student as StudentProfile), hasRecoveryPin: true });
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+      }
+      closeTimerRef.current = window.setTimeout(() => {
+        closeTimerRef.current = null;
+        onDismissRef.current();
+      }, 750);
     } catch {
       sfx.playWrong();
       setErrorMsg('Koneksi bermasalah saat menyimpan PIN.');
@@ -227,7 +269,7 @@ export function LoginPinPromptModal({
 
             <button
               type="submit"
-              disabled={saving || !studentLockToken || pinInput.length < 4}
+              disabled={saving || savedSuccess || pinInput.length < 4}
               className="w-full flex-1 min-h-[46px] rounded-xl bg-[#2787F5] hover:bg-[#1554B8] px-4 py-2.5 font-display text-sm font-bold text-white shadow-sm disabled:opacity-50 inline-flex items-center justify-center gap-2 transition whitespace-nowrap"
             >
               <Lock className="h-4 w-4 shrink-0" />

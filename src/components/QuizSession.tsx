@@ -90,7 +90,7 @@ import {
   getSundayStageBlueprint,
   isSundayAllStagesCleared,
 } from '../data/sundayEvent';
-import type { CmsStore, ExamMode } from '../types/platform';
+import type { CmsStore, ExamMode, KakKikoTutorResponse } from '../types/platform';
 import type {
   AddStudentResult,
   AnySubjectConfig,
@@ -129,6 +129,7 @@ import {
   type QuizSessionDraft,
 } from '../utils/pendingSyncQueue';
 import { sfx } from '../utils/sound';
+import { useQuizEngine } from '../hooks/useQuizEngine';
 import { CoinShopModal } from './CoinShopModal';
 import { InteractiveVideoExplanationModal } from './InteractiveVideoExplanationModal';
 import { FrameMiniEmblem, KakKikoAvatar } from './KakKikoAvatar';
@@ -152,6 +153,9 @@ interface QuizSessionProps {
   students: StudentProfile[];
   selectedStudent: StudentProfile | null;
   studentLockToken?: string | null;
+  guestMode?: boolean;
+  onGuestQuizComplete?: (info: { score: number; coinsEarned: number }) => void;
+  onRequestSaveGuestProfile?: () => void;
   isDarkMode?: boolean;
   onToggleDarkMode?: () => void;
   onAddStudent: (
@@ -254,6 +258,9 @@ export function QuizSession({
   students,
   selectedStudent,
   studentLockToken,
+  guestMode = false,
+  onGuestQuizComplete,
+  onRequestSaveGuestProfile,
   isDarkMode = false,
   onToggleDarkMode,
   onAddStudent,
@@ -402,6 +409,29 @@ export function QuizSession({
           | 'date_locked',
       };
     }
+    if (subject.gradeId && subject.gradeId !== 'sd-4' && !isSmpModule) {
+      return {
+        subjectId: subject.id as SubjectId,
+        scheduleDay: {
+          dayIndex: 0,
+          examDate: new Date().toISOString().slice(0, 10),
+          unlockDate: new Date().toISOString().slice(0, 10),
+          dayLabel: `Latihan Terbuka · ${subject.gradeId.toUpperCase()}`,
+          shortDateLabel: 'Terbuka',
+          subjects: [subject.id as SubjectId],
+        },
+        isDateUnlocked: true,
+        isDateReached: true,
+        isCompleted: completedSubjects.has(subject.id as SubjectId),
+        missingPrereqs: [] as SubjectId[],
+        isUnlocked: true,
+        statusKind: (completedSubjects.has(subject.id as SubjectId) ? 'completed' : 'ready') as
+          | 'completed'
+          | 'ready'
+          | 'prereq_locked'
+          | 'date_locked',
+      };
+    }
     const sdStatus = getSubjectScheduleStatus(
       subject.id as SubjectId,
       completedSubjects,
@@ -417,6 +447,7 @@ export function QuizSession({
     isSmpModule,
     isDeveloper,
     subject.id,
+    subject.gradeId,
     sundayStatus,
     fridayStatus,
     smpPrereqMissing,
@@ -713,6 +744,9 @@ export function QuizSession({
   const [hintLeft, setHintLeft] = useState(2);
   const [hiddenOptionIds, setHiddenOptionIds] = useState<string[]>([]);
   const [hintVisible, setHintVisible] = useState(false);
+  const { socraticState, requestSocraticHint, resetSocraticHint } = useQuizEngine(
+    selectedStudent?.gradeId || subject.gradeId,
+  );
 
   // Per-question answer states
   const [selectedSingle, setSelectedSingle] = useState<string | null>(null);
@@ -736,6 +770,8 @@ export function QuizSession({
 
   // Result persistence & rank state
   const finishLockRef = useRef(false);
+  const examTimerArmedRef = useRef(false);
+  const batchGradeAndFinishRef = useRef<() => void>(() => {});
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [savedRecord, setSavedRecord] = useState<QuizResultRecord | null>(null);
@@ -751,6 +787,12 @@ export function QuizSession({
   const [aiMotivation, setAiMotivation] = useState<string | null>(null);
   const [aiMotivationLoading, setAiMotivationLoading] = useState(false);
   const [aiMotivationError, setAiMotivationError] = useState<string | null>(null);
+  const [aiTutorState, setAiTutorState] = useState<{
+    loading: boolean;
+    error: string | null;
+    data: KakKikoTutorResponse | null;
+    warmupPicked: string | null;
+  }>({ loading: false, error: null, data: null, warmupPicked: null });
 
   const isNavigationLocked = Boolean(lockBackNavigation && !isDeveloper && (!savedRecord || submitting));
 
@@ -891,10 +933,57 @@ export function QuizSession({
     setLostHeartThisTurn(false);
     setShowVideoModal(false);
     setLastSelectedSummary('');
+    setAiTutorState({ loading: false, error: null, data: null, warmupPicked: null });
+    resetSocraticHint();
+  };
+
+  const requestKakKikoTutor = async (question: QuizQuestion, studentAns: string, answerKey: string) => {
+    setAiTutorState({ loading: true, error: null, data: null, warmupPicked: null });
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (studentLockToken) headers['x-student-token'] = studentLockToken;
+      const res = await apiFetch('/api/ai/tutor', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          studentId: selectedStudent?.id,
+          guestTrial: guestMode && !selectedStudent,
+          subjectTitle: subject.shortTitle,
+          gradeId: selectedStudent?.gradeId || subject.gradeId || 'sd-4',
+          topic: question.topic,
+          questionPrompt: question.prompt,
+          studentAnswer: studentAns || 'Belum dijawab',
+          correctAnswer: answerKey || undefined,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.tutor) {
+        setAiTutorState({
+          loading: false,
+          error: json.error || 'Tutor Kak Kiko belum tersedia saat ini.',
+          data: null,
+          warmupPicked: null,
+        });
+        return;
+      }
+      setAiTutorState({
+        loading: false,
+        error: null,
+        data: json.tutor as KakKikoTutorResponse,
+        warmupPicked: null,
+      });
+    } catch {
+      setAiTutorState({
+        loading: false,
+        error: 'Koneksi gagal saat menghubungi Kak Kiko.',
+        data: null,
+        warmupPicked: null,
+      });
+    }
   };
 
   const launchLevel = (overrideLevelId?: LevelId, overrideExamMode?: ExamMode) => {
-    if (!selectedStudent) {
+    if (!selectedStudent && !guestMode) {
       setNameWarning(true);
       sfx.playWrong();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -929,19 +1018,39 @@ export function QuizSession({
       setSelectedLevelId(overrideLevelId);
     }
 
-    const qCount =
-      effectiveMode === 'practice' && !effectiveIsSundayEvent && !effectiveIsFridayMission && selectedPracticeTopic !== 'ALL'
+    const stageBaseCount =
+      (levelStages.find((l) => l.id === targetLevel)?.questions.length || subject.questions.length) +
+      (!effectiveIsSundayEvent && targetLevel === 'boss' && cmsQuestions ? cmsQuestions.length : 0);
+
+    const cmsExamCount =
+      !effectiveIsSundayEvent && effectiveMode === 'exam' && activeCmsExam
+        ? Array.isArray(activeCmsExam.questionIds) && activeCmsExam.questionIds.length > 0
+          ? activeCmsExam.questionCount && activeCmsExam.questionCount > 0
+            ? Math.min(activeCmsExam.questionIds.length, activeCmsExam.questionCount)
+            : activeCmsExam.questionIds.length
+          : activeCmsExam.questionCount && activeCmsExam.questionCount > 0
+            ? activeCmsExam.questionCount
+            : targetLevel === 'komplit'
+              ? mergedSubjectQuestions.length
+              : stageBaseCount
+        : 0;
+
+    const qCount = effectiveIsFridayMission
+      ? levelStages.find((l) => l.id === targetLevel)?.questions.length || subject.questions.length
+      : effectiveMode === 'practice' && !effectiveIsSundayEvent && selectedPracticeTopic !== 'ALL'
         ? Math.max(1, mergedSubjectQuestions.filter((q) => q.topic === selectedPracticeTopic).length)
-        : effectiveMode === 'exam' && activeCmsExam?.questionCount && activeCmsExam.questionCount > 0
-          ? activeCmsExam.questionCount
-          : targetLevel === 'komplit' && !effectiveIsFridayMission
+        : cmsExamCount > 0
+          ? cmsExamCount
+          : targetLevel === 'komplit'
             ? mergedSubjectQuestions.length
-            : levelStages.find((l) => l.id === targetLevel)?.questions.length || subject.questions.length;
+            : stageBaseCount;
 
     if (effectiveMode === 'exam') {
       const cmsSeconds = activeCmsExam?.durationMinutes ? activeCmsExam.durationMinutes * 60 : 0;
       setExamSecondsLeft(cmsSeconds > 0 ? cmsSeconds : Math.max(120, qCount * 45));
+      examTimerArmedRef.current = true;
     } else {
+      examTimerArmedRef.current = false;
       setExamSecondsLeft(0);
     }
 
@@ -979,14 +1088,14 @@ export function QuizSession({
     setStage('PLAYING');
 
     // Broadcast real-time live ticker notification when a regular student starts practicing
-    if (!isDeveloper) {
+    if (!isDeveloper && selectedStudent) {
       const stageTitleForLive =
         effectiveMode === 'exam'
           ? activeCmsExam?.title || 'Simulasi Ujian'
           : targetLevel === 'komplit'
             ? effectiveIsFridayMission
               ? activeStageTitle
-              : `Paket Komplit (${subject.questions.length} Soal)`
+              : `Paket Komplit (${mergedSubjectQuestions.length} Soal)`
             : levelStages.find((l) => l.id === targetLevel)?.title || 'Pos 1';
       const liveHeaders: Record<string, string> = { 'Content-Type': 'application/json' };
       if (studentLockToken) {
@@ -1021,7 +1130,9 @@ export function QuizSession({
     setCorrectPoints(draft.correctPoints ?? 0);
     setTotalPossiblePoints(draft.totalPossiblePoints ?? 0);
     setTopicStats(draft.topicStats || {});
-    setExamSecondsLeft(draft.examSecondsLeft ?? 0);
+    const restoredSeconds = draft.examSecondsLeft ?? 0;
+    setExamSecondsLeft(restoredSeconds);
+    examTimerArmedRef.current = draft.examMode === 'exam' && restoredSeconds > 0;
     const drafts = draft.examDraftAnswers || {};
     setExamDraftAnswers(drafts);
     examDraftAnswersRef.current = drafts;
@@ -1041,8 +1152,41 @@ export function QuizSession({
     } else if (!effectiveIsSundayEvent && draft.examMode === 'practice' && draft.selectedPracticeTopic && draft.selectedPracticeTopic !== 'ALL') {
       const f = mergedSubjectQuestions.filter((q) => q.topic === draft.selectedPracticeTopic);
       if (f.length > 0) resumePool = f;
+    } else if (!effectiveIsSundayEvent && draft.examMode === 'exam' && activeCmsExam) {
+      let resolvedById: QuizQuestion[] | null = null;
+      if (Array.isArray(activeCmsExam.questionIds) && activeCmsExam.questionIds.length > 0) {
+        const byId = new Map(mergedSubjectQuestions.map((q) => [q.id, q]));
+        const selectedById = activeCmsExam.questionIds
+          .map((qid) => byId.get(qid))
+          .filter((q): q is QuizQuestion => Boolean(q));
+        if (selectedById.length > 0) {
+          resolvedById =
+            activeCmsExam.questionCount && activeCmsExam.questionCount > 0
+              ? selectedById.slice(0, activeCmsExam.questionCount)
+              : selectedById;
+        }
+      }
+      if (resolvedById) {
+        resumePool = resolvedById;
+      } else if (activeCmsExam.questionCount && activeCmsExam.questionCount > 0) {
+        const basePool =
+          draft.levelId === 'komplit'
+            ? mergedSubjectQuestions
+            : levelStages.find((l) => l.id === draft.levelId)?.questions || mergedSubjectQuestions;
+        resumePool = basePool.slice(0, Math.min(basePool.length, activeCmsExam.questionCount));
+      } else if (draft.levelId !== 'komplit') {
+        const base = levelStages.find((l) => l.id === draft.levelId)?.questions || subject.questions;
+        resumePool =
+          draft.levelId === 'boss' && cmsQuestions && cmsQuestions.length > 0
+            ? [...base, ...cmsQuestions]
+            : base;
+      }
     } else if (draft.levelId !== 'komplit') {
-      resumePool = levelStages.find((l) => l.id === draft.levelId)?.questions || subject.questions;
+      const base = levelStages.find((l) => l.id === draft.levelId)?.questions || subject.questions;
+      resumePool =
+        !effectiveIsSundayEvent && draft.levelId === 'boss' && cmsQuestions && cmsQuestions.length > 0
+          ? [...base, ...cmsQuestions]
+          : base;
     }
     const qAt = resumePool[draft.currentIndex] || resumePool[0];
     resetQuestionInputs(qAt ? drafts[qAt.id] : undefined);
@@ -1394,7 +1538,7 @@ export function QuizSession({
 
     const uraianCount = activeQuestions.filter((q) => q.type === 'uraian_panduan').length;
     const playerName =
-      selectedStudent?.name || (isSmp ? 'Penjelajah Sains' : 'Petualang ARENA SUKMA');
+      selectedStudent?.name || (isSmp ? 'Penjelajah Sains' : 'Petualang PintarVerse');
 
     const effectiveLocalXp = xpEligibility.eligible ? effXp : 0;
     const localRecord: QuizResultRecord = {
@@ -1448,6 +1592,22 @@ export function QuizSession({
     setAiMotivation(null);
     setAiMotivationError(null);
     setAiMotivationLoading(true);
+
+    if (guestMode && !selectedStudent) {
+      const guestCoins = Math.max(15, effCorrect * 10);
+      const guestRecord: QuizResultRecord = {
+        ...localRecord,
+        coinsEarned: guestCoins,
+      };
+      setSavedRecord(guestRecord);
+      setSyncStatus('confirmed');
+      onGuestQuizComplete?.({ score: finalScore, coinsEarned: guestCoins });
+      setAiMotivation(
+        `Mantap! Kamu meraih nilai ${finalScore}/100 dan +${guestCoins} Koin Tamu. Buat profil permanen sekarang agar koin & peringkatmu tersimpan aman!`,
+      );
+      setAiMotivationLoading(false);
+      return;
+    }
 
     const resolvedRecord = await submitQuizResultToServer(localRecord, badgeTitles);
 
@@ -1636,22 +1796,27 @@ export function QuizSession({
     }
   };
 
+  batchGradeAndFinishRef.current = batchGradeAndFinishDeferred;
+
   useEffect(() => {
-    if (stage !== 'PLAYING' || examMode !== 'exam') return;
-    if (examSecondsLeft <= 0) return;
+    if (stage !== 'PLAYING' || examMode !== 'exam' || examSecondsLeft <= 0) return;
     const timer = window.setInterval(() => {
-      setExamSecondsLeft((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(timer);
-          batchGradeAndFinishDeferred();
-          return 0;
-        }
-        return prev - 1;
-      });
+      setExamSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
     return () => window.clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, examMode]);
+  }, [stage, examMode, examSecondsLeft > 0]);
+
+  useEffect(() => {
+    if (
+      stage === 'PLAYING' &&
+      examMode === 'exam' &&
+      examSecondsLeft === 0 &&
+      examTimerArmedRef.current
+    ) {
+      examTimerArmedRef.current = false;
+      batchGradeAndFinishRef.current();
+    }
+  }, [stage, examMode, examSecondsLeft]);
 
   // ==================== STAGE: START (Roster + Peta Level + Subject Leaderboard) ====================
   if (stage === 'START') {
@@ -1676,7 +1841,7 @@ export function QuizSession({
             )}
 
             <span className="font-display text-base sm:text-lg font-bold text-slate-900 truncate">
-              {subject.shortTitle} · {isSmp ? 'ARENA SAINS' : 'ARENA SUKMA'}
+              {subject.shortTitle} · {isSmp ? 'PINTARVERSE SAINS' : 'PINTARVERSE'}
             </span>
 
             <div className="flex items-center gap-2 shrink-0">
@@ -1868,7 +2033,28 @@ export function QuizSession({
                         </button>
                       </div>
                     );
-                  })() : (
+                  })() : guestMode ? (
+                    <div className="rounded-2xl border-2 border-amber-200 bg-gradient-to-r from-amber-50 to-sky-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="font-display text-sm sm:text-base font-bold text-slate-900">
+                          Mode Tamu Aktif · Uji Coba Gratis Tanpa Daftar
+                        </div>
+                        <p className="text-xs text-slate-700 leading-relaxed">
+                          Kamu bebas mencoba semua soal latihan dan game sekarang. Ingin menyimpan koin &amp; masuk Papan Peringkat? Buat profil kapan saja.
+                        </p>
+                      </div>
+                      {onRequestSaveGuestProfile && (
+                        <button
+                          type="button"
+                          onClick={onRequestSaveGuestProfile}
+                          className="min-h-[42px] shrink-0 rounded-xl bg-sky-600 px-4 py-2 text-xs font-bold text-white hover:bg-sky-700 inline-flex items-center gap-1.5 whitespace-nowrap"
+                        >
+                          <UserPlus className="h-4 w-4" />
+                          <span>Buat Profil &amp; Simpan</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
                     <form
                       onSubmit={async (e) => {
                         e.preventDefault();
@@ -2047,8 +2233,21 @@ export function QuizSession({
                             {pendingInlineConfirm.preview.coins} Koin). Lanjutkan?
                           </div>
                           {pendingInlineConfirm.recoveryRequired ? (
-                            <div className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] font-semibold text-amber-900">
-                              Akun ini terkunci dan belum memiliki PIN Pemulihan. Minta tautan pemulihan atau atur PIN lewat Portal Orang Tua/Admin.
+                            <div className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-[11px] font-semibold text-amber-900 space-y-2">
+                              <div>
+                                Akun ini keluar sebelum memiliki PIN Login. Minta Orang Tua/Admin mengatur PIN baru atau membuat tautan masuk lewat <strong>Portal Pantau (/pantau)</strong>, lalu masukkan PIN baru di bawah:
+                              </div>
+                              <input
+                                type="password"
+                                inputMode="numeric"
+                                maxLength={6}
+                                value={inlineResumePin}
+                                onChange={(e) =>
+                                  setInlineResumePin(e.target.value.replace(/\D/g, '').slice(0, 6))
+                                }
+                                placeholder="PIN baru dari Ortu/Admin (4–6 digit)"
+                                className="w-56 min-h-[36px] rounded-lg border border-amber-300 bg-white px-2.5 py-1 font-mono text-xs font-bold text-slate-900"
+                              />
                             </div>
                           ) : pendingInlineConfirm.pinRequired ? (
                             <input
@@ -2064,17 +2263,17 @@ export function QuizSession({
                             />
                           ) : null}
                           <div className="flex flex-wrap gap-2">
-                            {!pendingInlineConfirm.recoveryRequired && (
+                            {(!pendingInlineConfirm.recoveryRequired || inlineResumePin.trim().length >= 4) && (
                               <button
                                 type="button"
                                 disabled={registering}
                                 onClick={async () => {
                                   if (
-                                    pendingInlineConfirm.pinRequired &&
+                                    (pendingInlineConfirm.pinRequired || pendingInlineConfirm.recoveryRequired) &&
                                     !/^\d{4,6}$/.test(inlineResumePin.trim())
                                   ) {
                                     setRegisterError(
-                                      'Masukkan PIN Pemulihan 4–6 digit angka terlebih dahulu.',
+                                      'Masukkan PIN Login 4–6 digit angka terlebih dahulu.',
                                     );
                                     return;
                                   }
@@ -2108,9 +2307,11 @@ export function QuizSession({
                                 }}
                                 className="min-h-[36px] rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold text-white hover:bg-emerald-500"
                               >
-                                {pendingInlineConfirm.pinRequired
-                                  ? 'Verifikasi PIN & Lanjutkan'
-                                  : 'Ya, Lanjutkan!'}
+                                {pendingInlineConfirm.recoveryRequired
+                                  ? 'Masuk dengan PIN Baru'
+                                  : pendingInlineConfirm.pinRequired
+                                    ? 'Verifikasi PIN & Lanjutkan'
+                                    : 'Ya, Lanjutkan!'}
                               </button>
                             )}
                             <button
@@ -2143,7 +2344,7 @@ export function QuizSession({
           </section>
 
           {/* Schedule Gate OR Peta Level Kisi-Kisi */}
-          {!selectedStudent || isSundayGateLocked || !scheduleStatus.isUnlocked ? (
+          {(!selectedStudent && !guestMode) || isSundayGateLocked || !scheduleStatus.isUnlocked ? (
             <section className="rounded-3xl border-2 border-amber-200 bg-white p-6 sm:p-8 shadow-sm space-y-5">
               <div className="flex items-start gap-4">
                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-amber-700">
@@ -3118,7 +3319,7 @@ export function QuizSession({
                     >
                       {selectedStudent?.name ||
                         savedRecord?.studentName ||
-                        (isSmp ? 'Penjelajah Sains' : 'Petualang ARENA SUKMA')}
+                        (isSmp ? 'Penjelajah Sains' : 'Petualang PintarVerse')}
                     </h1>
                     <div
                       className={`mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold ${
@@ -3221,9 +3422,13 @@ export function QuizSession({
                 <div className="rounded-2xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-xs font-bold text-emerald-900 flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-2">
                     <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
-                    <span>Terkonfirmasi Server ✓ · Hasil &amp; koin tersimpan permanen.</span>
+                    <span>
+                      {guestMode && !selectedStudent
+                        ? 'Sesi Mode Tamu Selesai · Koin uji coba ditambahkan sementara. Buat profil permanen agar progres tidak hilang!'
+                        : 'Terkonfirmasi Server ✓ · Hasil & koin tersimpan permanen.'}
+                    </span>
                   </span>
-                  {savedRecord?.id && (
+                  {savedRecord?.id && !(guestMode && !selectedStudent) && (
                     <span className="font-mono text-[11px] text-emerald-700">{savedRecord.id}</span>
                   )}
                 </div>
@@ -3466,7 +3671,7 @@ export function QuizSession({
                                 studentId: selectedStudent?.id,
                                 studentName:
                                   selectedStudent?.name ||
-                                  (isSmp ? 'Penjelajah Sains' : 'Petualang ARENA SUKMA'),
+                                  (isSmp ? 'Penjelajah Sains' : 'Petualang PintarVerse'),
                                 subjectTitle: subject.shortTitle,
                                 levelTitle: activeStageTitle,
                                 score: finalScore,
@@ -3515,6 +3720,17 @@ export function QuizSession({
               </div>
 
               <div className="flex flex-wrap gap-2.5 pt-1">
+                {guestMode && !selectedStudent && onRequestSaveGuestProfile && (
+                  <button
+                    type="button"
+                    onClick={onRequestSaveGuestProfile}
+                    className="min-h-[48px] rounded-xl bg-gradient-to-r from-sky-600 to-indigo-600 border-b-4 border-indigo-900 px-4 py-2.5 font-display text-sm font-bold text-white hover:brightness-105 flex items-center gap-2 transition whitespace-nowrap"
+                  >
+                    <UserPlus className="h-4 w-4 shrink-0" />
+                    <span>Buat Profil Permanen &amp; Simpan Koin</span>
+                  </button>
+                )}
+
                 {selectedStudent && (
                   <button
                     type="button"
@@ -3566,7 +3782,7 @@ export function QuizSession({
                 studentName:
                   selectedStudent?.name ||
                   savedRecord?.studentName ||
-                  (isSmp ? 'Penjelajah Sains' : 'Petualang ARENA SUKMA'),
+                  (isSmp ? 'Penjelajah Sains' : 'Petualang PintarVerse'),
                 subjectId: subject.id,
                 subjectTitle: subject.shortTitle,
                 mode: activeMode,
@@ -4050,6 +4266,42 @@ export function QuizSession({
                   {isSmp ? 'Petunjuk Sains: ' : 'Petunjuk Kak Kiko: '}
                 </span>
                 {currentQuestion.hint}
+              </div>
+            </div>
+          )}
+
+          {!activeSessionRevealDeferred && !answered && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.playTap();
+                  void requestSocraticHint(currentQuestion);
+                }}
+                disabled={socraticState.loading}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 dark:border-indigo-700 bg-indigo-50/90 dark:bg-indigo-950/60 px-3 py-1.5 text-xs font-bold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 transition disabled:opacity-60"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {socraticState.loading ? 'Tutor AI sedang berpikir...' : 'Tanya Tutor AI (Petunjuk Bertahap)'}
+              </button>
+              {socraticState.questionId === currentQuestion.id && socraticState.hintText && (
+                <button
+                  type="button"
+                  onClick={resetSocraticHint}
+                  className="text-[11px] font-semibold text-slate-400 hover:text-slate-600"
+                >
+                  Tutup
+                </button>
+              )}
+            </div>
+          )}
+
+          {socraticState.questionId === currentQuestion.id && socraticState.hintText && (
+            <div className="mt-2.5 flex items-start gap-2.5 rounded-2xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/80 dark:bg-indigo-950/50 p-3.5 text-sm text-indigo-950 dark:text-indigo-100">
+              <Sparkles className="h-5 w-5 shrink-0 text-indigo-600 dark:text-indigo-400 mt-0.5" />
+              <div>
+                <span className="font-bold">Tutor AI Kak Kiko: </span>
+                {socraticState.hintText}
               </div>
             </div>
           )}
@@ -4540,6 +4792,121 @@ export function QuizSession({
                         <Play className="h-4 w-4 fill-white shrink-0" />
                         <span>Tonton Video Animasi Penjelasan 3D</span>
                       </button>
+                    )}
+
+                    {!lastCorrect && !activeSessionRevealDeferred && (
+                      <div className="mt-3 space-y-2.5">
+                        {!aiTutorState.data && (
+                          <button
+                            type="button"
+                            disabled={aiTutorState.loading}
+                            onClick={() => {
+                              sfx.playTap();
+                              void requestKakKikoTutor(
+                                currentQuestion,
+                                lastSelectedSummary,
+                                answerSummary,
+                              );
+                            }}
+                            className="w-full sm:w-auto min-h-[44px] rounded-xl border border-sky-300 bg-white px-4 py-2 font-display text-xs sm:text-sm font-bold text-sky-800 shadow-sm hover:bg-sky-50 disabled:opacity-60 inline-flex items-center justify-center gap-2 transition"
+                          >
+                            <Sparkles className="h-4 w-4 text-sky-600 shrink-0" />
+                            <span>
+                              {aiTutorState.loading
+                                ? 'Kak Kiko sedang membedah soal...'
+                                : 'Tanya Kak Kiko (Bedah Soal + Latihan Mirip)'}
+                            </span>
+                          </button>
+                        )}
+
+                        {aiTutorState.error && (
+                          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-semibold text-rose-800">
+                            {aiTutorState.error}
+                          </div>
+                        )}
+
+                        {aiTutorState.data && (
+                          <div className="rounded-2xl border-2 border-sky-200 bg-white p-4 space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 font-display text-sm font-bold text-sky-900">
+                                <Sparkles className="h-4 w-4 text-sky-600" />
+                                <span>Bedah Langkah Kak Kiko AI</span>
+                              </div>
+                            </div>
+
+                            <p className="text-xs sm:text-sm font-semibold text-slate-800">
+                              {aiTutorState.data.encouragement}
+                            </p>
+
+                            {aiTutorState.data.steps.length > 0 && (
+                              <ol className="space-y-1.5 text-xs sm:text-sm text-slate-700 list-decimal list-inside bg-sky-50/70 rounded-xl p-3">
+                                {aiTutorState.data.steps.map((st, idx) => (
+                                  <li key={idx}>{st}</li>
+                                ))}
+                              </ol>
+                            )}
+
+                            {aiTutorState.data.tip && (
+                              <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
+                                Tips Cepat: {aiTutorState.data.tip}
+                              </div>
+                            )}
+
+                            {aiTutorState.data.warmupQuestion && (
+                              <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 space-y-2">
+                                <div className="text-xs font-bold text-indigo-900">
+                                  Coba Soal Pemanasan Mirip:
+                                </div>
+                                <p className="text-xs sm:text-sm font-semibold text-slate-900">
+                                  {aiTutorState.data.warmupQuestion.prompt}
+                                </p>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                  {aiTutorState.data.warmupQuestion.options.map((opt) => {
+                                    const picked = aiTutorState.warmupPicked;
+                                    const isPicked = picked === opt.id;
+                                    const isAns =
+                                      opt.id === aiTutorState.data?.warmupQuestion?.correctOptionId;
+                                    const cls = picked
+                                      ? isAns
+                                        ? 'border-emerald-400 bg-emerald-100 text-emerald-950 font-bold'
+                                        : isPicked
+                                          ? 'border-rose-400 bg-rose-100 text-rose-950'
+                                          : 'border-slate-200 bg-white text-slate-500'
+                                      : 'border-indigo-200 bg-white text-slate-800 hover:bg-indigo-100';
+                                    return (
+                                      <button
+                                        key={opt.id}
+                                        type="button"
+                                        disabled={Boolean(picked)}
+                                        onClick={() => {
+                                          sfx.playTap();
+                                          setAiTutorState((prev) => ({
+                                            ...prev,
+                                            warmupPicked: opt.id,
+                                          }));
+                                        }}
+                                        className={`rounded-lg border px-3 py-2 text-left text-xs transition ${cls}`}
+                                      >
+                                        <span className="font-bold mr-1.5">{opt.id}.</span>
+                                        {opt.text}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                                {aiTutorState.warmupPicked && (
+                                  <div className="text-xs font-semibold text-indigo-900 pt-1">
+                                    {aiTutorState.warmupPicked ===
+                                    aiTutorState.data.warmupQuestion.correctOptionId
+                                      ? 'Benar! '
+                                      : `Belum tepat (kunci: ${aiTutorState.data.warmupQuestion.correctOptionId}). `}
+                                    {aiTutorState.data.warmupQuestion.explanation}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>

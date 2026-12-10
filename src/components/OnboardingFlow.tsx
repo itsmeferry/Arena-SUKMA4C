@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -30,7 +30,13 @@ import {
   withSkinToneGender,
 } from '../data/shopCatalog';
 import { isSmpGrade } from '../data/subjects';
-import { BRAND_IDENTITY } from '../data/worldConfig';
+import {
+  ACADEMIC_GRADES,
+  BRAND_IDENTITY,
+  EDUCATION_LEVEL_META,
+  getBrandIdentityForGrade,
+} from '../data/worldConfig';
+import type { EducationLevelId } from '../types/platform';
 import type {
   AddStudentResult,
   Avatar3DConfig,
@@ -47,16 +53,30 @@ interface OnboardingFlowProps {
   isFirstMissionMandatory: boolean;
   nextReadySubject: SubjectConfig;
   completedTopics?: string[];
+  guestTrialSummary?: {
+    gradeId: string;
+    earnedCoins: number;
+    sessionsCount: number;
+  } | null;
+  loggedOutStudentName?: string | null;
+  onDismissLoggedOutNotice?: () => void;
+  onStartGuestTrial?: (gradeId: GradeTierId) => void;
   onCompleteTopic?: (topicId: string) => Promise<void> | void;
   onAddStudent: (
     name: string,
     avatar3d?: Avatar3DConfig,
     confirmSync?: boolean,
     gradeId?: GradeTierId,
-    options?: { recoveryPin?: string; initialRecoveryPin?: string },
+    options?: {
+      recoveryPin?: string;
+      initialRecoveryPin?: string;
+      joinCode?: string;
+      loginOnly?: boolean;
+    },
   ) => Promise<AddStudentResult>;
   onStartFirstMission: () => void;
   onOpenInteractiveTour?: () => void;
+  onOpenParentPortal?: () => void;
 }
 
 interface InteractiveGuideCard {
@@ -72,16 +92,33 @@ export function OnboardingFlow({
   isFirstMissionMandatory,
   nextReadySubject,
   completedTopics = [],
+  guestTrialSummary = null,
+  loggedOutStudentName = null,
+  onDismissLoggedOutNotice,
+  onStartGuestTrial,
   onCompleteTopic,
   onAddStudent,
   onStartFirstMission,
   onOpenInteractiveTour,
+  onOpenParentPortal,
 }: OnboardingFlowProps) {
   // Mandatory sequential onboarding for new/returning visitors:
   // Step 1 ('grade') -> Step 2 ('account': Username + PIN + Starter Avatar)
-  const [signupStep, setSignupStep] = useState<'grade' | 'account'>('grade');
-  const [accountMode, setAccountMode] = useState<'register' | 'login'>('register');
-  const [selectedGrade, setSelectedGrade] = useState<GradeTierId | null>(null);
+  const [signupStep, setSignupStep] = useState<'grade' | 'account'>(() =>
+    guestTrialSummary || loggedOutStudentName ? 'account' : 'grade',
+  );
+  const [accountMode, setAccountMode] = useState<'register' | 'login'>(() =>
+    loggedOutStudentName ? 'login' : 'register',
+  );
+  const [gradeLevelTab, setGradeLevelTab] = useState<EducationLevelId>(() => {
+    const g = guestTrialSummary?.gradeId || '';
+    if (g.startsWith('sma')) return 'sma';
+    if (g.startsWith('smp')) return 'smp';
+    return 'sd';
+  });
+  const [selectedGrade, setSelectedGrade] = useState<GradeTierId | null>(() =>
+    guestTrialSummary?.gradeId ? (guestTrialSummary.gradeId as GradeTierId) : null,
+  );
   const [nameInput, setNameInput] = useState('');
   const [starterAvatar, setStarterAvatar] = useState<Avatar3DConfig>({
     ...DEFAULT_AVATAR_3D,
@@ -90,6 +127,7 @@ export function OnboardingFlow({
   const [registering, setRegistering] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [initialPinInput, setInitialPinInput] = useState('');
+  const [joinCodeInput, setJoinCodeInput] = useState('');
   const [resumePinInput, setResumePinInput] = useState('');
   const [pendingConfirm, setPendingConfirm] = useState<{
     name: string;
@@ -103,6 +141,15 @@ export function OnboardingFlow({
   const [activeTourCardIdx, setActiveTourCardIdx] = useState(0);
   const [exploredTourIds, setExploredTourIds] = useState<string[]>(['quiz']);
   const [markingStudy, setMarkingStudy] = useState(false);
+
+  useEffect(() => {
+    if (loggedOutStudentName && !selectedStudent) {
+      setSignupStep('account');
+      setAccountMode('login');
+      setPendingConfirm(null);
+      setErrorMsg(null);
+    }
+  }, [loggedOutStudentName, selectedStudent]);
 
   const effectiveGrade: GradeTierId =
     selectedStudent?.gradeId || selectedGrade || 'sd-4';
@@ -158,10 +205,10 @@ export function OnboardingFlow({
         },
         {
           id: 'world',
-          badge: 'Fitur 2 · SUKMA World & Academy',
+          badge: 'Fitur 2 · Dunia 3D & Academy',
           title: 'Peta Dunia 3D & Materi Kilat',
           summary:
-            'Klik "Jelajahi" untuk berkeliling 6 Pulau SUKMA World 3D, atau buka "Belajar" (Academy) untuk membaca materi +50 XP!',
+            'Klik "Jelajahi" untuk berkeliling 6 Pulau Dunia 3D PintarVerse, atau buka "Belajar" (Academy) untuk membaca materi +50 XP!',
           tip: 'Jika ada topik yang belum dikuasai saat kuis, kamu bisa langsung klik ke Academy.',
         },
         {
@@ -263,7 +310,7 @@ export function OnboardingFlow({
 
   const handleSubmitJoin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedGrade) {
+    if (!selectedGrade && accountMode !== 'login') {
       sfx.playWrong();
       setSignupStep('grade');
       setErrorMsg('Pilih kelas atau jenjang belajarmu terlebih dahulu ya.');
@@ -294,14 +341,18 @@ export function OnboardingFlow({
     setRegistering(true);
     setErrorMsg(null);
 
+    const cleanJoinCode = joinCodeInput.trim().toUpperCase();
     const res = await onAddStudent(
       cleaned,
       starterAvatar,
       accountMode === 'login' && Boolean(cleanPin),
-      selectedGrade,
+      selectedGrade || 'sd-4',
       accountMode === 'login'
-        ? { ...(cleanPin ? { recoveryPin: cleanPin } : {}) }
-        : { initialRecoveryPin: cleanPin },
+        ? { loginOnly: true, ...(cleanPin ? { recoveryPin: cleanPin } : {}) }
+        : {
+            initialRecoveryPin: cleanPin,
+            ...(cleanJoinCode ? { joinCode: cleanJoinCode } : {}),
+          },
     );
     setRegistering(false);
 
@@ -322,6 +373,7 @@ export function OnboardingFlow({
 
     if (res.student) {
       sfx.playVictory();
+      onDismissLoggedOutNotice?.();
       setPendingConfirm(null);
       setNameInput('');
       setInitialPinInput('');
@@ -335,33 +387,34 @@ export function OnboardingFlow({
 
   const handleConfirmResume = async () => {
     if (!pendingConfirm) return;
-    if (pendingConfirm.recoveryRequired) {
+    const cleanResumePin = resumePinInput.trim();
+    if (pendingConfirm.recoveryRequired && !cleanResumePin) {
       setErrorMsg(
-        'Akun ini terkunci dan belum memiliki PIN Pemulihan. Minta tautan pemulihan atau atur PIN lewat Portal Orang Tua/Admin.',
+        'Masukkan PIN baru yang sudah diatur Orang Tua/Admin di Portal Pantau, atau buka tautan masuk dari Portal Pantau.',
       );
       return;
     }
-    const cleanResumePin = resumePinInput.trim();
-    if (pendingConfirm.pinRequired && !/^\d{4,6}$/.test(cleanResumePin)) {
+    if ((pendingConfirm.pinRequired || pendingConfirm.recoveryRequired) && !/^\d{4,6}$/.test(cleanResumePin)) {
       sfx.playWrong();
       setErrorMsg('Masukkan PIN Login 4–6 digit angka untuk melanjutkan akun ini.');
       return;
     }
+    const previewGrade = pendingConfirm.preview.gradeId;
     const resolvedGrade: GradeTierId =
-      pendingConfirm.preview.gradeId === 'smp-8'
-        ? 'smp-8'
-        : pendingConfirm.preview.gradeId === 'sd-4'
-          ? 'sd-4'
-          : selectedGrade || 'sd-4';
+      previewGrade && /^(sd|smp|sma)-\d{1,2}$/.test(previewGrade)
+        ? (previewGrade as GradeTierId)
+        : selectedGrade || 'sd-4';
 
     setRegistering(true);
     setErrorMsg(null);
     const res = await onAddStudent(pendingConfirm.name, starterAvatar, true, resolvedGrade, {
+      loginOnly: true,
       ...(cleanResumePin ? { recoveryPin: cleanResumePin } : {}),
     });
     setRegistering(false);
     if (res.student) {
       sfx.playVictory();
+      onDismissLoggedOutNotice?.();
       setPendingConfirm(null);
       setNameInput('');
       setInitialPinInput('');
@@ -370,7 +423,9 @@ export function OnboardingFlow({
     } else {
       sfx.playWrong();
       if (res.pinInvalid || res.pinRequired) {
-        setPendingConfirm((prev) => (prev ? { ...prev, pinRequired: true } : prev));
+        setPendingConfirm((prev) =>
+          prev ? { ...prev, pinRequired: true, recoveryRequired: false } : prev,
+        );
       }
       if (res.recoveryRequired) {
         setPendingConfirm((prev) => (prev ? { ...prev, recoveryRequired: true } : prev));
@@ -745,8 +800,12 @@ export function OnboardingFlow({
   }
 
   // ==================== UNREGISTERED VISITOR STEP 1: MANDATORY GRADE / CLASS SELECTION ====================
-  if (signupStep === 'grade' || !selectedGrade) {
+  if (signupStep === 'grade' || (!selectedGrade && accountMode !== 'login')) {
     const previewIsSmp = selectedGrade === 'smp-8';
+    const gradesInTab = ACADEMIC_GRADES.filter((g) => g.educationLevel === gradeLevelTab);
+    const chosenGradeMeta = ACADEMIC_GRADES.find((g) => g.id === selectedGrade) || null;
+    const step1Brand = getBrandIdentityForGrade(selectedGrade || `${gradeLevelTab}-4`);
+
     return (
       <section
         id="profil-pemain"
@@ -756,7 +815,7 @@ export function OnboardingFlow({
             : 'border-sky-200 bg-white text-slate-900'
         }`}
       >
-        {/* Top Onboarding Progress Bar */}
+        {/* Top Onboarding Progress Bar + Direct Returning-Student Shortcut */}
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/60">
           <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold">
             <span className="rounded-xl bg-[#2787F5] px-3 py-1.5 text-white whitespace-nowrap">
@@ -780,9 +839,24 @@ export function OnboardingFlow({
             </span>
           </div>
 
-          <span className="text-xs font-bold text-amber-600">
-            Langkah Wajib Pertama
-          </span>
+          <button
+            type="button"
+            onClick={() => {
+              sfx.playTap();
+              setAccountMode('login');
+              setSignupStep('account');
+              setPendingConfirm(null);
+              setErrorMsg(null);
+            }}
+            className={`min-h-[38px] rounded-xl border-2 px-3.5 py-1.5 font-display text-xs font-bold transition inline-flex items-center gap-1.5 whitespace-nowrap ${
+              previewIsSmp
+                ? 'border-cyan-400 bg-cyan-950/80 text-cyan-200 hover:bg-cyan-900'
+                : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+            }`}
+          >
+            <UserCheck className="h-3.5 w-3.5 shrink-0" />
+            <span>Sudah Punya Akun? Masuk Sini</span>
+          </button>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
@@ -794,16 +868,45 @@ export function OnboardingFlow({
               hideSukmaBranding={previewIsSmp}
               heightClass="h-60 sm:h-72"
               label={
-                selectedGrade === 'smp-8'
-                  ? 'Calon Juara Sains Kelas 8 SMP'
-                  : selectedGrade === 'sd-4'
-                    ? 'Calon Petualang Kelas 4 SD'
-                    : 'Pilih Kelasmu Terlebih Dahulu'
+                chosenGradeMeta
+                  ? `Calon Juara ${chosenGradeMeta.label}`
+                  : `${step1Brand.name} · Pilih Kelas`
               }
             />
           </div>
 
-          <div className="lg:col-span-7 space-y-5">
+          <div className="lg:col-span-7 space-y-4">
+            <div
+              className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-2xl border-2 px-4 py-3 ${
+                previewIsSmp
+                  ? 'border-cyan-400/50 bg-slate-900/90 text-slate-100'
+                  : 'border-emerald-200 bg-emerald-50/90 text-emerald-950'
+              }`}
+            >
+              <div className="text-xs leading-snug">
+                <span className="font-extrabold block text-sm">
+                  Sudah punya akun sebelumnya?
+                </span>
+                <span className="opacity-85">
+                  Jangan buat akun baru! Langsung masuk dengan Username &amp; PIN agar koin &amp; XP kamu tidak terpisah.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.playTap();
+                  setAccountMode('login');
+                  setSignupStep('account');
+                  setPendingConfirm(null);
+                  setErrorMsg(null);
+                }}
+                className="shrink-0 min-h-[40px] rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3.5 py-2 font-display text-xs font-bold text-white shadow-xs inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition"
+              >
+                <UserCheck className="h-4 w-4 shrink-0" />
+                <span>Masuk Akun Lama</span>
+              </button>
+            </div>
+
             <div className="space-y-1.5">
               <div
                 className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1 text-xs font-extrabold ${
@@ -813,121 +916,161 @@ export function OnboardingFlow({
                 }`}
               >
                 <GraduationCap className="h-3.5 w-3.5" />
-                <span>LANGKAH 1 · TENTUKAN JENJANG BELAJARMU</span>
+                <span>LANGKAH 1 · BUAT AKUN BARU</span>
               </div>
               <h1
-                className={`font-display text-2xl sm:text-4xl font-bold leading-tight ${
+                className={`font-display text-2xl sm:text-3xl font-bold leading-tight ${
                   previewIsSmp ? 'text-white' : 'text-[#263858]'
                 }`}
               >
                 Kamu Sekarang Kelas Berapa?
               </h1>
-              <p className={`text-sm leading-relaxed ${previewIsSmp ? 'text-slate-300' : 'text-slate-600'}`}>
-                Pilih jenjang kelasmu terlebih dahulu sebelum membuat username dan PIN. Soal, materi Academy, dan arena 3D akan langsung disesuaikan dengan kelasmu!
+              <p className={`text-xs sm:text-sm leading-relaxed ${previewIsSmp ? 'text-slate-300' : 'text-slate-600'}`}>
+                Pilih jenjang SD (1–6), SMP (7–9), atau SMA (10–12). Kamu juga bisa langsung mencoba 1 sesi gratis tanpa daftar dahulu!
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <button
-                type="button"
-                onClick={() => {
-                  sfx.playTap();
-                  setSelectedGrade('sd-4');
-                  setErrorMsg(null);
-                }}
-                className={`rounded-3xl border-2 p-4 text-left transition space-y-2 ${
-                  selectedGrade === 'sd-4'
-                    ? 'border-[#2787F5] bg-sky-50 text-slate-900 ring-4 ring-sky-400/25 shadow-sm'
-                    : previewIsSmp
-                      ? 'border-slate-700 bg-slate-900/75 text-slate-200 hover:border-sky-400/60'
-                      : 'border-slate-200 bg-slate-50 text-slate-800 hover:border-sky-300 hover:bg-white'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-[#2787F5] text-white font-display font-extrabold text-sm">
-                    SD 4
-                  </span>
-                  {selectedGrade === 'sd-4' && (
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2 py-0.5 text-[11px] font-bold text-white">
-                      <CheckCircle2 className="h-3 w-3" />
-                      Dipilih
-                    </span>
-                  )}
-                </div>
-                <div>
-                  <div className="font-display text-lg font-bold">Kelas 4 SD</div>
-                  <p className="text-xs opacity-80 leading-relaxed mt-0.5">
-                    14 Mapel Lengkap, SUKMA World 6 Pulau, Event Minggu Berkah Koin &amp; Misi Jum’at.
-                  </p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  sfx.playTap();
-                  setSelectedGrade('smp-8');
-                  setErrorMsg(null);
-                }}
-                className={`rounded-3xl border-2 p-4 text-left transition space-y-2 ${
-                  selectedGrade === 'smp-8'
-                    ? 'border-cyan-400 bg-cyan-950 text-white ring-4 ring-cyan-400/30 shadow-sm'
-                    : 'border-slate-200 bg-slate-50 text-slate-800 hover:border-cyan-400'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-cyan-500 text-slate-950 font-display font-extrabold text-xs">
-                    SMP 8
-                  </span>
-                  {selectedGrade === 'smp-8' && (
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-cyan-400 px-2 py-0.5 text-[11px] font-bold text-slate-950">
-                      <CheckCircle2 className="h-3 w-3" />
-                      Dipilih
-                    </span>
-                  )}
-                </div>
-                <div>
-                  <div
-                    className={`font-display text-lg font-bold ${
-                      selectedGrade === 'smp-8' ? 'text-cyan-300' : 'text-slate-900'
+            {/* Education Level Tabs (SD / SMP / SMA) */}
+            <div
+              className={`inline-flex flex-wrap gap-1 rounded-2xl p-1 border ${
+                previewIsSmp ? 'border-slate-700 bg-slate-900' : 'border-slate-200 bg-slate-100'
+              }`}
+            >
+              {(['sd', 'smp', 'sma'] as EducationLevelId[]).map((lvl) => {
+                const active = gradeLevelTab === lvl;
+                const meta = EDUCATION_LEVEL_META[lvl];
+                return (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => {
+                      sfx.playTap();
+                      setGradeLevelTab(lvl);
+                      setErrorMsg(null);
+                    }}
+                    className={`min-h-[36px] rounded-xl px-3.5 py-1.5 font-display text-xs font-bold transition whitespace-nowrap ${
+                      active
+                        ? lvl === 'sd'
+                          ? 'bg-[#2787F5] text-white shadow-xs'
+                          : lvl === 'smp'
+                            ? 'bg-cyan-500 text-slate-950 shadow-xs'
+                            : 'bg-emerald-600 text-white shadow-xs'
+                        : previewIsSmp
+                          ? 'text-slate-300 hover:text-white'
+                          : 'text-slate-700 hover:bg-white'
                     }`}
                   >
-                    Kelas 8 SMP
-                  </div>
-                  <p className="text-xs opacity-85 leading-relaxed mt-0.5">
-                    4 Modul OSN IPA SMP + Pop-up Video Pembahasan Animasi 3D di setiap soal!
-                  </p>
-                </div>
-              </button>
+                    {meta.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Grade Cards Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {gradesInTab.map((g) => {
+                const isSelected = selectedGrade === g.id;
+                const isFlagship = g.id === 'sd-4' || g.id === 'smp-8';
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => {
+                      sfx.playTap();
+                      setSelectedGrade(g.id as GradeTierId);
+                      setErrorMsg(null);
+                    }}
+                    className={`rounded-2xl border-2 p-3 text-left transition space-y-1.5 ${
+                      isSelected
+                        ? g.educationLevel === 'smp' || g.educationLevel === 'sma'
+                          ? 'border-cyan-400 bg-cyan-950 text-white ring-2 ring-cyan-400/30 shadow-sm'
+                          : 'border-[#2787F5] bg-sky-50 text-slate-900 ring-2 ring-sky-400/25 shadow-sm'
+                        : previewIsSmp
+                          ? 'border-slate-700 bg-slate-900/75 text-slate-200 hover:border-cyan-400/60'
+                          : 'border-slate-200 bg-slate-50 text-slate-800 hover:border-sky-300 hover:bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span
+                        className={`inline-flex rounded-lg px-2 py-0.5 font-display text-xs font-extrabold ${
+                          g.educationLevel === 'sd'
+                            ? 'bg-[#2787F5] text-white'
+                            : g.educationLevel === 'smp'
+                              ? 'bg-cyan-500 text-slate-950'
+                              : 'bg-emerald-600 text-white'
+                        }`}
+                      >
+                        {g.shortLabel}
+                      </span>
+                      {isSelected ? (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white whitespace-nowrap">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Dipilih
+                        </span>
+                      ) : isFlagship ? (
+                        <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 whitespace-nowrap">
+                          Penuh
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="font-display text-sm font-bold leading-snug">{g.label}</div>
+                    <p className="text-[11px] opacity-80 leading-snug line-clamp-2">
+                      {g.description}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
 
             {errorMsg && <p className="text-xs font-bold text-rose-500">{errorMsg}</p>}
 
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-              <p className={`text-xs ${previewIsSmp ? 'text-slate-300' : 'text-slate-500'}`}>
-                Jenjang akan terkunci otomatis setelah profil dibuat agar progres belajarmu rapi.
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+              {onStartGuestTrial && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.playTap();
+                    const guestGrade =
+                      selectedGrade ||
+                      ((gradeLevelTab === 'sd'
+                        ? 'sd-4'
+                        : gradeLevelTab === 'smp'
+                          ? 'smp-8'
+                          : 'sma-10') as GradeTierId);
+                    onStartGuestTrial(guestGrade);
+                  }}
+                  className={`min-h-[48px] rounded-2xl border-2 px-4 py-2.5 font-display text-xs sm:text-sm font-bold transition inline-flex items-center justify-center gap-2 whitespace-nowrap ${
+                    previewIsSmp
+                      ? 'border-cyan-400/50 bg-slate-900 text-cyan-200 hover:bg-slate-800'
+                      : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+                  }`}
+                >
+                  <Sparkles className="h-4 w-4 text-amber-500 shrink-0" />
+                  <span>Coba Gratis Tanpa Daftar (Mode Tamu)</span>
+                </button>
+              )}
+
               <button
                 type="button"
                 disabled={!selectedGrade}
                 onClick={() => {
                   if (!selectedGrade) {
                     sfx.playWrong();
-                    setErrorMsg('Pilih Kelas 4 SD atau Kelas 8 SMP terlebih dahulu.');
+                    setErrorMsg('Pilih jenjang dan kelasmu terlebih dahulu.');
                     return;
                   }
                   sfx.playTap();
                   setErrorMsg(null);
                   setSignupStep('account');
                 }}
-                className={`min-h-[52px] rounded-2xl px-6 py-3 font-display text-base font-bold transition inline-flex items-center justify-center gap-2 shadow-md disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap ${
+                className={`min-h-[50px] rounded-2xl px-5 py-2.5 font-display text-sm sm:text-base font-bold transition inline-flex items-center justify-center gap-2 shadow-md disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap ${
                   previewIsSmp
                     ? 'bg-cyan-400 text-slate-950 hover:bg-cyan-300'
                     : 'bg-[#2787F5] text-white hover:bg-[#1554B8]'
                 }`}
               >
                 <span>Lanjut Buat Username &amp; PIN</span>
-                <ArrowRight className="h-5 w-5 shrink-0" />
+                <ArrowRight className="h-4 w-4 shrink-0" />
               </button>
             </div>
           </div>
@@ -946,36 +1089,68 @@ export function OnboardingFlow({
           : 'border-sky-200 bg-white text-slate-900'
       }`}
     >
+      {/* Post-Logout Helper Banner */}
+      {loggedOutStudentName && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-2xl border-2 border-emerald-300 bg-emerald-50 px-4 py-3 text-xs text-emerald-950 shadow-xs">
+          <div className="flex items-start sm:items-center gap-2.5">
+            <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" />
+            <div>
+              <span className="font-extrabold">Berhasil keluar dari akun “{loggedOutStudentName}”. </span>
+              <span>
+                Masukkan username akun utamamu &amp; PIN di bawah untuk berpindah akun, atau pilih “Daftar Baru” jika ingin membuat akun baru.
+              </span>
+            </div>
+          </div>
+          {onDismissLoggedOutNotice && (
+            <button
+              type="button"
+              onClick={() => onDismissLoggedOutNotice()}
+              className="self-start sm:self-center rounded-xl border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100 shrink-0"
+            >
+              Tutup
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Top Onboarding Progress Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200/40">
         <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold">
-          <button
-            type="button"
-            onClick={() => {
-              sfx.playTap();
-              setErrorMsg(null);
-              setSignupStep('grade');
-            }}
-            className="rounded-xl bg-emerald-500 px-3 py-1.5 text-white hover:brightness-105 transition whitespace-nowrap"
-          >
-            1. {isSmp ? 'Kelas 8 SMP ✓' : 'Kelas 4 SD ✓'}
-          </button>
-          <span className="opacity-45">→</span>
-          <span
-            className={`rounded-xl px-3 py-1.5 whitespace-nowrap ${
-              isSmp ? 'bg-cyan-400 text-slate-950' : 'bg-[#2787F5] text-white'
-            }`}
-          >
-            2. Username &amp; PIN
-          </span>
-          <span className="opacity-45">→</span>
-          <span
-            className={`rounded-xl px-3 py-1.5 whitespace-nowrap ${
-              isSmp ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-500'
-            }`}
-          >
-            3. Tur Panduan &amp; Misi 1
-          </span>
+          {accountMode === 'login' && !selectedGrade ? (
+            <span className="rounded-xl bg-emerald-600 px-3 py-1.5 text-white whitespace-nowrap">
+              Masuk Akun Lama (Semua Kelas)
+            </span>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.playTap();
+                  setErrorMsg(null);
+                  setSignupStep('grade');
+                }}
+                className="rounded-xl bg-emerald-500 px-3 py-1.5 text-white hover:brightness-105 transition whitespace-nowrap"
+              >
+                1. {ACADEMIC_GRADES.find((g) => g.id === selectedGrade)?.shortLabel || 'Kelas 4 SD'} ✓
+              </button>
+              <span className="opacity-45">→</span>
+              <span
+                className={`rounded-xl px-3 py-1.5 whitespace-nowrap ${
+                  isSmp ? 'bg-cyan-400 text-slate-950' : 'bg-[#2787F5] text-white'
+                }`}
+              >
+                2. Username &amp; PIN
+              </span>
+              <span className="opacity-45">→</span>
+              <span
+                className={`rounded-xl px-3 py-1.5 whitespace-nowrap ${
+                  isSmp ? 'bg-slate-800 text-slate-400' : 'bg-slate-100 text-slate-500'
+                }`}
+              >
+                3. Tur Panduan &amp; Misi 1
+              </span>
+            </>
+          )}
         </div>
 
         <button
@@ -983,6 +1158,7 @@ export function OnboardingFlow({
           onClick={() => {
             sfx.playTap();
             setErrorMsg(null);
+            setAccountMode('register');
             setSignupStep('grade');
           }}
           className={`min-h-[36px] rounded-xl border px-3 py-1 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap ${
@@ -992,7 +1168,7 @@ export function OnboardingFlow({
           }`}
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Ganti Kelas</span>
+          <span>{accountMode === 'login' && !selectedGrade ? 'Pilih Kelas / Buat Akun Baru' : 'Ganti Kelas'}</span>
         </button>
       </div>
 
@@ -1004,28 +1180,38 @@ export function OnboardingFlow({
             onEmoteChange={setEmote}
             hideSukmaBranding={isSmp}
             heightClass="h-64 sm:h-72"
-            label={nameInput.trim() ? `Avatar 3D · ${nameInput.trim()}` : 'Preview Avatar 3D Kamu'}
+            label={
+              accountMode === 'login'
+                ? nameInput.trim()
+                  ? `Masuk Akun · ${nameInput.trim()}`
+                  : 'Masuk Kembali ke Akunmu'
+                : nameInput.trim()
+                  ? `Avatar 3D · ${nameInput.trim()}`
+                  : 'Preview Avatar 3D Kamu'
+            }
           />
-          <div
-            className={`flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 ${
-              isSmp
-                ? 'border-cyan-400/35 bg-slate-900/90 text-slate-200'
-                : 'border-slate-200 bg-[#F4F8FF] text-slate-700'
-            }`}
-          >
-            <span className="text-xs font-semibold">
-              {isSmp
-                ? 'Atur Avatar 3D untuk Arena Sains Kelas 8!'
-                : 'Atur gaya Avatar 3D awalmu untuk SUKMA World!'}
-            </span>
-            <button
-              type="button"
-              onClick={handleRandomize}
-              className="shrink-0 rounded-xl border border-sky-300 bg-white px-3 py-1.5 text-xs font-bold text-[#1554B8] hover:bg-sky-50 whitespace-nowrap"
+          {accountMode === 'register' && (
+            <div
+              className={`flex items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 ${
+                isSmp
+                  ? 'border-cyan-400/35 bg-slate-900/90 text-slate-200'
+                  : 'border-slate-200 bg-[#F4F8FF] text-slate-700'
+              }`}
             >
-              Acak Gaya
-            </button>
-          </div>
+              <span className="text-xs font-semibold">
+                {isSmp
+                  ? 'Atur Avatar 3D untuk Arena Sains!'
+                  : `Atur gaya Avatar 3D awalmu untuk ${BRAND_IDENTITY.name}!`}
+              </span>
+              <button
+                type="button"
+                onClick={handleRandomize}
+                className="shrink-0 rounded-xl border border-sky-300 bg-white px-3 py-1.5 text-xs font-bold text-[#1554B8] hover:bg-sky-50 whitespace-nowrap"
+              >
+                Acak Gaya
+              </button>
+            </div>
+          )}
         </div>
 
         <div className="lg:col-span-7 space-y-4">
@@ -1034,14 +1220,16 @@ export function OnboardingFlow({
               className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1 text-xs font-extrabold ${
                 isSmp
                   ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-200'
-                  : 'border-sky-200 bg-sky-50 text-[#1554B8]'
+                  : accountMode === 'login'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'border-sky-200 bg-sky-50 text-[#1554B8]'
               }`}
             >
               <Compass className="h-3.5 w-3.5" />
               <span>
-                {isSmp
-                  ? 'KELAS 8 SMP · OLIMPIADE SAINS'
-                  : `KELAS 4 SD · ${BRAND_IDENTITY.name}`}
+                {accountMode === 'login'
+                  ? `MASUK AKUN UTAMA · ${BRAND_IDENTITY.name}`
+                  : `${ACADEMIC_GRADES.find((g) => g.id === selectedGrade)?.shortLabel?.toUpperCase() || 'KELAS 4 SD'} · ${BRAND_IDENTITY.name}`}
               </span>
             </div>
 
@@ -1055,9 +1243,32 @@ export function OnboardingFlow({
                 type="button"
                 onClick={() => {
                   sfx.playTap();
+                  setAccountMode('login');
+                  setPendingConfirm(null);
+                  setErrorMsg(null);
+                }}
+                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition whitespace-nowrap ${
+                  accountMode === 'login'
+                    ? isSmp
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'bg-emerald-600 text-white shadow-xs'
+                    : isSmp
+                      ? 'text-slate-300 hover:text-white'
+                      : 'text-slate-700 hover:text-slate-900'
+                }`}
+              >
+                Sudah Punya Akun
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  sfx.playTap();
                   setAccountMode('register');
                   setPendingConfirm(null);
                   setErrorMsg(null);
+                  if (!selectedGrade) {
+                    setSignupStep('grade');
+                  }
                 }}
                 className={`rounded-lg px-3 py-1.5 text-xs font-bold transition whitespace-nowrap ${
                   accountMode === 'register'
@@ -1071,30 +1282,18 @@ export function OnboardingFlow({
               >
                 Daftar Baru
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  sfx.playTap();
-                  setAccountMode('login');
-                  setPendingConfirm(null);
-                  setErrorMsg(null);
-                }}
-                className={`rounded-lg px-3 py-1.5 text-xs font-bold transition whitespace-nowrap ${
-                  accountMode === 'login'
-                    ? isSmp
-                      ? 'bg-cyan-400 text-slate-950'
-                      : 'bg-white text-[#1554B8] shadow-xs'
-                    : isSmp
-                      ? 'text-slate-300 hover:text-white'
-                      : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Sudah Punya Akun
-              </button>
             </div>
           </div>
 
           <div className="space-y-1">
+            {guestTrialSummary && guestTrialSummary.earnedCoins > 0 && (
+              <div className="mb-2 rounded-2xl border border-amber-300 bg-amber-50 px-3.5 py-2 text-xs font-bold text-amber-950 flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-amber-500 shrink-0" />
+                <span>
+                  Mode Tamu: Kamu sudah mengumpulkan +{guestTrialSummary.earnedCoins} Koin! Buat Username &amp; PIN di bawah untuk menyimpannya permanen.
+                </span>
+              </div>
+            )}
             <h1
               className={`font-display text-2xl sm:text-3xl font-bold leading-tight ${
                 isSmp ? 'text-white' : 'text-[#263858]'
@@ -1107,8 +1306,26 @@ export function OnboardingFlow({
             <p className={`text-xs sm:text-sm ${isSmp ? 'text-slate-300' : 'text-slate-600'}`}>
               {accountMode === 'register'
                 ? 'Masukkan nama panggilan dan buat PIN 4–6 angka pribadi supaya koin, XP, dan badge kamu selalu aman.'
-                : 'Ketik username dan PIN login yang sudah kamu buat untuk melanjutkan progres belajarmu.'}
+                : 'Ketik username akun utamamu dan PIN login yang pernah kamu buat untuk melanjutkan semua koin & progres belajarmu.'}
             </p>
+            {accountMode === 'register' && (
+              <p className={`text-xs font-semibold ${isSmp ? 'text-amber-300' : 'text-amber-700'}`}>
+                Sudah pernah main sebelumnya? Jangan daftar lagi — klik tombol{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.playTap();
+                    setAccountMode('login');
+                    setPendingConfirm(null);
+                    setErrorMsg(null);
+                  }}
+                  className="underline font-extrabold hover:opacity-80"
+                >
+                  Sudah Punya Akun
+                </button>{' '}
+                di atas!
+              </p>
+            )}
           </div>
 
           {/* Starter Avatar Customization */}
@@ -1274,13 +1491,35 @@ export function OnboardingFlow({
               </div>
             </div>
 
+            {accountMode === 'register' && (
+              <div className="space-y-1">
+                <label
+                  htmlFor="onboard-joincode"
+                  className={`block text-xs font-bold ${isSmp ? 'text-slate-300' : 'text-slate-700'}`}
+                >
+                  Kode Kelas Guru (Opsional · contoh: JOIN-SD4A)
+                </label>
+                <input
+                  id="onboard-joincode"
+                  type="text"
+                  maxLength={18}
+                  value={joinCodeInput}
+                  onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                  placeholder="Kosongkan jika belajar mandiri atau isi kode dari guru..."
+                  className="w-full min-h-[44px] rounded-2xl border-2 border-slate-200 bg-white px-4 py-2 font-mono text-sm font-bold text-slate-900 placeholder:font-sans placeholder:text-xs placeholder:font-normal placeholder:text-slate-400 focus:border-[#2787F5] focus:outline-none"
+                />
+              </div>
+            )}
+
             <button
               type="submit"
               disabled={registering}
               className={`w-full min-h-[52px] rounded-2xl px-6 py-3 font-display text-base font-bold transition inline-flex items-center justify-center gap-2 shadow-md whitespace-nowrap ${
-                isSmp
-                  ? 'bg-cyan-400 text-slate-950 hover:bg-cyan-300'
-                  : 'bg-[#2787F5] text-white hover:bg-[#1554B8]'
+                accountMode === 'login'
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                  : isSmp
+                    ? 'bg-cyan-400 text-slate-950 hover:bg-cyan-300'
+                    : 'bg-[#2787F5] text-white hover:bg-[#1554B8]'
               }`}
             >
               {accountMode === 'register' ? (
@@ -1319,15 +1558,51 @@ export function OnboardingFlow({
                     Lanjutkan Akun {pendingConfirm.preview.name}?
                   </div>
                   <div className="text-xs font-mono font-bold text-slate-700 tabular-nums">
-                    {isSmpGrade(pendingConfirm.preview.gradeId) ? 'Kelas 8 SMP' : 'Kelas 4 SD'} · Lv.
+                    {ACADEMIC_GRADES.find((g) => g.id === pendingConfirm.preview.gradeId)?.label || 'Kelas 4 SD'} · Lv.
                     {pendingConfirm.preview.level} · {pendingConfirm.preview.totalXp} XP ·{' '}
                     {pendingConfirm.preview.coins} Koin ({pendingConfirm.preview.sessionsCount} sesi)
                   </div>
                 </div>
               </div>
               {pendingConfirm.recoveryRequired ? (
-                <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">
-                  Akun ini terkunci di perangkat awal dan belum memiliki PIN Login. Minta tautan masuk atau atur PIN lewat Portal Orang Tua/Admin.
+                <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 space-y-2.5">
+                  <div className="font-bold text-amber-900">
+                    Akun ini keluar sebelum sempat membuat PIN Login. Cara masuk kembali:
+                  </div>
+                  <ol className="list-decimal pl-4 space-y-1 text-[11px] font-medium text-amber-900">
+                    <li>
+                      Minta <strong>Orang Tua / Admin</strong> membuka <strong>Portal Pantau Ortu</strong> (<span className="font-mono">/pantau</span>), lalu atur <strong>PIN Baru</strong> atau tekan <strong>Salin Tautan Masuk</strong>.
+                    </li>
+                    <li>
+                      Jika Orang Tua/Admin sudah mengatur PIN baru, masukkan PIN tersebut di bawah lalu tekan <strong>Masuk dengan PIN Baru</strong>.
+                    </li>
+                  </ol>
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={resumePinInput}
+                      onChange={(e) => {
+                        setResumePinInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                        setErrorMsg(null);
+                      }}
+                      placeholder="PIN baru dari Ortu/Admin"
+                      className="w-48 min-h-[40px] rounded-xl border border-amber-300 bg-white px-3 py-1.5 font-mono text-xs font-bold tracking-widest text-slate-900 focus:border-[#2787F5] focus:outline-none"
+                    />
+                    {onOpenParentPortal && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sfx.playTap();
+                          onOpenParentPortal();
+                        }}
+                        className="min-h-[40px] rounded-xl border border-[#2787F5] bg-white px-3 py-1.5 text-xs font-bold text-[#1554B8] hover:bg-sky-50"
+                      >
+                        Buka Portal Pantau Ortu
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : pendingConfirm.pinRequired ? (
                 <div className="space-y-1.5">
@@ -1346,14 +1621,18 @@ export function OnboardingFlow({
                 </div>
               ) : null}
               <div className="flex flex-wrap gap-2">
-                {!pendingConfirm.recoveryRequired && (
+                {(!pendingConfirm.recoveryRequired || resumePinInput.trim().length >= 4) && (
                   <button
                     type="button"
                     disabled={registering}
                     onClick={handleConfirmResume}
                     className="min-h-[42px] rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
                   >
-                    {pendingConfirm.pinRequired ? 'Verifikasi PIN & Lanjutkan' : 'Ya, Lanjutkan Progresku!'}
+                    {pendingConfirm.recoveryRequired
+                      ? 'Masuk dengan PIN Baru'
+                      : pendingConfirm.pinRequired
+                        ? 'Verifikasi PIN & Lanjutkan'
+                        : 'Ya, Lanjutkan Progresku!'}
                   </button>
                 )}
                 <button

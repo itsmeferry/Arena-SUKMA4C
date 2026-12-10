@@ -5,6 +5,7 @@ import type express from 'express';
 import type {
   AcademicClassRecord,
   CmsExamScheduleItem,
+  ParentInviteRecord,
   PortalAccountPublic,
   PortalAuditLogEntry,
   PortalRole,
@@ -22,7 +23,35 @@ export interface RbacStore {
   updatedAt: string;
   accounts: PortalAccountInternal[];
   classes: AcademicClassRecord[];
+  parentInvites?: ParentInviteRecord[];
   auditLogs: PortalAuditLogEntry[];
+}
+
+export function makeUniqueJoinCode(existingClasses: AcademicClassRecord[], prefix = 'JOIN'): string {
+  const used = new Set(
+    existingClasses.map((c) => (c.joinCode || '').trim().toUpperCase()).filter(Boolean),
+  );
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (let attempt = 0; attempt < 25; attempt++) {
+    let suffix = '';
+    const bytes = randomBytes(4);
+    for (let i = 0; i < 4; i++) {
+      suffix += alphabet[bytes[i] % alphabet.length];
+    }
+    const candidate = `${prefix}-${suffix}`;
+    if (!used.has(candidate)) return candidate;
+  }
+  return `${prefix}-${randomBytes(2).toString('hex').toUpperCase()}`;
+}
+
+export function makeParentInviteCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = randomBytes(6);
+  let suffix = '';
+  for (let i = 0; i < 6; i++) {
+    suffix += alphabet[bytes[i] % alphabet.length];
+  }
+  return `LINK-${suffix}`;
 }
 
 export interface PortalTokenPayload {
@@ -149,6 +178,7 @@ export function readRbacStore(rootDir: string, studentsForSync?: StudentProfileR
     updatedAt: new Date().toISOString(),
     accounts: [],
     classes: [],
+    parentInvites: [],
     auditLogs: [],
   };
 
@@ -161,6 +191,7 @@ export function readRbacStore(rootDir: string, studentsForSync?: StudentProfileR
           updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
           accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
           classes: Array.isArray(parsed.classes) ? parsed.classes : [],
+          parentInvites: Array.isArray(parsed.parentInvites) ? parsed.parentInvites : [],
           auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
         };
       }
@@ -223,8 +254,12 @@ function syncDefaultClassesWithStudents(
   const ensureClass = (def: Omit<AcademicClassRecord, 'studentIds'>) => {
     let idx = classes.findIndex((c) => c.id === def.id);
     if (idx === -1) {
-      classes.push({ ...def, studentIds: [] });
+      const joinCode = def.joinCode || makeUniqueJoinCode(classes);
+      classes.push({ ...def, joinCode, studentIds: [] });
       idx = classes.length - 1;
+      changed = true;
+    } else if (!classes[idx].joinCode) {
+      classes[idx] = { ...classes[idx], joinCode: makeUniqueJoinCode(classes) };
       changed = true;
     }
     return idx;
@@ -236,6 +271,7 @@ function syncDefaultClassesWithStudents(
     gradeId: 'sd-4',
     academicYear: '2026/2027',
     curriculum: 'Kurikulum Merdeka',
+    joinCode: 'JOIN-SD4A',
     teacherIds: [],
     active: true,
   });
@@ -246,6 +282,7 @@ function syncDefaultClassesWithStudents(
     gradeId: 'smp-8',
     academicYear: '2026/2027',
     curriculum: 'OSN IPA Terpadu',
+    joinCode: 'JOIN-SMP8',
     teacherIds: [],
     active: true,
   });
@@ -492,7 +529,7 @@ export function canTeacherManageSchedule(
 
 export function appendRbacAuditLog(
   store: RbacStore,
-  actor: Pick<PortalAccountPublic, 'id' | 'role' | 'displayName'>,
+  actor: { id: string; role: PortalRole | 'system'; displayName: string },
   action: string,
   detail: string,
 ): RbacStore {

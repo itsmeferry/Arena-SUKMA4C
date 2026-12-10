@@ -320,9 +320,21 @@ export interface AcademicClassRecord {
   gradeId: string;
   academicYear: string;
   curriculum: string;
+  joinCode?: string;
+  schoolName?: string;
   studentIds: string[];
   teacherIds: string[];
   active: boolean;
+}
+
+export interface ParentInviteRecord {
+  code: string;
+  studentId: string;
+  studentName: string;
+  createdAt: string;
+  expiresAt: string;
+  usedAt?: string;
+  usedByAccountId?: string;
 }
 
 export interface PortalAuditLogEntry {
@@ -369,3 +381,116 @@ export interface PortalImportPreviewResponse {
   duplicates: PortalImportDuplicateInfo[];
   summaryLines: string[];
 }
+
+// ==================== PUBLIC READINESS & ENGAGEMENT TYPES ====================
+
+export interface PetCareRecord {
+  petId: string;
+  level: 1 | 2 | 3;
+  xp: number;
+  fullness: number; // 0..100
+  happiness: number; // 0..100
+  feedCount: number;
+  lastFedAt?: string;
+}
+
+export interface StudentEngagementState {
+  studentId: string;
+  streakDays: number;
+  lastCheckinDate: string | null; // YYYY-MM-DD WIB (07:00 WIB cycle key)
+  claimedStreakCycleDays: number[]; // e.g., [1, 2, 3]
+  totalCheckins?: number;
+  petCareByPetId: Record<string, PetCareRecord>;
+  seasonKey: string; // e.g., '2026-12'
+  seasonPoints: number;
+  claimedSeasonTiers: number[]; // 1..8
+  unlockedTitles: string[];
+  equippedTitle: string;
+  miniGameDailyDate?: string;
+  miniGameDailyCoins?: number;
+  miniGameBestScores: Record<string, number>;
+  miniGamesPlayed?: number;
+  duelMatches: number;
+  duelWins: number;
+  raidClears?: number;
+  highestRaidBossLevel?: number;
+  lastRaidDate?: string | null;
+  raidDailyDate?: string;
+  raidDailyCoins?: number;
+  updatedAt: string;
+}
+
+export interface DuelQuestionPayload {
+  id: string;
+  prompt: string;
+  topic: string;
+  options: { id: string; text: string }[];
+  correctOptionId?: string;
+}
+
+export interface DuelPlayerState {
+  playerId: string;
+  name: string;
+  gradeId: string;
+  score: number;
+  correctCount: number;
+  answeredCount: number;
+  isHost: boolean;
+  connected: boolean;
+}
+
+export interface DuelRoomSummary {
+  roomCode: string;
+  hostName: string;
+  gradeId: string;
+  subjectId: string;
+  subjectTitle: string;
+  status: 'waiting' | 'playing' | 'finished';
+  playerCount: number;
+  maxPlayers: number;
+}
+
+export interface DuelRoomSnapshot {
+  roomCode: string;
+  status: 'waiting' | 'playing' | 'finished';
+  gradeId: string;
+  subjectId: string;
+  subjectTitle: string;
+  currentIndex: number;
+  totalQuestions: number;
+  questionStartedAt?: number;
+  players: DuelPlayerState[];
+  currentQuestion?: DuelQuestionPayload;
+  winnerNames?: string[];
+  rewardedCoinsByPlayerId?: Record<string, number>;
+}
+
+export interface KakKikoWarmupQuestion {
+  prompt: string;
+  options: { id: string; text: string }[];
+  correctOptionId: string;
+  explanation: string;
+}
+
+export interface KakKikoTutorResponse {
+  encouragement: string;
+  steps: string[];
+  tip: string;
+  warmupQuestion: KakKikoWarmupQuestion;
+}
+
+export interface AiGeneratedQuestionDraft {
+  id: string;
+  gradeId: string;
+  subjectId: string;
+  topic: string;
+  difficulty: CmsQuestionDifficulty;
+  type: 'pilihan_ganda' | 'benar_salah';
+  prompt: string;
+  options?: { id: string; text: string }[];
+  correctOptionId?: string;
+  correctBoolean?: boolean;
+  hint: string;
+  explanation: string;
+}
+

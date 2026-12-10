@@ -147,7 +147,7 @@ export interface KisiKisiItem {
 export interface SubjectConfig {
   id: SubjectId;
   slug: string;
-  gradeId?: 'sd-4' | 'smp-8';
+  gradeId?: string;
   isSequentialOnly?: boolean;
   category?: 'umum' | 'pai-mulok';
   title: string;
@@ -284,6 +284,8 @@ export interface StudentProfile {
   name: string;
   gradeId?: string;
   gradeLocked?: boolean;
+  schoolId?: string;
+  schoolName?: string;
   coins: number;
   totalCoinsEarned: number;
   shopDiscountSaved?: number;
@@ -307,6 +309,7 @@ export interface AddStudentResult {
   pinRequired?: boolean;
   pinInvalid?: boolean;
   recoveryRequired?: boolean;
+  notFound?: boolean;
   existingPreview?: {
     id: string;
     name: string;
@@ -326,6 +329,7 @@ export interface QuizResultRecord {
   id: string;
   studentId?: string;
   studentName: string;
+  schoolId?: string;
   subjectId: QuizSubjectId;
   subjectTitle: string;
   mode: 'inti' | 'lengkap';

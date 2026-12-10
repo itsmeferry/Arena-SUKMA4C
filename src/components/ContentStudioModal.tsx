@@ -128,7 +128,7 @@ export function ContentStudioModal({ cmsStore, onCmsUpdated }: ContentStudioModa
     };
     await persistCms(
       { ...cmsStore, chapters: [item, ...cmsStore.chapters] },
-      'Bab & materi SUKMA Academy berhasil ditambahkan!',
+      'Bab & materi PintarVerse Academy berhasil ditambahkan!',
     );
     setChapTitle('');
     setChapSummary('');
@@ -165,7 +165,7 @@ export function ContentStudioModal({ cmsStore, onCmsUpdated }: ContentStudioModa
               .filter(Boolean)
           : undefined,
       hint: qHint.trim() || 'Baca soal pelan-pelan dan teliti.',
-      explanation: qExplanation.trim() || 'Disusun melalui SUKMA Content Studio.',
+      explanation: qExplanation.trim() || 'Disusun melalui PintarVerse Content Studio.',
       status: 'published',
     };
     await persistCms(
@@ -219,7 +219,7 @@ export function ContentStudioModal({ cmsStore, onCmsUpdated }: ContentStudioModa
           dailyQuestBonusMultiplier: Math.max(1, Math.min(3, Number(dailyQuestMultiplier) || 1)),
         },
       },
-      'Pengaturan Kurikulum & Event ARENA SUKMA diperbarui!',
+      'Pengaturan Kurikulum & Event PintarVerse diperbarui!',
     );
   };
 
@@ -230,7 +230,7 @@ export function ContentStudioModal({ cmsStore, onCmsUpdated }: ContentStudioModa
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `sukma-content-studio-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `pintarverse-content-studio-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -244,13 +244,13 @@ export function ContentStudioModal({ cmsStore, onCmsUpdated }: ContentStudioModa
         <div>
           <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#2787F5] uppercase tracking-wide">
             <Sliders className="h-4 w-4" />
-            <span>SUKMA CONTENT STUDIO · CMS MULTI-JENJANG</span>
+            <span>PINTARVERSE CONTENT STUDIO · CMS MULTI-JENJANG</span>
           </div>
           <h2 className="font-display text-xl sm:text-2xl font-bold text-slate-900">
             Studio Materi, Soal Ujian &amp; Ekonomi Belajar
           </h2>
           <p className="text-xs sm:text-sm text-slate-600">
-            Kelola kurikulum SD/SMP/SMA, bab SUKMA Academy, bank soal tambahan, paket simulasi ujian, dan aturan Event Minggu.
+            Kelola kurikulum SD/SMP/SMA, bab PintarVerse Academy, bank soal tambahan, paket simulasi ujian, dan aturan Event Minggu.
           </p>
         </div>
 
@@ -509,7 +509,7 @@ export function ContentStudioModal({ cmsStore, onCmsUpdated }: ContentStudioModa
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           <form onSubmit={handleAddChapter} className="lg:col-span-5 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
             <div className="font-display text-base font-bold text-slate-900">
-              Tambah Modul SUKMA Academy
+              Tambah Modul PintarVerse Academy
             </div>
             <div className="grid grid-cols-2 gap-2">
               <select value={chapGrade} onChange={(e) => setChapGrade(e.target.value)} className="min-h-[38px] rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-bold">

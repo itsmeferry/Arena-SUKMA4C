@@ -1,4 +1,5 @@
 import type { LevelId, QuizResultRecord } from '../types/quiz';
+import type { StudentEngagementState } from '../types/platform';
 import { getTodayJakartaIso } from '../data/examSchedule';
 import { SUNDAY_EVENT_ID, SUNDAY_EVENT_MAX_COINS } from '../data/sundayEvent';
 
@@ -145,8 +146,8 @@ export const LEVEL_TIERS: LevelTierMeta[] = [
   {
     level: 11,
     minXp: 7400,
-    title: 'Kesatria SUKMA',
-    badgeName: 'Lencana Kesatria SUKMA',
+    title: 'Kesatria PintarVerse',
+    badgeName: 'Lencana Kesatria PintarVerse',
     badgeTier: 'gold',
     colorHex: '#15803D',
     bgClass: 'bg-emerald-50',
@@ -197,6 +198,61 @@ export const LEVEL_TIERS: LevelTierMeta[] = [
     textClass: 'text-rose-800',
     borderClass: 'border-rose-300',
   },
+  {
+    level: 16,
+    minXp: 11800,
+    title: 'Jawara Nusantara',
+    badgeName: 'Lencana Safir Lv.16',
+    badgeTier: 'diamond',
+    colorHex: '#0284C7',
+    bgClass: 'bg-sky-50',
+    textClass: 'text-sky-900',
+    borderClass: 'border-sky-300',
+  },
+  {
+    level: 17,
+    minXp: 12800,
+    title: 'Panglima Duel Mabar',
+    badgeName: 'Lencana Rubi Lv.17',
+    badgeTier: 'diamond',
+    colorHex: '#DC2626',
+    bgClass: 'bg-rose-50',
+    textClass: 'text-rose-900',
+    borderClass: 'border-rose-300',
+  },
+  {
+    level: 18,
+    minXp: 14000,
+    title: 'Arsitek Multiverse',
+    badgeName: 'Lencana Mitik Lv.18',
+    badgeTier: 'legend',
+    colorHex: '#7C3AED',
+    bgClass: 'bg-violet-50',
+    textClass: 'text-violet-900',
+    borderClass: 'border-violet-300',
+  },
+  {
+    level: 19,
+    minXp: 15500,
+    title: 'Guardian PintarVerse',
+    badgeName: 'Lencana Abadi Lv.19',
+    badgeTier: 'legend',
+    colorHex: '#059669',
+    bgClass: 'bg-emerald-50',
+    textClass: 'text-emerald-900',
+    borderClass: 'border-emerald-300',
+  },
+  {
+    level: 20,
+    minXp: 17200,
+    title: 'Dewa Kebijaksanaan',
+    badgeName: 'Mahkota Supreme Lv.20',
+    badgeTier: 'legend',
+    colorHex: '#D97706',
+    bgClass: 'bg-amber-50',
+    textClass: 'text-amber-900',
+    borderClass: 'border-amber-400',
+  },
 ];
 
 export interface StudentLevelInfo {
@@ -227,6 +283,9 @@ const SMP_TIER_OVERRIDES: Record<number, { title: string; badgeName: string }> =
   11: { title: 'Kesatria Sains', badgeName: 'Lencana Kesatria Sains' },
   13: { title: 'Mahaguru Kelas 8', badgeName: 'Lencana Berlian Lv.13' },
   14: { title: 'Grandmaster Sains', badgeName: 'Lencana Grandmaster Lv.14' },
+  18: { title: 'Arsitek Sains Multiverse', badgeName: 'Lencana Mitik Lv.18' },
+  19: { title: 'Guardian Sains Nusantara', badgeName: 'Lencana Abadi Lv.19' },
+  20: { title: 'Supremo OSN Nusantara', badgeName: 'Mahkota Supreme Lv.20' },
 };
 
 function resolveTierForGrade(tier: LevelTierMeta, gradeId?: string | null): LevelTierMeta {
@@ -372,6 +431,63 @@ export function computeFairSubjectXpSummary(
     awardedStagesBySubject,
     completedXpSubjects: Array.from(completedSet),
   };
+}
+
+/**
+ * Computes capped cross-mode Bonus XP from Daily Check-In, Co-Op Raid Bosses,
+ * 1v1 Duel / Mabar, Mini Games, Academy Topics, and Season Points so students
+ * engaging across all new Arena menus can progress cleanly from Lv.15 to Lv.20
+ * without replay-farming regular quiz subjects.
+ */
+export function computeModeBonusXp(
+  engagement?: Partial<StudentEngagementState> | null,
+  completedTopicsCount: number = 0,
+): number {
+  const checkins = Math.max(
+    0,
+    Math.round(Number(engagement?.totalCheckins ?? engagement?.streakDays ?? 0) || 0),
+  );
+  const checkinXp = Math.min(1000, checkins * 80);
+
+  const raidClears = Math.max(0, Math.round(Number(engagement?.raidClears ?? 0) || 0));
+  const highestBoss = Math.max(
+    0,
+    Math.round(Number(engagement?.highestRaidBossLevel ?? 0) || 0),
+  );
+  const raidXp = Math.min(1800, raidClears * 200 + highestBoss * 120);
+
+  const duelPlayed = Math.max(0, Math.round(Number(engagement?.duelMatches ?? 0) || 0));
+  const duelWins = Math.max(0, Math.round(Number(engagement?.duelWins ?? 0) || 0));
+  const duelXp = Math.min(1200, duelPlayed * 75 + duelWins * 125);
+
+  const miniPlayed = Math.max(
+    0,
+    Math.round(
+      Number(
+        engagement?.miniGamesPlayed ??
+          Object.keys(engagement?.miniGameBestScores || {}).length,
+      ) || 0,
+    ),
+  );
+  const miniGameXp = Math.min(800, miniPlayed * 50);
+
+  const topicsXp = Math.min(800, Math.max(0, Math.round(Number(completedTopicsCount) || 0)) * 40);
+
+  const seasonPts = Math.max(0, Math.round(Number(engagement?.seasonPoints ?? 0) || 0));
+  const seasonXp = Math.min(400, Math.floor(seasonPts / 100) * 40);
+
+  return checkinXp + raidXp + duelXp + miniGameXp + topicsXp + seasonXp;
+}
+
+export function computeTotalFairArenaXp(
+  results: FairXpAttemptInput[],
+  engagement?: Partial<StudentEngagementState> | null,
+  completedTopicsCount: number = 0,
+): number {
+  return (
+    computeFairSubjectXpSummary(results).totalFairXp +
+    computeModeBonusXp(engagement, completedTopicsCount)
+  );
 }
 
 export interface XpEligibilityResult {

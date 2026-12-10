@@ -67,8 +67,8 @@ export const QUEST_CATALOG: QuestDefinition[] = [
   {
     id: 'daily_academy_lesson',
     cycle: 'daily',
-    title: 'Penjelajah SUKMA Academy',
-    description: 'Tuntaskan minimal 1 materi konsep di SUKMA Academy.',
+    title: 'Penjelajah PintarVerse Academy',
+    description: 'Tuntaskan minimal 1 materi konsep di PintarVerse Academy.',
     target: 1,
     rewardCoins: 50,
   },

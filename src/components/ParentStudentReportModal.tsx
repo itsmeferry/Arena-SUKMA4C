@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Download,
   FileText,
+  Image as ImageIcon,
   Printer,
   TrendingDown,
   TrendingUp,
@@ -384,7 +385,7 @@ export function ParentStudentReportModal({
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1.0" />
-<title>Rapor Belajar ${escapeHtml(titleName)} - ARENA SUKMA</title>
+<title>Rapor Belajar ${escapeHtml(titleName)} - PintarVerse</title>
 <style>
   @page { size: A4 portrait; margin: 12mm 14mm; }
   body { font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif; color: #0f172a; background: #f8fafc; margin: 0; padding: 24px; line-height: 1.5; }
@@ -417,7 +418,7 @@ export function ParentStudentReportModal({
     <button class="print-btn" onclick="window.print()">Cetak / Simpan PDF</button>
     <div class="head">
       <div>
-        <div class="kicker">ARENA SUKMA · THE LEARNING ADVENTURE · RAPOR PERKEMBANGAN BELAJAR</div>
+        <div class="kicker">PINTARVERSE · DUNIA BELAJAR, ARENA JUARA · RAPOR PERKEMBANGAN BELAJAR</div>
         <h1>Laporan Progres: ${escapeHtml(titleName)}</h1>
         <div class="meta">Cakupan: ${escapeHtml(reportSubjectLabel)} · Dicetak: ${escapeHtml(generatedDateText)} · Target KKM: ${parentConfig.targetScore}/100</div>
         ${
@@ -428,7 +429,7 @@ export function ParentStudentReportModal({
       </div>
       <div class="meta" style="text-align:right;">
         <div><strong>${escapeHtml(parentConfig.parentName)}</strong></div>
-        <div>${isSmpStudent ? 'Arena Olimpiade Sains SMP' : 'SUKMA Malang'}</div>
+        <div>${isSmpStudent ? 'PintarVerse Olimpiade Sains SMP' : escapeHtml(activeStudent?.schoolName || 'PintarVerse · Dunia Belajar, Arena Juara')}</div>
       </div>
     </div>
 
@@ -485,6 +486,147 @@ export function ParentStudentReportModal({
     link.download = `rapor-${safeSlug || 'siswa'}-${new Date().toISOString().slice(0, 10)}.html`;
     link.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadPngSummaryCard = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 840;
+    canvas.height = 540;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Background gradient
+    const bg = ctx.createLinearGradient(0, 0, 840, 540);
+    bg.addColorStop(0, '#0F172A');
+    bg.addColorStop(0.55, '#1554B8');
+    bg.addColorStop(1, '#0284C7');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 840, 540);
+
+    // Outer white card
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.roundRect(24, 24, 792, 492, 24);
+    ctx.fill();
+
+    // Header band
+    ctx.fillStyle = isSmpStudent ? '#0F172A' : '#1554B8';
+    ctx.beginPath();
+    ctx.roundRect(40, 40, 760, 88, 16);
+    ctx.fill();
+
+    ctx.fillStyle = '#FFE26A';
+    ctx.font = 'bold 24px sans-serif';
+    ctx.fillText(
+      isSmpStudent ? 'KARTU RAPOR PINTARVERSE SAINS' : 'KARTU RAPOR PINTARVERSE',
+      62,
+      78,
+    );
+    ctx.fillStyle = '#E0F2FE';
+    ctx.font = '600 14px sans-serif';
+    ctx.fillText(
+      `${activeStudent ? activeStudent.name : `Semua Siswa (${students.length})`} · ${new Date().toLocaleDateString('id-ID', { dateStyle: 'long' })}`,
+      62,
+      106,
+    );
+
+    // KPI boxes
+    const kpis = [
+      { label: 'Rata-rata Nilai', val: `${reportStats.avgScore}/100`, color: '#0F172A' },
+      { label: 'Skor Terbaik', val: `${reportStats.bestScore}/100`, color: '#059669' },
+      { label: 'Total Sesi', val: `${reportStats.totalSessions}x`, color: '#0284C7' },
+      {
+        label: 'Level & XP',
+        val: reportStats.levelMeta
+          ? `Lv.${reportStats.levelMeta.level} (${reportStats.fairXp} XP)`
+          : `${reportStats.fairXp} XP`,
+        color: '#7C3AED',
+      },
+    ];
+    kpis.forEach((k, idx) => {
+      const x = 40 + idx * 194;
+      const y = 148;
+      ctx.fillStyle = '#F8FAFC';
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(x, y, 178, 92, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#64748B';
+      ctx.font = '600 12px sans-serif';
+      ctx.fillText(k.label, x + 14, y + 30);
+
+      ctx.fillStyle = k.color;
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText(k.val, x + 14, y + 66);
+    });
+
+    // Strengths & Focus Areas
+    ctx.fillStyle = '#F0FDF4';
+    ctx.strokeStyle = '#BBF7D0';
+    ctx.beginPath();
+    ctx.roundRect(40, 260, 370, 140, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#065F46';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillText('Kekuatan Utama', 58, 290);
+    ctx.fillStyle = '#1E293B';
+    ctx.font = '500 13px sans-serif';
+    if (reportStats.topStrong.length === 0) {
+      ctx.fillText('Belum ada data topik kuat tercatat.', 58, 320);
+    } else {
+      reportStats.topStrong.slice(0, 3).forEach(([t, c], i) => {
+        ctx.fillText(`• ${t.slice(0, 34)} (${c}x)`, 58, 318 + i * 24);
+      });
+    }
+
+    ctx.fillStyle = '#FFFBEB';
+    ctx.strokeStyle = '#FDE68A';
+    ctx.beginPath();
+    ctx.roundRect(430, 260, 370, 140, 14);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#92400E';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillText('Fokus Penguatan', 448, 290);
+    ctx.fillStyle = '#1E293B';
+    ctx.font = '500 13px sans-serif';
+    if (reportStats.topWeak.length === 0) {
+      ctx.fillText('Semua topik sudah dikuasai dengan baik!', 448, 320);
+    } else {
+      reportStats.topWeak.slice(0, 3).forEach(([t, c], i) => {
+        ctx.fillText(`• ${t.slice(0, 34)} (${c}x)`, 448, 318 + i * 24);
+      });
+    }
+
+    // Footer encouragement
+    ctx.fillStyle = '#EFF6FF';
+    ctx.beginPath();
+    ctx.roundRect(40, 418, 760, 74, 14);
+    ctx.fill();
+    ctx.fillStyle = '#1E3A8A';
+    ctx.font = 'bold 13px sans-serif';
+    ctx.fillText(`Catatan ${parentConfig.parentName} (Target KKM ${parentConfig.targetScore}/100):`, 58, 446);
+    ctx.fillStyle = '#334155';
+    ctx.font = '500 13px sans-serif';
+    ctx.fillText(
+      `“${(parentConfig.encouragementNote || 'Terus semangat belajar setiap hari!').slice(0, 90)}”`,
+      58,
+      472,
+    );
+
+    const pngUrl = canvas.toDataURL('image/png');
+    const link = document.createElement('a');
+    const safeSlug = (activeStudent ? activeStudent.name : 'semua-siswa')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '');
+    link.href = pngUrl;
+    link.download = `kartu-rapor-${safeSlug || 'siswa'}-${new Date().toISOString().slice(0, 10)}.png`;
+    link.click();
   };
 
   return (
@@ -565,6 +707,15 @@ export function ParentStudentReportModal({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
+              onClick={handleDownloadPngSummaryCard}
+              className="min-h-[40px] rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-bold text-emerald-800 hover:bg-emerald-100 inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <ImageIcon className="h-4 w-4 text-emerald-600" />
+              <span>Unduh Kartu Rapor (PNG)</span>
+            </button>
+
+            <button
+              type="button"
               onClick={handleDownloadHtmlReport}
               className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap"
             >
@@ -624,12 +775,12 @@ export function ParentStudentReportModal({
           <div className="flex items-start gap-3.5">
             <img
               src="/pwa-192x192.png"
-              alt="Logo ARENA SUKMA"
+              alt="Logo PintarVerse"
               className="h-14 w-14 rounded-2xl border border-slate-200 object-cover shrink-0"
             />
             <div className="space-y-1">
               <div className="text-[11px] font-bold uppercase tracking-wide text-sky-700">
-                ARENA SUKMA · THE LEARNING ADVENTURE · Rapor Perkembangan Belajar
+                PINTARVERSE · DUNIA BELAJAR, ARENA JUARA · Rapor Perkembangan Belajar
               </div>
               <h1 className="font-display text-2xl sm:text-3xl font-bold text-slate-900 leading-tight">
                 {activeStudent ? `Laporan Belajar: ${activeStudent.name}` : 'Rekap Laporan Belajar Siswa'}
@@ -646,7 +797,7 @@ export function ParentStudentReportModal({
 
           <div className="text-left sm:text-right text-xs text-slate-600 shrink-0">
             <div className="font-bold text-slate-900">{parentConfig.parentName}</div>
-            <div>{isSmpStudent ? 'Arena Olimpiade Sains SMP' : 'SUKMA Malang'}</div>
+            <div>{isSmpStudent ? 'PintarVerse Olimpiade Sains SMP' : (activeStudent?.schoolName || 'PintarVerse · Dunia Belajar, Arena Juara')}</div>
           </div>
         </header>
 
@@ -1120,7 +1271,7 @@ export function ParentStudentReportModal({
           <div className="space-y-1 max-w-md">
             <div className="font-bold text-slate-800">Catatan Evaluasi Orang Tua / Wali</div>
             <p className="leading-relaxed">
-              Rapor ini dihasilkan otomatis oleh sistem ARENA SUKMA berdasarkan catatan sesi quiz validasi server dan target KKM {parentConfig.targetScore}/100.
+              Rapor ini dihasilkan otomatis oleh sistem PintarVerse berdasarkan catatan sesi quiz validasi server dan target KKM {parentConfig.targetScore}/100.
             </p>
           </div>
           <div className="text-left sm:text-right shrink-0">

@@ -2,23 +2,31 @@ import type { AcademicGrade, EducationLevelId, WorldZoneConfig } from '../types/
 import type { SubjectId } from '../types/quiz';
 
 export const BRAND_IDENTITY = {
-  name: 'ARENA SUKMA',
-  concept: 'THE LEARNING ADVENTURE',
+  name: 'PINTARVERSE',
+  concept: 'DUNIA BELAJAR, ARENA JUARA',
   taglineEn: 'LEARN. PLAY. EXPLORE. ACHIEVE.',
   taglineId: 'Belajar Lebih Seru, Raih Prestasi Lebih Tinggi!',
 } as const;
 
 export const SMP_BRAND_IDENTITY = {
-  name: 'ARENA SAINS',
+  name: 'PINTARVERSE SAINS',
   concept: 'OSN IPA SMP · LEARNING ADVENTURE',
   taglineEn: 'LEARN. EXPLORE. DISCOVER. ACHIEVE.',
   taglineId: 'Eksplorasi Sains Tingkat Provinsi dengan Video Penjelasan 3D!',
 } as const;
 
+export const SMA_BRAND_IDENTITY = {
+  name: 'PINTARVERSE SMA',
+  concept: 'SMA / MA · LEARNING ADVENTURE',
+  taglineEn: 'LEARN. EXPLORE. EXCEL. ACHIEVE.',
+  taglineId: 'Eksplorasi Konsep SMA, Latihan SNBT & Duel Mabar Pintar!',
+} as const;
+
 export function getBrandIdentityForGrade(gradeId?: string | null) {
-  return String(gradeId || '').toLowerCase().startsWith('smp')
-    ? SMP_BRAND_IDENTITY
-    : BRAND_IDENTITY;
+  const lower = String(gradeId || '').toLowerCase();
+  if (lower.startsWith('sma')) return SMA_BRAND_IDENTITY;
+  if (lower.startsWith('smp')) return SMP_BRAND_IDENTITY;
+  return BRAND_IDENTITY;
 }
 
 export const SMP_WORLD_ZONES: WorldZoneConfig[] = [
@@ -207,7 +215,7 @@ export const ACADEMIC_GRADES: AcademicGrade[] = [
     label: 'Kelas 1 SD',
     shortLabel: '1 SD',
     academicYear: '2026/2027',
-    isLiveFull: false,
+    isLiveFull: true,
     description: 'Fondasi membaca, berhitung 1–100, dan pengenalan lingkungan.',
   },
   {
@@ -217,7 +225,7 @@ export const ACADEMIC_GRADES: AcademicGrade[] = [
     label: 'Kelas 2 SD',
     shortLabel: '2 SD',
     academicYear: '2026/2027',
-    isLiveFull: false,
+    isLiveFull: true,
     description: 'Operasi hitung dasar, waktu, satuan panjang, dan cerita pendek.',
   },
   {
@@ -227,7 +235,7 @@ export const ACADEMIC_GRADES: AcademicGrade[] = [
     label: 'Kelas 3 SD',
     shortLabel: '3 SD',
     academicYear: '2026/2027',
-    isLiveFull: false,
+    isLiveFull: true,
     description: 'Perkalian-pembagian, pecahan sederhana, dan perubahan energi.',
   },
   {
@@ -238,7 +246,7 @@ export const ACADEMIC_GRADES: AcademicGrade[] = [
     shortLabel: '4 SD',
     academicYear: '2026/2027',
     isLiveFull: true,
-    description: 'Kurikulum penuh 14 Mata Pelajaran, SUKMA Academy, Simulasi Ujian & Event Minggu.',
+    description: 'Kurikulum penuh 14 Mata Pelajaran, PintarVerse Academy, Simulasi Ujian & Event Minggu.',
   },
   {
     id: 'sd-5',
@@ -247,7 +255,7 @@ export const ACADEMIC_GRADES: AcademicGrade[] = [
     label: 'Kelas 5 SD',
     shortLabel: '5 SD',
     academicYear: '2026/2027',
-    isLiveFull: false,
+    isLiveFull: true,
     description: 'Pecahan desimal, volume bangun ruang, ekosistem, dan persiapan ANBK.',
   },
   {
@@ -257,7 +265,7 @@ export const ACADEMIC_GRADES: AcademicGrade[] = [
     label: 'Kelas 6 SD',
     shortLabel: '6 SD',
     academicYear: '2026/2027',
-    isLiveFull: false,
+    isLiveFull: true,
     description: 'Bilangan bulat, lingkaran, tata surya, dan pemantapan ujian akhir SD.',
   },
   {
@@ -267,7 +275,7 @@ export const ACADEMIC_GRADES: AcademicGrade[] = [
     label: 'Kelas 7 SMP',
     shortLabel: '7 SMP',
     academicYear: '2026/2027',
-    isLiveFull: false,
+    isLiveFull: true,
     description: 'Aljabar pemula, himpunan, klasifikasi makhluk hidup, dan teks deskripsi.',
   },
   {
@@ -287,7 +295,7 @@ export const ACADEMIC_GRADES: AcademicGrade[] = [
     label: 'Kelas 9 SMP',
     shortLabel: '9 SMP',
     academicYear: '2026/2027',
-    isLiveFull: false,
+    isLiveFull: true,
     description: 'Persamaan kuadrat, transformasi geometri, listrik dinamis, dan genetika.',
   },
   {
@@ -297,7 +305,7 @@ export const ACADEMIC_GRADES: AcademicGrade[] = [
     label: 'Kelas 10 SMA',
     shortLabel: '10 SMA',
     academicYear: '2026/2027',
-    isLiveFull: false,
+    isLiveFull: true,
     description: 'Eksponen, logaritma, vektor, struktur atom, dan teks laporan observasi.',
   },
   {
@@ -307,7 +315,7 @@ export const ACADEMIC_GRADES: AcademicGrade[] = [
     label: 'Kelas 11 SMA',
     shortLabel: '11 SMA',
     academicYear: '2026/2027',
-    isLiveFull: false,
+    isLiveFull: true,
     description: 'Matriks, polinomial, termodinamika, kesetimbangan kimia, dan biologi sel.',
   },
   {
@@ -317,7 +325,7 @@ export const ACADEMIC_GRADES: AcademicGrade[] = [
     label: 'Kelas 12 SMA',
     shortLabel: '12 SMA',
     academicYear: '2026/2027',
-    isLiveFull: false,
+    isLiveFull: true,
     description: 'Kalkulus integral, induksi elektromagnetik, dan persiapan SNBT/Ujian Sekolah.',
   },
 ];
@@ -329,9 +337,9 @@ export function getGradeById(gradeId?: string | null): AcademicGrade {
 }
 
 export function getWorldZonesForGrade(gradeId?: string | null): WorldZoneConfig[] {
-  return String(gradeId || '').toLowerCase().startsWith('smp')
-    ? SMP_WORLD_ZONES
-    : SUKMA_WORLD_ZONES;
+  const lower = String(gradeId || '').toLowerCase();
+  if (lower.startsWith('smp-8')) return SMP_WORLD_ZONES;
+  return SUKMA_WORLD_ZONES;
 }
 
 export function getWorldZoneForSubject(subjectId: SubjectId): WorldZoneConfig {

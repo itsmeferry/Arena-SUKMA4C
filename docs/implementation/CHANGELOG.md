@@ -1,6 +1,18 @@
-# Changelog · ARENA SUKMA
+# Changelog · PintarVerse
 
-Seluruh catatan pembaruan, perbaikan bug, dan penambahan fitur pada aplikasi **ARENA SUKMA · THE LEARNING ADVENTURE** (termasuk track **ARENA SAINS · OSN IPA SMP**) dicatat secara kronologis pada dokumen ini.
+Seluruh catatan pembaruan, perbaikan bug, dan penambahan fitur pada aplikasi **PintarVerse · Dunia Belajar, Arena Juara** (termasuk track **Arena Sains · OSN IPA SMP**) dicatat secara kronologis pada dokumen ini.
+
+---
+
+## [v.1.2.0-PintarVerse] — 2026-12-10
+
+### Added & Fixed
+- **Audit & Rebranding Penuh ke PintarVerse** di seluruh komponen UI, header, modal, Academy, Dunia Belajar 3D, Content Studio, Portal RBAC, PDF Rapor, `package.json`, dan `public/sw.js` (`pintarverse-shell-v15`).
+- **Co-Op Arena Raid Boss Lv.1–5** dengan pengacakan soal harian/sesi serta progresi tingkat kesulitan antar Boss.
+- **Leveling 1–20 + 13 Medali Baru** lintas mode (Duel 1v1 Mabar, Raid Boss, Check-In Beruntun, Misi Penyelamatan Materi).
+- **Check-In Harian Reset 07:00 WIB** yang persisten setelah refresh halaman.
+- **Keamanan Akun Anak**: Tombol Logout siswa dengan pengingat PIN, perbaikan penyimpanan PIN, serta **Reset PIN & Tautan Masuk Sekali Klik** dari Portal Pantau Orang Tua dan Admin RBAC.
+- **Notifikasi Push HP & Banner Duel 1v1 Mabar** + **Perbaikan UI Announcement Ticker (`FeatureAnnouncementTicker.tsx`)** dan pembaruan lengkap `README.md` + 20 screenshot aplikasi di `docs/screenshots/`.
 
 ---
 

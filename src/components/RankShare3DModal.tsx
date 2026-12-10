@@ -38,7 +38,6 @@ import { fireNewBadgeConfetti, firePerfectScoreConfetti } from '../utils/celebra
 import { sfx } from '../utils/sound';
 import { FrameMiniEmblem } from './KakKikoAvatar';
 import { RobloxAvatar3D } from './RobloxAvatar3D';
-import { SukmaLogoBadge, drawSukmaCrestOnCanvas } from './SukmaLogoBadge';
 
 export interface SubjectRankHighlight {
   subjectId: SubjectId;
@@ -227,18 +226,17 @@ function drawShareCompositeFrame(
   ctx.textBaseline = 'middle';
   ctx.fillText(`KADO JUARA #${entry.rank}`, 44 + 132, 40 + 28);
 
-  // SUKMA Malang Official Crest + School Pill on Top Right
+  // PintarVerse Official Brand Pill on Top Right
   roundRectPath(ctx, W - 294, 40, 250, 56, 18);
   ctx.fillStyle = 'rgba(255,255,255,0.96)';
   ctx.fill();
-  drawSukmaCrestOnCanvas(ctx, W - 262, 68, 42);
-  ctx.fillStyle = '#15803D';
-  ctx.font = 'bold 17px "Fredoka", "Plus Jakarta Sans", sans-serif';
+  ctx.fillStyle = '#1D4ED8';
+  ctx.font = 'bold 18px "Fredoka", "Plus Jakarta Sans", sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('SUKMA MALANG', W - 232, 60);
+  ctx.fillText('PINTARVERSE', W - 270, 60);
   ctx.fillStyle = '#475569';
-  ctx.font = '600 12px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText('THE LEARNING ADVENTURE', W - 232, 80);
+  ctx.font = '600 11px "Plus Jakarta Sans", sans-serif';
+  ctx.fillText('DUNIA BELAJAR, ARENA JUARA', W - 270, 80);
 
   // Live 3D Character WebGL canvas composite (including Larger Dragon & Readable Orbiting Badges)
   if (webglCanvas && webglCanvas.width > 0 && webglCanvas.height > 0) {
@@ -335,8 +333,8 @@ function drawShareCompositeFrame(
   ctx.fillStyle = '#475569';
   ctx.font = '700 14px "Plus Jakarta Sans", sans-serif';
   const footerLine = petMeta
-    ? `Bingkai ${frameStyle.label}  ·  Pet ${petMeta.name}  ·  SUKMA Malang`
-    : `Bingkai ${frameStyle.label}  ·  SUKMA Malang Pencetak Para Juara`;
+    ? `Bingkai ${frameStyle.label}  ·  Pet ${petMeta.name}  ·  PintarVerse`
+    : `Bingkai ${frameStyle.label}  ·  PintarVerse Dunia Belajar, Arena Juara`;
   ctx.fillText(footerLine, W / 2, 868);
 }
 
@@ -533,7 +531,7 @@ export function RankShare3DModal({
   };
 
   const shareSummaryText =
-    `Kado Juara 3D SUKMA Malang! ${entry.studentName} meraih Peringkat #${entry.rank} di ${subjectLabel}` +
+    `Kado Juara 3D PintarVerse! ${entry.studentName} meraih Peringkat #${entry.rank} di ${subjectLabel}` +
     `${shareStats.globalRank ? ` (Global #${shareStats.globalRank})` : ''} ` +
     `(${entry.rankingPoints} pts · Nilai ${entry.score}/100 · ${shareStats.earnedMedalCount} Medali Prestasi · ${badgeCount}/${shareStats.subjectTotal} ${shareStats.badgeLabel}` +
     `${petMeta ? ` · Pet ${petMeta.name}` : ''})!`;
@@ -751,10 +749,12 @@ export function RankShare3DModal({
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 sm:px-6">
           <div className="flex items-center gap-2.5 min-w-0">
-            <SukmaLogoBadge size={34} className="shrink-0" />
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-indigo-600 text-amber-300 shadow-xs shrink-0">
+              <Trophy className="h-4.5 w-4.5" />
+            </span>
             <div className="min-w-0">
               <h2 className="font-display text-lg font-bold text-slate-900 truncate">
-                Kotak Kado Prestasi 3D · SUKMA
+                Kotak Kado Prestasi 3D · PintarVerse
               </h2>
               <p className="text-xs text-slate-600 truncate">
                 Kado peringkat, medali & badge orbit spesial milik{' '}

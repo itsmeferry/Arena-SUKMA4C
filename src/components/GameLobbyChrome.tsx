@@ -2,14 +2,18 @@ import { useState } from 'react';
 import {
   Award,
   Bell,
+  BellRing,
   BookOpen,
   ClipboardCheck,
   Coins,
   Compass,
+  Flame,
   Gamepad2,
   Gift,
   GraduationCap,
   Home,
+  KeyRound,
+  LogOut,
   Map as MapIcon,
   Moon,
   Plus,
@@ -20,6 +24,7 @@ import {
   Star,
   Store,
   Sun,
+  Swords,
   Trophy,
   User,
   X,
@@ -30,10 +35,10 @@ import { getBrandIdentityForGrade, ACADEMIC_GRADES, getGradeById } from '../data
 import { resolveStudentAvatar3d } from '../data/shopCatalog';
 import type { AcademicGrade, QuestItem } from '../types/platform';
 import type { ParentConfig, StudentProfile } from '../types/quiz';
+import type { PhoneNotificationPermission } from '../utils/pushNotifications';
 import { sfx } from '../utils/sound';
 import { PWAInstallButton } from './PWAInstallButton';
 import { RobloxAvatarSnapshot } from './RobloxAvatar3D';
-import { SukmaLogoBadge } from './SukmaLogoBadge';
 
 import skyBackdropImg from '../assets/images/arena_sukma_sky_backdrop_1795959719988.jpg';
 
@@ -47,8 +52,8 @@ interface ArenaHeroBannerProps {
 
 /**
  * Hero 3D Cartoon Header Crest:
- * - SD uses ARENA SUKMA + SukmaLogoBadge
- * - SMP uses ARENA SAINS (zero SUKMA branding)
+ * - SD/SMA uses PINTARVERSE
+ * - SMP uses PINTARVERSE SAINS
  */
 export function ArenaHeroBanner({ gradeId }: ArenaHeroBannerProps) {
   const isSmp = isSmpGrade(gradeId);
@@ -74,7 +79,7 @@ export function ArenaHeroBanner({ gradeId }: ArenaHeroBannerProps) {
 
             <div className="flex flex-col leading-none">
               <span className="font-display text-lg lg:text-xl font-extrabold tracking-wider text-white arena-text-stroke">
-                ARENA
+                PINTAR
               </span>
               <span
                 className={`font-display text-2xl lg:text-[32px] font-black tracking-wide leading-[0.9] ${
@@ -86,7 +91,7 @@ export function ArenaHeroBanner({ gradeId }: ArenaHeroBannerProps) {
                     : '0 2px 0 #B45309, 0 4px 0 #78350F, 0 6px 14px rgba(15, 39, 92, 0.55)',
                 }}
               >
-                {isSmp ? 'SAINS' : 'SUKMA'}
+                {isSmp ? 'SAINS' : 'VERSE'}
               </span>
             </div>
           </div>
@@ -114,11 +119,6 @@ export function ArenaHeroBanner({ gradeId }: ArenaHeroBannerProps) {
             {brand.concept}
           </div>
         </div>
-        {!isSmp && (
-          <div className="hidden xl:flex h-12 w-14 items-center justify-center rounded-2xl border-2 border-amber-300 bg-white/95 p-1.5 shadow-md">
-            <SukmaLogoBadge size={44} showText={false} />
-          </div>
-        )}
       </div>
     </div>
   );
@@ -142,6 +142,19 @@ interface GameTopHudProps {
   onOpenWalkthrough: () => void;
   onOpenParentPortal?: () => void;
   onOpenSundayEvent?: () => void;
+  onOpenEngagement?: () => void;
+  onLogoutStudent?: () => void;
+  streakDays?: number;
+  hasCheckedInCurrentCycle?: boolean;
+  highestRaidBossLevel?: number;
+  notificationPermission?: PhoneNotificationPermission;
+  onRequestPhoneNotifications?: () => void;
+  onOpenCreatePin?: () => void;
+  onOpenLiveRaid?: () => void;
+  onOpenMabarDuel?: () => void;
+  onOpenMissions?: () => void;
+  equippedTitleLabel?: string;
+  guestMode?: boolean;
   quests: QuestItem[];
   parentConfig: ParentConfig;
 }
@@ -164,6 +177,19 @@ export function GameTopHud({
   onOpenWalkthrough,
   onOpenParentPortal,
   onOpenSundayEvent,
+  onOpenEngagement,
+  onLogoutStudent,
+  streakDays = 0,
+  hasCheckedInCurrentCycle = false,
+  highestRaidBossLevel = 0,
+  notificationPermission = 'default',
+  onRequestPhoneNotifications,
+  onOpenCreatePin,
+  onOpenLiveRaid,
+  onOpenMabarDuel,
+  onOpenMissions,
+  equippedTitleLabel,
+  guestMode = false,
   quests,
   parentConfig,
 }: GameTopHudProps) {
@@ -174,8 +200,17 @@ export function GameTopHud({
   const brand = getBrandIdentityForGrade(activeGrade.id);
 
   const claimableQuests = quests.filter((q) => q.completed && !q.claimed);
+  const pendingDailyQuests = quests.filter((q) => !q.completed);
   const sundayStatus = getSundayEventStatus();
-  const notifCount = claimableQuests.length + (!isSmp && sundayStatus.isActive ? 1 : 0);
+  const missingPinAlert = Boolean(student && !isDev && !student.hasRecoveryPin);
+  const checkinDueAlert = Boolean(student && !hasCheckedInCurrentCycle);
+  const nextRaidBossLevel = Math.max(1, highestRaidBossLevel + 1);
+  const notifCount =
+    (missingPinAlert ? 1 : 0) +
+    (checkinDueAlert ? 1 : 0) +
+    claimableQuests.length +
+    (!isSmp && sundayStatus.isActive ? 1 : 0) +
+    1; // Active 1v1 Mabar & Raid challenge update
 
   const avatarCfg = student
     ? resolveStudentAvatar3d(student)
@@ -223,8 +258,13 @@ export function GameTopHud({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <span className="font-display text-sm sm:text-base font-bold text-white truncate max-w-[115px] min-[390px]:max-w-[150px] md:max-w-[140px] lg:max-w-[180px]">
-                  {student ? student.name : brand.name}
+                  {student ? student.name : guestMode ? 'Mode Tamu' : brand.name}
                 </span>
+                {equippedTitleLabel && student && (
+                  <span className="hidden xl:inline-flex items-center rounded-md bg-amber-300/20 border border-amber-200/45 px-1.5 py-0.5 text-[10px] font-extrabold text-amber-200 whitespace-nowrap">
+                    {equippedTitleLabel}
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-sky-100 whitespace-nowrap">
                 <span className="truncate max-w-[92px] lg:max-w-none">{activeGrade.label}</span>
@@ -320,9 +360,33 @@ export function GameTopHud({
           </div>
         </div>
 
-        {/* RIGHT: 4 Glossy Circular Action Shortcuts (Prestasi, Toko, Notifikasi, Pengaturan) */}
+        {/* RIGHT: Glossy Action Shortcuts (Streak/Pet/Season, Prestasi, Toko, Notifikasi, Pengaturan) */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 relative">
           <PWAInstallButton />
+
+          {student && onOpenEngagement && (
+            <button
+              type="button"
+              onClick={() => {
+                sfx.playTap();
+                onOpenEngagement();
+              }}
+              title="Streak Harian, Pet 3D & Season Pass"
+              className="flex flex-col items-center gap-0.5 group"
+            >
+              <span className="relative flex h-10 w-10 items-center justify-center rounded-full border-2 border-rose-200 bg-gradient-to-b from-rose-500 to-amber-500 text-white shadow-md group-hover:scale-105 transition-transform">
+                <Flame className="h-5 w-5" />
+                {streakDays > 0 && (
+                  <span className="absolute -bottom-1 -right-1 rounded-full bg-slate-900 px-1.5 py-0.2 font-mono text-[9px] font-extrabold text-amber-300 ring-1 ring-white">
+                    {streakDays}
+                  </span>
+                )}
+              </span>
+              <span className="hidden lg:inline text-[10px] font-bold text-sky-100 leading-none">
+                Streak
+              </span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -480,6 +544,31 @@ export function GameTopHud({
                 </span>
               </button>
 
+              {student && onLogoutStudent && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.playTap();
+                    setOpenMenu(null);
+                    onLogoutStudent();
+                  }}
+                  className="w-full min-h-[44px] rounded-xl border-2 border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-100 flex items-center justify-between gap-2 transition"
+                >
+                  <span className="inline-flex items-center gap-2 text-left">
+                    <LogOut className="h-4 w-4 text-rose-600 shrink-0" />
+                    <span>
+                      <span className="block leading-tight">Keluar / Ganti Akun</span>
+                      <span className="block text-[10px] font-semibold text-rose-500">
+                        Pindah ke akun utama ({student.name})
+                      </span>
+                    </span>
+                  </span>
+                  <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-extrabold text-rose-700 border border-rose-200 shrink-0">
+                    Keluar
+                  </span>
+                </button>
+              )}
+
               {/* Hidden from children: Portal Orang Tua & Admin ONLY visible to Developer */}
               {isDev && (
                 <a
@@ -503,10 +592,10 @@ export function GameTopHud({
 
           {/* Notifications Popover */}
           {openMenu === 'notifications' && (
-            <div className="absolute right-0 top-14 z-50 w-80 max-w-[calc(100vw-24px)] max-h-[72dvh] overflow-y-auto rounded-2xl border-2 border-sky-200 bg-white p-3.5 text-slate-900 shadow-2xl space-y-2.5">
+            <div className="absolute right-0 top-14 z-50 w-80 max-w-[calc(100vw-24px)] max-h-[75dvh] overflow-y-auto rounded-2xl border-2 border-sky-200 bg-white p-3.5 text-slate-900 shadow-2xl space-y-2.5">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2">
                 <span className="font-display text-sm font-bold text-slate-900">
-                  Kabar &amp; Misi Terbaru
+                  Notifikasi &amp; Update HP
                 </span>
                 <button
                   type="button"
@@ -518,22 +607,155 @@ export function GameTopHud({
                 </button>
               </div>
 
-              {parentConfig.encouragementNote && !isSmp && (
-                <div className="rounded-xl border border-sky-200 bg-sky-50 p-2.5 text-xs text-sky-900">
-                  <div className="font-bold">Pesan {parentConfig.parentName}</div>
-                  <div className="mt-0.5 italic">“{parentConfig.encouragementNote}”</div>
+              {onRequestPhoneNotifications && notificationPermission !== 'unsupported' && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <BellRing className="h-4 w-4 text-sky-600 shrink-0" />
+                    <span className="font-semibold text-slate-700 truncate">
+                      {notificationPermission === 'granted'
+                        ? 'Notifikasi HP Aktif'
+                        : notificationPermission === 'denied'
+                          ? 'Notif HP Diblokir Browser'
+                          : 'Kirim Update ke HP'}
+                    </span>
+                  </div>
+                  {notificationPermission === 'default' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        sfx.playTap();
+                        onRequestPhoneNotifications();
+                      }}
+                      className="rounded-lg bg-sky-600 hover:bg-sky-700 px-2.5 py-1 text-[11px] font-bold text-white shrink-0 transition"
+                    >
+                      Aktifkan
+                    </button>
+                  )}
+                  {notificationPermission === 'granted' && (
+                    <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-800 shrink-0">
+                      ON
+                    </span>
+                  )}
                 </div>
               )}
 
-              {claimableQuests.length > 0 && (
-                <div className="rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-950">
+              {/* Strict PIN Alert: ONLY shown when logged-in student has NOT created a PIN */}
+              {missingPinAlert && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.playTap();
+                    setOpenMenu(null);
+                    onOpenCreatePin?.();
+                  }}
+                  className="w-full rounded-xl border-2 border-rose-300 bg-rose-50 p-2.5 text-left text-xs text-rose-950 hover:bg-rose-100 transition"
+                >
+                  <div className="flex items-center gap-1.5 font-extrabold text-rose-800">
+                    <KeyRound className="h-3.5 w-3.5 shrink-0" />
+                    <span>Belum Buat PIN Login!</span>
+                  </div>
+                  <div className="mt-0.5 text-rose-800">
+                    Buat PIN 4–6 digit sekarang agar akunmu aman &amp; mudah pindah HP.
+                  </div>
+                </button>
+              )}
+
+              {student && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.playTap();
+                    setOpenMenu(null);
+                    onOpenEngagement?.();
+                  }}
+                  className={`w-full rounded-xl border p-2.5 text-left text-xs transition ${
+                    checkinDueAlert
+                      ? 'border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100'
+                      : 'border-emerald-200 bg-emerald-50 text-emerald-950 hover:bg-emerald-100'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1 font-bold">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Flame className="h-3.5 w-3.5 text-rose-500" />
+                      <span>
+                        {checkinDueAlert
+                          ? 'Check-In Harian Tersedia!'
+                          : `Check-In Selesai (${streakDays} Hari)`}
+                      </span>
+                    </span>
+                    <span className="text-[10px] font-extrabold uppercase opacity-80">
+                      07:00 WIB
+                    </span>
+                  </div>
+                  <div className="mt-0.5 opacity-90">
+                    {checkinDueAlert
+                      ? 'Ambil koin & streak hari ini sebelum reset jam 07.00 WIB besok.'
+                      : 'Streak tercatat aman! Reset siklus berikutnya jam 07.00 WIB.'}
+                  </div>
+                </button>
+              )}
+
+              {onOpenLiveRaid && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.playTap();
+                    setOpenMenu(null);
+                    onOpenLiveRaid();
+                  }}
+                  className="w-full rounded-xl border border-violet-200 bg-violet-50 p-2.5 text-left text-xs text-violet-950 hover:bg-violet-100 transition"
+                >
+                  <div className="flex items-center gap-1.5 font-bold text-violet-800">
+                    <Swords className="h-3.5 w-3.5" />
+                    <span>Co-Op Raid Boss Lv.{nextRaidBossLevel} Menanti!</span>
+                  </div>
+                  <div className="mt-0.5 text-violet-800">
+                    Soal &amp; tantangan baru setiap sesi. Tumbangkan boss berurutan!
+                  </div>
+                </button>
+              )}
+
+              {onOpenMabarDuel && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.playTap();
+                    setOpenMenu(null);
+                    onOpenMabarDuel();
+                  }}
+                  className="w-full rounded-xl border border-fuchsia-200 bg-gradient-to-r from-fuchsia-50 to-sky-50 p-2.5 text-left text-xs text-slate-900 hover:brightness-95 transition"
+                >
+                  <div className="flex items-center gap-1.5 font-extrabold text-fuchsia-800">
+                    <Gamepad2 className="h-3.5 w-3.5" />
+                    <span>Ayo Mabar Duel 1v1 vs Teman!</span>
+                  </div>
+                  <div className="mt-0.5 text-slate-700">
+                    Buat kode room atau lawan Bot Kiko untuk panen koin &amp; badge Duel!
+                  </div>
+                </button>
+              )}
+
+              {(claimableQuests.length > 0 || pendingDailyQuests.length > 0) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.playTap();
+                    setOpenMenu(null);
+                    onOpenMissions?.();
+                  }}
+                  className="w-full rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-left text-xs text-amber-950 hover:bg-amber-100 transition"
+                >
                   <div className="font-bold">
-                    {claimableQuests.length} Misi Siap Diklaim!
+                    {claimableQuests.length > 0
+                      ? `${claimableQuests.length} Misi Siap Diklaim!`
+                      : `${pendingDailyQuests.length} Misi Harian Menunggu`}
                   </div>
                   <div className="mt-0.5 text-amber-800">
-                    Buka panel Misi Harian atau tombol Hadiah untuk panen koin bonusmu.
+                    {claimableQuests.length > 0
+                      ? 'Ketuk untuk klaim hadiah koin misimu sekarang.'
+                      : 'Selesaikan misi harian untuk tambah koin & buka prestasi baru.'}
                   </div>
-                </div>
+                </button>
               )}
 
               {!isSmp && (
@@ -552,6 +774,13 @@ export function GameTopHud({
                     {formatCountdownWib(sundayStatus.secondsUntilChange)} · Cek /{SUNDAY_EVENT_ID}
                   </div>
                 </button>
+              )}
+
+              {parentConfig.encouragementNote && !isSmp && (
+                <div className="rounded-xl border border-sky-200 bg-sky-50 p-2.5 text-xs text-sky-900">
+                  <div className="font-bold">Pesan {parentConfig.parentName}</div>
+                  <div className="mt-0.5 italic">“{parentConfig.encouragementNote}”</div>
+                </div>
               )}
 
               {isSmp && claimableQuests.length === 0 && (
@@ -573,6 +802,7 @@ export function GameTopHud({
 interface GameLeftSidebarProps {
   activeTab: LobbyNavTab;
   onSelectTab: (tab: LobbyNavTab) => void;
+  onLogoutStudent?: () => void;
 }
 
 const SIDEBAR_ITEMS: { id: LobbyNavTab; label: string; icon: typeof Home; iconColor: string }[] = [
@@ -584,7 +814,11 @@ const SIDEBAR_ITEMS: { id: LobbyNavTab; label: string; icon: typeof Home; iconCo
   { id: 'profil', label: 'Profil', icon: User, iconColor: 'text-blue-600' },
 ];
 
-export function GameLeftSidebar({ activeTab, onSelectTab }: GameLeftSidebarProps) {
+export function GameLeftSidebar({
+  activeTab,
+  onSelectTab,
+  onLogoutStudent,
+}: GameLeftSidebarProps) {
   return (
     <aside
       aria-label="Navigasi Utama Arena Belajar"
@@ -618,6 +852,24 @@ export function GameLeftSidebar({ activeTab, onSelectTab }: GameLeftSidebarProps
           </button>
         );
       })}
+
+      {onLogoutStudent && (
+        <div className="mt-auto pt-3 border-t border-sky-300/35">
+          <button
+            type="button"
+            onClick={() => {
+              sfx.playTap();
+              onLogoutStudent();
+            }}
+            className="min-h-[44px] w-full rounded-2xl px-3 py-2 flex items-center gap-2.5 bg-rose-50/95 hover:bg-rose-100 text-rose-700 border border-rose-200 shadow-sm font-display text-xs font-bold transition whitespace-nowrap"
+          >
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-600">
+              <LogOut className="h-4 w-4" />
+            </span>
+            <span className="truncate">Keluar / Ganti Akun</span>
+          </button>
+        </div>
+      )}
     </aside>
   );
 }

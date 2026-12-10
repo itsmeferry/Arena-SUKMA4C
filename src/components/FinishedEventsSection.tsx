@@ -40,6 +40,7 @@ interface FinishedEventsSectionProps {
 
 interface FinishedEventCardItem {
   id: string;
+  sortDateIso: string;
   category: 'sunday' | 'friday' | 'cms';
   title: string;
   dateLabel: string;
@@ -114,7 +115,7 @@ export function FinishedEventsSection({
       // Check past Sunday schedule anchored at 2026-11-29 up to todayIso
       const anchorSundayIso = '2026-11-29';
       const seenSundayDates = new Set<string>();
-      for (let w = 0; w < 12; w++) {
+      for (let w = 0; w < 520; w++) {
         const sunIso = addDaysIso(anchorSundayIso, w * 7);
         if (sunIso > todayIso) break;
         const isToday = sunIso === todayIso;
@@ -132,6 +133,7 @@ export function FinishedEventsSection({
 
           items.push({
             id: `sunday-${sunIso}`,
+            sortDateIso: sunIso,
             category: 'sunday',
             title: `Event Minggu Berkah Koin · Pekan #${weekIdx}`,
             dateLabel: formatLongIndoDate(sunIso),
@@ -162,6 +164,7 @@ export function FinishedEventsSection({
         const bestScore = recs.reduce((m, r) => Math.max(m, r.score || 0), 0);
         items.push({
           id: `sunday-hist-${iso}`,
+          sortDateIso: iso,
           category: 'sunday',
           title: 'Event Minggu Berkah Koin',
           dateLabel: formatLongIndoDate(iso),
@@ -187,7 +190,7 @@ export function FinishedEventsSection({
     }
 
     const fridayAnchorIso = '2026-11-27';
-    for (let w = 0; w < 12; w++) {
+    for (let w = 0; w < 520; w++) {
       const friIso = addDaysIso(fridayAnchorIso, w * 7);
       if (friIso > todayIso) break;
       const featured =
@@ -206,6 +209,7 @@ export function FinishedEventsSection({
         const bestScore = recs.reduce((m, r) => Math.max(m, r.score || 0), 0);
         items.push({
           id: `friday-${friIso}`,
+          sortDateIso: friIso,
           category: 'friday',
           title: `Misi Mystery Drop Jum’at · ${featured?.name || 'Item Rahasia'}`,
           dateLabel: formatLongIndoDate(friIso),
@@ -235,6 +239,7 @@ export function FinishedEventsSection({
       if (!Number.isNaN(endMs) && endMs < nowMs) {
         items.push({
           id: `cms-${pkg.id}`,
+          sortDateIso: endIso.slice(0, 10),
           category: 'cms',
           title: pkg.title,
           dateLabel: formatLongIndoDate(endIso.slice(0, 10)),
@@ -246,8 +251,10 @@ export function FinishedEventsSection({
       }
     }
 
-    // Sort newest dates first
-    return items.sort((a, b) => b.id.localeCompare(a.id));
+    // Sort newest dates first chronologically
+    return items.sort(
+      (a, b) => b.sortDateIso.localeCompare(a.sortDateIso) || b.id.localeCompare(a.id),
+    );
   }, [
     isSmp,
     isDeveloper,

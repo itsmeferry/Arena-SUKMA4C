@@ -261,7 +261,7 @@ export function GameLobbyStage({
         >
           <img
             src={ISLAND_STAGE_IMAGE}
-            alt={isSmp ? 'Pulau Petualangan Sains 3D' : 'Pulau Petualangan ARENA SUKMA'}
+            alt={isSmp ? 'Pulau Petualangan Sains 3D' : 'Pulau Petualangan PintarVerse'}
             referrerPolicy="no-referrer"
             className="absolute inset-0 h-full w-full object-cover object-bottom"
           />
@@ -308,7 +308,7 @@ export function GameLobbyStage({
 
             <div className="relative z-20 flex flex-col items-center gap-1.5 w-full">
               <div className="rounded-lg border border-amber-200/90 arena-wood-ribbon px-3 py-0.5 font-display text-[10px] font-extrabold tracking-wider text-[#FFF7E6] uppercase shadow-sm">
-                {isSmp ? 'SCIENCE WORLD 3D' : 'SUKMA WORLD'}
+                {isSmp ? 'SCIENCE WORLD 3D' : 'PINTARVERSE 3D'}
               </div>
               <button
                 type="button"
@@ -427,14 +427,14 @@ export function GameLobbyStage({
           >
             <img
               src={WORLD_PREVIEW_IMAGE}
-              alt={isSmp ? 'Peta Dunia Sains 3D' : 'Peta Dunia SUKMA World'}
+              alt={isSmp ? 'Peta Dunia Sains 3D' : 'Peta Dunia 3D PintarVerse'}
               referrerPolicy="no-referrer"
               className="absolute inset-0 h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
             />
             <div className="absolute inset-0 bg-gradient-to-r from-[#1554B8]/80 via-[#1554B8]/35 to-transparent" />
             <div className="relative z-10 flex h-full flex-col justify-center px-4 text-white">
               <span className="font-display text-base font-extrabold arena-text-stroke">
-                {isSmp ? 'PETA SAINS 3D' : 'SUKMA WORLD'}
+                {isSmp ? 'PETA SAINS 3D' : 'DUNIA 3D PINTARVERSE'}
               </span>
               <span className="text-xs font-bold text-sky-100">
                 {isSmp ? `5 Pulau Sains · ${activeGrade.label}` : `6 Pulau Petualangan · ${activeGrade.label}`}
@@ -457,7 +457,7 @@ export function GameLobbyStage({
         >
           <img
             src={ISLAND_STAGE_IMAGE}
-            alt={isSmp ? 'Panggung Pulau Sains 3D' : 'Panggung Pulau Utama ARENA SUKMA'}
+            alt={isSmp ? 'Panggung Pulau Sains 3D' : 'Panggung Pulau Utama PintarVerse'}
             referrerPolicy="no-referrer"
             className="absolute inset-0 h-full w-full object-cover object-bottom"
           />
@@ -510,7 +510,7 @@ export function GameLobbyStage({
 
               <div className="relative z-20 flex flex-col items-center gap-1.5">
                 <div className="rounded-lg border border-amber-200/90 arena-wood-ribbon px-3 py-0.5 font-display text-[11px] font-extrabold tracking-wider text-[#FFF7E6] uppercase shadow-sm">
-                  {isSmp ? 'SCIENCE WORLD 3D' : 'SUKMA WORLD'}
+                  {isSmp ? 'SCIENCE WORLD 3D' : 'PINTARVERSE 3D'}
                 </div>
                 <button
                   type="button"

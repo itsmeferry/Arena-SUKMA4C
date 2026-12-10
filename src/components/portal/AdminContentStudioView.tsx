@@ -4,16 +4,21 @@ import {
   BookOpen,
   Calendar,
   Check,
+  Copy,
   Download,
   Eye,
   FileCheck2,
   FolderTree,
   HelpCircle,
+  KeyRound,
   Layers,
+  Link2,
   Plus,
   RefreshCw,
+  RotateCcw,
   Save,
   Shield,
+  Sparkles,
   Trash2,
   Upload,
   X,
@@ -22,6 +27,7 @@ import { getSubjectsForGrade } from '../../data/subjects';
 import { ACADEMIC_GRADES } from '../../data/worldConfig';
 import type {
   AcademicClassRecord,
+  AiGeneratedQuestionDraft,
   CmsContentStatus,
   CmsCustomChapter,
   CmsCustomQuestion,
@@ -129,6 +135,13 @@ export function AdminContentStudioView({
   const [qFilterType, setQFilterType] = useState<'all' | CmsQuestionType>('all');
   const [previewQuestion, setPreviewQuestion] = useState<CmsCustomQuestion | null>(null);
 
+  // Gemini AI Question Generator state
+  const [aiQTopic, setAiQTopic] = useState('');
+  const [aiQCount, setAiQCount] = useState(3);
+  const [aiQLoading, setAiQLoading] = useState(false);
+  const [aiQError, setAiQError] = useState<string | null>(null);
+  const [aiQDrafts, setAiQDrafts] = useState<AiGeneratedQuestionDraft[]>([]);
+
   // Packages & Schedules state
   const [pkgTitle, setPkgTitle] = useState('');
   const [pkgGradeId, setPkgGradeId] = useState('sd-4');
@@ -173,6 +186,10 @@ export function AdminContentStudioView({
   const [accLinkedStudents, setAccLinkedStudents] = useState<string[]>([]);
   const [accAssignedClasses, setAccAssignedClasses] = useState<string[]>([]);
   const [editingAccount, setEditingAccount] = useState<PortalAccountPublic | null>(null);
+  const [studentPinSearch, setStudentPinSearch] = useState('');
+  const [studentPinDrafts, setStudentPinDrafts] = useState<Record<string, string>>({});
+  const [studentRecoveryLinks, setStudentRecoveryLinks] = useState<Record<string, string>>({});
+  const [studentPinBusyId, setStudentPinBusyId] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -326,6 +343,59 @@ export function AdminContentStudioView({
     setQHint('');
     setQExplanation('');
     setQStatus('draft');
+  };
+
+  const handleGenerateAdminAiQuestions = async () => {
+    setAiQLoading(true);
+    setAiQError(null);
+    try {
+      const res = await portalApiFetch('/api/portal/ai/generate-questions', portalToken, {
+        method: 'POST',
+        body: JSON.stringify({
+          gradeId: qGradeId,
+          subjectId: qSubjectId,
+          topic: aiQTopic.trim() || qTopic.trim() || 'Konsep Inti',
+          difficulty: qDifficulty,
+          count: aiQCount,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok || !Array.isArray(json.drafts)) {
+        setAiQError(json.error || 'Gagal menghasilkan draf soal AI.');
+        return;
+      }
+      setAiQDrafts(json.drafts as AiGeneratedQuestionDraft[]);
+    } catch {
+      setAiQError('Koneksi gagal saat menghubungi Generator Soal AI.');
+    } finally {
+      setAiQLoading(false);
+    }
+  };
+
+  const handleSaveAiDraftsToCms = async () => {
+    if (!cms || aiQDrafts.length === 0) return;
+    const baseTs = Date.now();
+    const entries: CmsCustomQuestion[] = aiQDrafts.map((d, idx) => ({
+      id: `cms-ai-${baseTs}-${idx}`,
+      gradeId: qGradeId,
+      subjectId: qSubjectId,
+      topic: d.topic || aiQTopic.trim() || 'Materi Tambahan AI',
+      difficulty: d.difficulty || qDifficulty,
+      type: 'pilihan_ganda',
+      prompt: d.prompt,
+      options: d.options,
+      correctOptionId: d.correctOptionId || 'A',
+      hint: d.hint || 'Baca setiap informasi pada soal dengan saksama.',
+      explanation: d.explanation || '',
+      status: 'draft',
+    }));
+    const ok = await persistCms(
+      { ...cms, questions: [...cms.questions, ...entries] },
+      `${entries.length} draf soal AI ditambahkan ke Bank Soal (Draft).`,
+    );
+    if (ok) {
+      setAiQDrafts([]);
+    }
   };
 
   const handleSaveQuestion = async (e: FormEvent) => {
@@ -533,8 +603,8 @@ export function AdminContentStudioView({
       const dateStr = new Date().toISOString().slice(0, 10);
       triggerTextDownload(
         format === 'csv'
-          ? `ekspor-admin-sukma-${dateStr}.csv`
-          : `ekspor-${scope}-sukma-${dateStr}.json`,
+          ? `ekspor-admin-pintarverse-${dateStr}.csv`
+          : `ekspor-${scope}-pintarverse-${dateStr}.json`,
         text,
         format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8',
       );
@@ -602,6 +672,91 @@ export function AdminContentStudioView({
       setError('Koneksi gagal saat menyimpan akun.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleAdminResetStudentPin = async (
+    student: StudentProfile,
+    mode: 'set' | 'clear',
+  ) => {
+    const rawPin = (studentPinDrafts[student.id] || '').trim();
+    if (mode === 'set' && !/^\d{4,6}$/.test(rawPin)) {
+      setError('PIN baru harus terdiri dari 4–6 digit angka.');
+      return;
+    }
+    setStudentPinBusyId(student.id);
+    setError(null);
+    setToast(null);
+    try {
+      const res = await portalApiFetch(
+        `/api/portal/students/${encodeURIComponent(student.id)}/reset-pin`,
+        portalToken,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            mode,
+            pin: mode === 'set' ? rawPin : '',
+          }),
+        },
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.student) {
+        setError(json.error || `Gagal mereset PIN untuk ${student.name}.`);
+        return;
+      }
+      setStudents((prev) =>
+        prev.map((s) => (s.id === student.id ? (json.student as StudentProfile) : s)),
+      );
+      setStudentPinDrafts((prev) => ({ ...prev, [student.id]: '' }));
+      if (typeof json.recoveryPath === 'string' && typeof window !== 'undefined') {
+        const fullUrl = `${window.location.origin}${json.recoveryPath}`;
+        setStudentRecoveryLinks((prev) => ({ ...prev, [student.id]: fullUrl }));
+      }
+      setToast(
+        mode === 'clear'
+          ? `PIN ${student.name} direset. Tautan masuk juga dibuat agar siswa bisa masuk & buat PIN baru.`
+          : `PIN baru untuk ${student.name} berhasil disimpan!`,
+      );
+    } catch {
+      setError('Koneksi gagal saat mereset PIN siswa.');
+    } finally {
+      setStudentPinBusyId(null);
+    }
+  };
+
+  const handleAdminCopyRecoveryLink = async (student: StudentProfile) => {
+    setStudentPinBusyId(student.id);
+    setError(null);
+    setToast(null);
+    try {
+      const res = await portalApiFetch(
+        `/api/portal/students/${encodeURIComponent(student.id)}/recovery-link`,
+        portalToken,
+        {
+          method: 'POST',
+          body: JSON.stringify({ rotateToken: false }),
+        },
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.recoveryPath) {
+        setError(json.error || `Gagal membuat tautan masuk untuk ${student.name}.`);
+        return;
+      }
+      const fullUrl =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}${json.recoveryPath}`
+          : String(json.recoveryPath);
+      setStudentRecoveryLinks((prev) => ({ ...prev, [student.id]: fullUrl }));
+      try {
+        await navigator.clipboard?.writeText(fullUrl);
+        setToast(`Tautan masuk untuk ${student.name} disalin ke clipboard!`);
+      } catch {
+        setToast(`Tautan masuk untuk ${student.name} siap disalin.`);
+      }
+    } catch {
+      setError('Koneksi gagal saat membuat tautan pemulihan.');
+    } finally {
+      setStudentPinBusyId(null);
     }
   };
 
@@ -1346,7 +1501,71 @@ export function AdminContentStudioView({
             onSubmit={handleSaveQuestion}
             className="lg:col-span-5 rounded-xl border border-[#E2E8F0] bg-white p-4 space-y-3"
           >
-            <div className="flex items-center justify-between">
+            <div className="rounded-lg border border-indigo-200 bg-indigo-50/60 p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-950">
+                  <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+                  <span>Generator Draft Soal AI (Gemini)</span>
+                </div>
+                <span className="text-[10px] font-semibold text-indigo-700">
+                  Otomatis masuk status Draft
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                <input
+                  type="text"
+                  value={aiQTopic}
+                  onChange={(e) => setAiQTopic(e.target.value)}
+                  placeholder="Topik AI (mis. Gaya & Gerak)"
+                  className="col-span-2 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={aiQCount}
+                  onChange={(e) => setAiQCount(Math.max(1, Math.min(5, Number(e.target.value) || 3)))}
+                  className="rounded-lg border border-indigo-200 bg-white px-2 py-1.5 text-xs font-mono"
+                />
+                <button
+                  type="button"
+                  disabled={aiQLoading}
+                  onClick={() => void handleGenerateAdminAiQuestions()}
+                  className="inline-flex items-center justify-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  {aiQLoading ? '...' : 'Buat'}
+                </button>
+              </div>
+              {aiQError && (
+                <p className="text-[11px] font-semibold text-rose-700">{aiQError}</p>
+              )}
+              {aiQDrafts.length > 0 && (
+                <div className="space-y-2 pt-1">
+                  <div className="text-[11px] font-semibold text-indigo-900">
+                    {aiQDrafts.length} Draf Siap Disimpan ({qGradeId.toUpperCase()} · {qSubjectId}):
+                  </div>
+                  <div className="max-h-40 overflow-y-auto space-y-1.5">
+                    {aiQDrafts.map((d, i) => (
+                      <div key={i} className="rounded border border-indigo-200 bg-white p-2 text-[11px]">
+                        <div className="font-semibold text-[#0F172A]">{i + 1}. {d.prompt}</div>
+                        <div className="text-emerald-700 font-semibold mt-0.5">Kunci: {d.correctOptionId}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => void handleSaveAiDraftsToCms()}
+                    className="w-full rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    Simpan Semua ke Bank Soal (Draft)
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between border-t border-[#E2E8F0] pt-3">
               <h3 className="text-sm font-bold text-[#0F172A]">
                 {editingQuestionId ? 'Edit Soal Bank CMS' : 'Tambah Soal Baru (6 Tipe)'}
               </h3>
@@ -2437,6 +2656,124 @@ export function AdminContentStudioView({
                     ))}
                   </tbody>
                 </table>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#E2E8F0] bg-white overflow-hidden">
+              <div className="border-b border-[#E2E8F0] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
+                    <KeyRound className="h-4 w-4 text-[#0284C7]" />
+                    <span>Pemulihan Akun &amp; Reset PIN Siswa ({students.length})</span>
+                  </h3>
+                  <p className="text-[11px] text-[#64748B]">
+                    Atur PIN sementara atau buat tautan masuk untuk siswa yang lupa PIN atau terlanjur logout sebelum membuat PIN.
+                  </p>
+                </div>
+                <input
+                  type="text"
+                  value={studentPinSearch}
+                  onChange={(e) => setStudentPinSearch(e.target.value)}
+                  placeholder="Cari nama siswa..."
+                  className="w-full sm:w-48 rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs"
+                />
+              </div>
+              <div className="divide-y divide-[#E2E8F0] max-h-80 overflow-y-auto">
+                {students
+                  .filter(
+                    (stu) =>
+                      !studentPinSearch.trim() ||
+                      stu.name.toLowerCase().includes(studentPinSearch.trim().toLowerCase()),
+                  )
+                  .map((stu) => {
+                    const draft = studentPinDrafts[stu.id] || '';
+                    const link = studentRecoveryLinks[stu.id];
+                    const busy = studentPinBusyId === stu.id;
+                    return (
+                      <div key={stu.id} className="px-4 py-3 space-y-2 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-[#0F172A]">{stu.name}</span>
+                            <span className="font-mono text-[11px] text-[#64748B]">
+                              {(stu.gradeId || 'sd-4').toUpperCase()}
+                            </span>
+                            <span
+                              className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                stu.hasRecoveryPin
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                  : 'border-amber-200 bg-amber-50 text-amber-800'
+                              }`}
+                            >
+                              {stu.hasRecoveryPin ? 'PIN Aktif' : 'Belum Ada PIN'}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <input
+                              type="password"
+                              inputMode="numeric"
+                              maxLength={6}
+                              value={draft}
+                              onChange={(e) =>
+                                setStudentPinDrafts((prev) => ({
+                                  ...prev,
+                                  [stu.id]: e.target.value.replace(/\D/g, '').slice(0, 6),
+                                }))
+                              }
+                              placeholder="PIN 4–6 digit"
+                              className="w-28 rounded border border-[#CBD5E1] px-2 py-1 font-mono text-xs"
+                            />
+                            <button
+                              type="button"
+                              disabled={busy || draft.length < 4}
+                              onClick={() => void handleAdminResetStudentPin(stu, 'set')}
+                              className="rounded bg-[#0284C7] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#0369A1] disabled:opacity-50"
+                            >
+                              Atur PIN
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleAdminResetStudentPin(stu, 'clear')}
+                              className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                            >
+                              <RotateCcw className="h-3 w-3" />
+                              Reset PIN
+                            </button>
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => void handleAdminCopyRecoveryLink(stu)}
+                              className="inline-flex items-center gap-1 rounded border border-[#CBD5E1] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0F172A] hover:bg-slate-50 disabled:opacity-50"
+                            >
+                              <Link2 className="h-3 w-3 text-[#0284C7]" />
+                              Tautan Masuk
+                            </button>
+                          </div>
+                        </div>
+                        {link && (
+                          <div className="flex items-center gap-2 rounded border border-sky-200 bg-sky-50 px-2.5 py-1.5">
+                            <input
+                              type="text"
+                              readOnly
+                              value={link}
+                              className="flex-1 bg-transparent font-mono text-[10px] text-sky-950 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard?.writeText(link);
+                                setToast(`Tautan masuk ${stu.name} disalin!`);
+                              }}
+                              className="inline-flex items-center gap-1 rounded border border-sky-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-sky-800"
+                            >
+                              <Copy className="h-3 w-3" />
+                              Salin
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
               </div>
             </div>
 

@@ -80,6 +80,18 @@
           "type": "boolean",
           "description": "Whether the academic tier (SD vs SMP) is locked for this profile"
         },
+        "schoolId": {
+          "type": "string",
+          "description": "Selected multi-school tenant identifier",
+          "minLength": 2,
+          "maxLength": 48
+        },
+        "schoolName": {
+          "type": "string",
+          "description": "Display name of the student's school",
+          "minLength": 2,
+          "maxLength": 100
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
@@ -215,6 +227,11 @@
         },
         "uraianCount": {
           "type": "integer"
+        },
+        "schoolId": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 48
         },
         "completedAt": {
           "type": "string",

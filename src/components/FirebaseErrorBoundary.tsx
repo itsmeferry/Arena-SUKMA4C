@@ -76,7 +76,7 @@ export class FirebaseErrorBoundary extends Component<Props, State> {
                     ? 'Batas Kuota Harian Cloud Tercapai'
                     : 'Sinkronisasi Cloud Perlu Dimuat Ulang'}
                 </h2>
-                <p className="text-xs text-slate-500">ARENA SUKMA · THE LEARNING ADVENTURE</p>
+                <p className="text-xs text-slate-500">PintarVerse · Dunia Belajar, Arena Juara</p>
               </div>
             </div>
 

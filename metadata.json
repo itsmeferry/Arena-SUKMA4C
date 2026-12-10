@@ -1,6 +1,6 @@
 {
-  "name": "ARENA SUKMA · THE LEARNING ADVENTURE",
-  "description": "ARENA SUKMA — THE LEARNING ADVENTURE. Belajar Lebih Seru, Raih Prestasi Lebih Tinggi! Platform petualangan belajar 3D dengan SUKMA World, SUKMA Academy, Arena Ujian, Avatar & Pet 3D, serta Portal Orang Tua & Guru.",
+  "name": "PintarVerse · Dunia Belajar, Arena Juara",
+  "description": "PintarVerse — Dunia Belajar, Arena Juara! Platform petualangan belajar 3D multi-sekolah dengan World 3D, Academy, Tutor AI Socratic, Live Quiz Raid, Avatar & Pet 3D, serta Portal Orang Tua & Guru.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

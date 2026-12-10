@@ -21,7 +21,7 @@ import {
   getLevelShopDiscountPct,
   getSundayEventStatus,
 } from '../data/sundayEvent';
-import type { QuestItem } from '../types/platform';
+import type { QuestItem, StudentEngagementState } from '../types/platform';
 import type {
   LeaderboardEntry,
   QuizResultRecord,
@@ -30,7 +30,7 @@ import type {
 } from '../types/quiz';
 import { evaluateAchievements } from '../utils/achievements';
 import { apiFetch } from '../utils/apiBase';
-import { computeFairSubjectXpSummary, getLevelInfo } from '../utils/leveling';
+import { computeTotalFairArenaXp, getLevelInfo } from '../utils/leveling';
 import { getQuestHistory } from '../utils/quests';
 import { sfx } from '../utils/sound';
 import { AchievementBadges } from './AchievementBadges';
@@ -53,6 +53,7 @@ interface RewardsGiftModalProps {
     claimedQuests?: Record<string, string[]>;
     claimedQuestRewards?: Record<string, number>;
   };
+  engagement?: StudentEngagementState | null;
   onClaimQuest: (questId: string) => Promise<void>;
   onOpenShop: () => void;
   onOpenSundayEvent: () => void;
@@ -73,6 +74,7 @@ export function RewardsGiftModal({
   targetScore = 80,
   studentLockToken,
   learningProgress,
+  engagement,
   onClaimQuest,
   onOpenShop,
   onOpenSundayEvent,
@@ -125,13 +127,18 @@ export function RewardsGiftModal({
   const isDev = Boolean(student?.isDeveloper);
   const effectiveGradeId = gradeId || student?.gradeId || 'sd-4';
 
+  const completedTopicsCount = learningProgress?.completedTopics?.length || 0;
+
   const studentFairXp = useMemo(() => {
     if (!student) return 0;
-    if (results.length > 0) {
-      return computeFairSubjectXpSummary(results).totalFairXp;
+    if (results.length > 0 || engagement || completedTopicsCount > 0) {
+      return Math.max(
+        computeTotalFairArenaXp(results, engagement, completedTopicsCount),
+        Math.max(0, student.totalXp || 0),
+      );
     }
     return Math.max(0, student.totalXp || 0);
-  }, [student, results]);
+  }, [student, results, engagement, completedTopicsCount]);
 
   const levelInfo = useMemo(
     () => getLevelInfo(studentFairXp, effectiveGradeId),
@@ -148,8 +155,16 @@ export function RewardsGiftModal({
     : getLevelShopDiscountPct(levelInfo.level, sundayStatus.isActive);
 
   const badges = useMemo(
-    () => evaluateAchievements(results, targetScore, student),
-    [results, targetScore, student],
+    () =>
+      evaluateAchievements(
+        results,
+        targetScore,
+        student,
+        null,
+        engagement,
+        completedTopicsCount,
+      ),
+    [results, targetScore, student, engagement, completedTopicsCount],
   );
   const earnedBadges = useMemo(() => badges.filter((b) => b.earned), [badges]);
   const lockedBadges = useMemo(() => badges.filter((b) => !b.earned), [badges]);
@@ -193,7 +208,7 @@ export function RewardsGiftModal({
       aria-label={
         isSmp
           ? 'Pusat Prestasi, Medali & Hadiah Petualang'
-          : 'Pusat Prestasi, Medali & Hadiah ARENA SUKMA'
+          : 'Pusat Prestasi, Medali & Hadiah PintarVerse'
       }
     >
       <div className="w-full max-w-3xl rounded-3xl border-4 border-[#FFC247] bg-white shadow-2xl flex flex-col max-h-[88dvh] overflow-hidden">
@@ -539,6 +554,8 @@ export function RewardsGiftModal({
                   results={results}
                   targetScore={targetScore}
                   student={student}
+                  engagement={engagement}
+                  completedTopicsCount={completedTopicsCount}
                 />
               )}
 

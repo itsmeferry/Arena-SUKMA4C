@@ -58,6 +58,7 @@ interface SubjectLeaderboardProps {
   onFilterChange?: (next: LeaderboardSubjectFilter) => void;
   results: QuizResultRecord[];
   students?: StudentProfile[];
+  studentClasses?: Array<{ id: string; name: string; joinCode?: string }>;
   currentStudentName?: string;
   highlightResultId?: string;
   compact?: boolean;
@@ -118,12 +119,15 @@ export function SubjectLeaderboard({
   onFilterChange,
   results,
   students = [],
+  studentClasses = [],
   currentStudentName,
   highlightResultId,
   compact = false,
 }: SubjectLeaderboardProps) {
   const effectiveGradeId = gradeId || subject?.gradeId || 'sd-4';
   const isSmp = isSmpGrade(effectiveGradeId);
+  const isCoreSd4 = effectiveGradeId === 'sd-4';
+  const isCoreSmp8 = effectiveGradeId === 'smp-8';
   const gradeSubjects = useMemo(() => getSubjectsForGrade(effectiveGradeId), [effectiveGradeId]);
   const gradeSubjectIdSet = useMemo(
     () => new Set<string>(gradeSubjects.map((s) => s.id)),
@@ -132,36 +136,42 @@ export function SubjectLeaderboard({
 
   const publicStudents = useMemo(
     () =>
-      students.filter(
-        (s) => !isDeveloperStudent(s) && (isSmp ? isSmpGrade(s.gradeId) : !isSmpGrade(s.gradeId)),
-      ),
-    [students, isSmp],
+      students.filter((s) => {
+        if (isDeveloperStudent(s)) return false;
+        if (isCoreSmp8) return (s.gradeId || 'sd-4') === 'smp-8';
+        if (isCoreSd4) return (s.gradeId || 'sd-4') === 'sd-4';
+        return (s.gradeId || 'sd-4') === effectiveGradeId;
+      }),
+    [students, isCoreSmp8, isCoreSd4, effectiveGradeId],
   );
 
   const publicResults = useMemo(
     () =>
       results.filter((r) => {
         if (isDeveloperStudent(r)) return false;
-        if (r.subjectId === FRIDAY_MISSION_ID) {
-          const owner = students.find(
-            (s) =>
-              s.id === r.studentId ||
-              s.name.trim().toLowerCase() === r.studentName.trim().toLowerCase(),
-          );
-          if (owner) {
-            return isSmp ? isSmpGrade(owner.gradeId) : !isSmpGrade(owner.gradeId);
-          }
-          return !isSmp;
+        const owner = students.find(
+          (s) =>
+            (r.studentId && s.id === r.studentId) ||
+            s.name.trim().toLowerCase() === r.studentName.trim().toLowerCase(),
+        );
+        if (owner) {
+          return (owner.gradeId || 'sd-4') === effectiveGradeId;
         }
-        return isSmp ? r.subjectId.startsWith('smp8-') : !r.subjectId.startsWith('smp8-');
+        if (r.subjectId === FRIDAY_MISSION_ID) {
+          return !isSmp && isCoreSd4;
+        }
+        if (isCoreSmp8) return r.subjectId.startsWith('smp8-');
+        if (isCoreSd4) return !r.subjectId.startsWith('smp8-');
+        return gradeSubjectIdSet.has(r.subjectId);
       }),
-    [results, students, isSmp],
+    [results, students, effectiveGradeId, isSmp, isCoreSd4, isCoreSmp8, gradeSubjectIdSet],
   );
 
   const resolvedDefault: LeaderboardSubjectFilter = defaultFilter ?? subject?.id ?? 'all';
   const [subjectFilter, setSubjectFilter] = useState<LeaderboardSubjectFilter>(resolvedDefault);
   const [modeFilter, setModeFilter] = useState<ModeFilter>('all');
   const [scopeFilter, setScopeFilter] = useState<ScopeFilter>('best');
+  const [selectedClassId, setSelectedClassId] = useState<string>('all');
   const [serverEntries, setServerEntries] = useState<LeaderboardEntry[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -223,8 +233,12 @@ export function SubjectLeaderboard({
 
     const fetchBoard = async () => {
       try {
+        const classQuery =
+          selectedClassId && selectedClassId !== 'all'
+            ? `&classId=${encodeURIComponent(selectedClassId)}`
+            : '';
         const res = await apiFetch(
-          `/api/leaderboard/${encodeURIComponent(subjectFilter)}?mode=${modeFilter}&scope=${scopeFilter}&grade=${encodeURIComponent(effectiveGradeId)}`,
+          `/api/leaderboard/${encodeURIComponent(subjectFilter)}?mode=${modeFilter}&scope=${scopeFilter}&grade=${encodeURIComponent(effectiveGradeId)}${classQuery}`,
         );
         if (!res.ok) {
           if (active) {
@@ -260,6 +274,7 @@ export function SubjectLeaderboard({
     subjectFilter,
     modeFilter,
     scopeFilter,
+    selectedClassId,
     effectiveGradeId,
     publicResults.length,
     studentAvatarStamp,
@@ -722,6 +737,25 @@ export function SubjectLeaderboard({
               Semua Sesi
             </button>
           </div>
+
+          {studentClasses.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <Users className="h-3.5 w-3.5 text-sky-600 shrink-0" />
+              <select
+                aria-label="Filter Peringkat per Kelas"
+                value={selectedClassId}
+                onChange={(e) => setSelectedClassId(e.target.value)}
+                className="min-h-[36px] rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-800 focus:border-sky-500 focus:outline-none"
+              >
+                <option value="all">Semua Peserta ({effectiveGradeId.toUpperCase()})</option>
+                {studentClasses.map((cls) => (
+                  <option key={cls.id} value={cls.id}>
+                    Kelas: {cls.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {currentUserEntry && (
             <button

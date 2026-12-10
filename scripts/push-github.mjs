@@ -39,7 +39,7 @@ try {
 try {
   execSync('git config user.name', { stdio: 'ignore' });
 } catch {
-  run('git config user.name "ARENA SUKMA"');
+  run('git config user.name "PintarVerse"');
 }
 
 try {
@@ -60,7 +60,7 @@ run('git add -A');
 
 const commitMsg =
   process.argv.slice(2).join(' ').trim() ||
-  'feat: ARENA SUKMA · THE LEARNING ADVENTURE (3D World, Academy, Exam Arena, Content Studio & Sunday Event)';
+  'feat: PintarVerse · Dunia Belajar, Arena Juara (Rebrand, Ticker UI, PIN Recovery & Full Docs)';
 
 try {
   execSync('git diff --cached --quiet', { stdio: 'ignore' });

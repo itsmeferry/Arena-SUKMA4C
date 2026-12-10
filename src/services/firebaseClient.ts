@@ -1,4 +1,5 @@
 import { initializeApp } from 'firebase/app';
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
 import {
   GoogleAuthProvider,
   getAuth,
@@ -15,6 +16,7 @@ import {
   getDocs,
   getFirestore,
   limit,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -49,10 +51,30 @@ import { computeClaimedQuestCoins } from '../utils/quests';
 import { isDeveloperStudent } from '../utils/developer';
 
 const app = initializeApp(firebaseConfig);
+const appCheckSiteKey = (
+  (import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY as string | undefined) ||
+  ((firebaseConfig as Record<string, unknown>).recaptchaSiteKey as string | undefined) ||
+  ''
+).trim();
+if (typeof window !== 'undefined' && appCheckSiteKey) {
+  try {
+    initializeAppCheck(app, {
+      provider: new ReCaptchaV3Provider(appCheckSiteKey),
+      isTokenAutoRefreshEnabled: true,
+    });
+  } catch (err) {
+    console.warn('[Firebase App Check] Gagal inisialisasi:', err);
+  }
+}
+
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
-export const ADMIN_EMAIL = 'fsurya.windy@gmail.com';
+export const ADMIN_EMAIL = (
+  (import.meta.env.VITE_ADMIN_EMAIL as string | undefined) || 'fsurya.windy@gmail.com'
+)
+  .trim()
+  .toLowerCase();
 
 export enum OperationType {
   CREATE = 'create',
@@ -122,7 +144,20 @@ export async function testConnection(): Promise<boolean> {
 void testConnection();
 
 export function isAdminEmail(email?: string | null): boolean {
-  return Boolean(email && email.trim().toLowerCase() === ADMIN_EMAIL);
+  if (!ADMIN_EMAIL || !email) return false;
+  return email.trim().toLowerCase() === ADMIN_EMAIL;
+}
+
+export async function isAdminUser(user?: User | null): Promise<boolean> {
+  if (!user) return false;
+  if (isAdminEmail(user.email)) return true;
+  try {
+    const tokenResult = await user.getIdTokenResult();
+    if (tokenResult.claims?.admin === true) return true;
+  } catch {
+    // ignore claim check error
+  }
+  return false;
 }
 
 export async function signInWithGoogleParent(): Promise<User> {
@@ -256,7 +291,7 @@ export async function deleteStudentFromFirestore(
 
     const resRef = collection(db, 'results');
     const resQuery = adminMode
-      ? query(resRef, limit(600))
+      ? query(resRef, orderBy('completedAt', 'desc'), limit(1000))
       : query(resRef, where('ownerUid', '==', user.uid), limit(600));
     const resSnap = await getDocs(resQuery);
     resSnap.forEach((docSnap) => {
@@ -401,6 +436,9 @@ export async function syncWorkspaceWithFirestore(
   }
 
   const adminMode = isAdminEmail(user.email);
+  if (!adminMode) {
+    throw new Error('Sinkronisasi penuh Firestore hanya tersedia untuk akun Admin Sekolah terverifikasi.');
+  }
   const deletedSet = new Set(
     (payload.deletedUsernames || [])
       .map((u) => String(u || '').trim().toLowerCase())
@@ -453,6 +491,12 @@ export async function syncWorkspaceWithFirestore(
             ? raw.gradeId
             : 'sd-4',
         gradeLocked: typeof raw.gradeLocked === 'boolean' ? raw.gradeLocked : true,
+        ...(typeof raw.schoolId === 'string' && raw.schoolId.trim().length >= 2
+          ? { schoolId: raw.schoolId.trim().slice(0, 48) }
+          : {}),
+        ...(typeof raw.schoolName === 'string' && raw.schoolName.trim().length >= 2
+          ? { schoolName: raw.schoolName.trim().slice(0, 100) }
+          : {}),
         createdAt: String(raw.createdAt || new Date().toISOString()),
       };
       if (raw.serverCreatedAt) {
@@ -471,9 +515,7 @@ export async function syncWorkspaceWithFirestore(
   // 2. Read existing results (and collect tombstoned deletions)
   try {
     const resRef = collection(db, 'results');
-    const resQuery = adminMode
-      ? query(resRef, limit(600))
-      : query(resRef, where('ownerUid', '==', user.uid), limit(600));
+    const resQuery = query(resRef, orderBy('completedAt', 'desc'), limit(2000));
     const snap = await getDocs(resQuery);
     snap.forEach((docSnap) => {
       const raw = docSnap.data();
@@ -762,6 +804,17 @@ export async function syncWorkspaceWithFirestore(
     const nextFrame = clampStr(chosenFrame, 64, 'frame_default');
     const nextUsernameKey = clampStr(cleanName.toLowerCase(), 40, safeId);
 
+    const resolvedSchoolId = clampStr(
+      stu.schoolId || existingMeta?.data.schoolId || '',
+      48,
+      '',
+    );
+    const resolvedSchoolName = clampStr(
+      stu.schoolName || existingMeta?.data.schoolName || '',
+      100,
+      '',
+    );
+
     const studentMutableFields: Record<string, unknown> = {
       name: cleanName,
       usernameKey: nextUsernameKey,
@@ -777,6 +830,8 @@ export async function syncWorkspaceWithFirestore(
       achievements: mergedAchievements,
       gradeId: resolvedGradeId,
       gradeLocked: resolvedGradeLocked,
+      ...(resolvedSchoolId.length >= 2 ? { schoolId: resolvedSchoolId } : {}),
+      ...(resolvedSchoolName.length >= 2 ? { schoolName: resolvedSchoolName } : {}),
       serverUpdatedAt: serverTimestamp(),
     };
 

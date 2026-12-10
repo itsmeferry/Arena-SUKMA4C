@@ -6,7 +6,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'crypto';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { WebSocketServer, WebSocket } from 'ws';
-import { GoogleGenAI, ThinkingLevel } from '@google/genai';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import {
   syncStudentsAndResultsByUsername,
   mergeStudentPassportByUsername,
@@ -25,6 +25,7 @@ import {
   computeFairRankingPoints,
   computeFairSubjectXpSummary,
   computeLegitimateAttemptCoins,
+  computeTotalFairArenaXp,
   getLevelInfo,
   inferStageIdFromResult,
 } from './src/utils/leveling';
@@ -63,12 +64,33 @@ import { SMP8_MODULES } from './src/data/smp8Science';
 import { isSmpGrade } from './src/data/subjects';
 import { evaluateQuests } from './src/utils/quests';
 import {
+  appendRbacAuditLog,
   getParentAuthorizedStudentIds,
+  makeParentInviteCode,
   readRbacStore,
   removeLegacySecretFile,
   resolvePortalAccountFromRequest,
   syncRbacStoreWithStudents,
+  writeRbacStore,
 } from './server/rbac';
+import {
+  addQuizSeasonBonus,
+  awardMiniGameProgress,
+  getStudentEngagement,
+  mergeStudentEngagementFromBackup,
+  performClaimSeasonTier,
+  performDailyStreakCheckin,
+  performPetFeed,
+  recordDuelParticipation,
+  recordRaidVictory,
+  saveStudentEngagement,
+} from './server/engagement';
+import { DuelRoomManager } from './server/duelManager';
+import {
+  PET_FEED_COST_COINS,
+  getDynamicTitleById,
+  getRaidBossSpec,
+} from './src/data/engagementCatalog';
 import {
   filterCmsForPublic,
   normalizeCmsStoreShape,
@@ -77,6 +99,7 @@ import {
 import { registerPortalRoutes } from './server/portalRoutes';
 import type {
   CmsStore,
+  KakKikoTutorResponse,
   LearningProgressStore,
   PortalAccountPublic,
   StudentLearningProgress,
@@ -1167,9 +1190,21 @@ function buildSubjectLeaderboard(
   modeFilter: string = 'all',
   scope: string = 'best',
   gradeFilter: string = '',
+  classIdFilter: string = '',
 ) {
   const allPublicResults = getPublicResults(readResults());
   const allPublicStudents = getPublicStudents(readStudents());
+
+  let classStudentIdSet: Set<string> | null = null;
+  if (classIdFilter) {
+    const rbac = readRbacStore(__dirname, allPublicStudents);
+    const targetCls = rbac.classes.find((c) => c.id === classIdFilter);
+    if (targetCls) {
+      classStudentIdSet = new Set(targetCls.studentIds);
+    } else {
+      classStudentIdSet = new Set();
+    }
+  }
 
   const inferredGradeTier: 'sd' | 'smp' | null = isSmpGrade(gradeFilter)
     ? 'smp'
@@ -1184,24 +1219,35 @@ function buildSubjectLeaderboard(
           ? 'sd'
           : null;
 
-  const students = inferredGradeTier
+  const baseStudents = inferredGradeTier
     ? allPublicStudents.filter((s) =>
         inferredGradeTier === 'smp' ? isSmpGrade(s.gradeId) : !isSmpGrade(s.gradeId),
       )
     : allPublicStudents;
 
+  const students = classStudentIdSet
+    ? baseStudents.filter((s) => classStudentIdSet!.has(s.id))
+    : baseStudents;
+
   const allowedStudentKeys = new Set(students.map((s) => s.name.trim().toLowerCase()));
-  const allResults = inferredGradeTier
-    ? allPublicResults.filter((r) => {
-        const nameKey = (r.studentName || '').trim().toLowerCase();
-        if (!allowedStudentKeys.has(nameKey)) return false;
-        if (r.subjectId === FRIDAY_MISSION_ID) return false;
-        if (inferredGradeTier === 'smp') {
-          return r.subjectId.startsWith('smp8-');
-        }
-        return !r.subjectId.startsWith('smp8-');
-      })
-    : allPublicResults;
+  const allResults =
+    inferredGradeTier || classStudentIdSet
+      ? allPublicResults.filter((r) => {
+          const nameKey = (r.studentName || '').trim().toLowerCase();
+          if (!allowedStudentKeys.has(nameKey)) return false;
+          if (!inferredGradeTier) return true;
+          if (r.subjectId === FRIDAY_MISSION_ID) {
+            return subjectId === FRIDAY_MISSION_ID;
+          }
+          if (r.subjectId === SUNDAY_EVENT_ID) {
+            return subjectId === SUNDAY_EVENT_ID;
+          }
+          if (inferredGradeTier === 'smp') {
+            return r.subjectId.startsWith('smp8-');
+          }
+          return !r.subjectId.startsWith('smp8-');
+        })
+      : allPublicResults;
 
   const completedSubjectsByStudent = new Map<string, Set<string>>();
   for (const r of allResults) {
@@ -1631,10 +1677,94 @@ async function createServer() {
     }
   }
 
+  const duelManager = new DuelRoomManager((playerId, won, coinsAwarded, seasonPoints) => {
+    try {
+      const studentsList = readStudents();
+      const idx = studentsList.findIndex((s) => s.id === playerId);
+      if (idx !== -1 && !isDeveloperStudent(studentsList[idx])) {
+        const stu = { ...studentsList[idx] };
+        stu.coins = (stu.coins || 0) + Math.max(0, coinsAwarded);
+        stu.totalCoinsEarned = (stu.totalCoinsEarned || 0) + Math.max(0, coinsAwarded);
+        const updatedEng = recordDuelParticipation(__dirname, stu.id, won, seasonPoints);
+        const stuKey = getUsernameKey(stu.name);
+        const stuResults = readResults().filter(
+          (r) => r.studentId === stu.id || getUsernameKey(r.studentName) === stuKey,
+        );
+        const topicsCount = (readLearningStore().byStudentId[stu.id]?.completedTopics || []).length;
+        stu.totalXp = Math.max(
+          stu.totalXp || 0,
+          computeTotalFairArenaXp(stuResults, updatedEng, topicsCount),
+        );
+        stu.achievements = detectEarnedAchievementIds(
+          stuResults as unknown as QuizResultRecord[],
+          readConfig().targetScore,
+          stu as unknown as StudentProfile,
+          null,
+          updatedEng,
+          topicsCount,
+        );
+        studentsList[idx] = stu;
+        writeStudents(studentsList);
+        if (won) {
+          broadcastLiveEvent({
+            id: `live-duel-${Date.now()}-${randomBytes(3).toString('hex')}`,
+            type: 'milestone_boss',
+            studentId: stu.id,
+            studentName: stu.name,
+            subjectTitle: 'Duel 1v1 Mabar',
+            score: 100,
+            message: `${stu.name} memenangkan pertandingan Duel 1v1 Mabar & meraih +${coinsAwarded} Koin!`,
+            styleMeta: buildLiveStyleMeta(stu),
+            createdAt: new Date().toISOString(),
+          });
+        }
+      }
+    } catch {
+      // ignore background reward error
+    }
+  });
+
   wss.on('connection', (ws) => {
     if (ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ type: 'init', events: LIVE_EVENTS }));
     }
+    ws.on('message', (raw) => {
+      try {
+        const parsed = JSON.parse(String(raw || '{}')) as Record<string, unknown>;
+        if (parsed && parsed.type === 'raid_hit') {
+          const payload = JSON.stringify({
+            type: 'raid_hit',
+            schoolId: typeof parsed.schoolId === 'string' ? parsed.schoolId.slice(0, 48) : 'UMUM-NASIONAL',
+            studentName: typeof parsed.studentName === 'string' ? parsed.studentName.slice(0, 40) : 'Pejuang',
+            damage:
+              typeof parsed.damage === 'number' && Number.isFinite(parsed.damage)
+                ? Math.min(100, Math.max(1, Math.round(parsed.damage)))
+                : 15,
+            at: new Date().toISOString(),
+          });
+          wss.clients.forEach((client) => {
+            if (client.readyState === WebSocket.OPEN) {
+              client.send(payload);
+            }
+          });
+          return;
+        }
+        if (parsed && typeof parsed.type === 'string' && parsed.type.startsWith('duel:')) {
+          duelManager.handleMessage(ws, parsed);
+        }
+      } catch {
+        // ignore invalid WS JSON
+      }
+    });
+    ws.on('close', () => {
+      duelManager.handleDisconnect(ws);
+    });
+  });
+
+  app.use('/api', (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+    next();
   });
 
   app.get('/api/config', (_req, res) => {
@@ -2111,7 +2241,7 @@ async function createServer() {
       typeof req.body?.recoveryPin === 'string' ? req.body.recoveryPin.trim() : '';
 
     const requestedGradeId =
-      typeof req.body?.gradeId === 'string' && /^(sd|smp)-\d{1,2}$/.test(req.body.gradeId)
+      typeof req.body?.gradeId === 'string' && /^(sd|smp|sma)-\d{1,2}$/.test(req.body.gradeId)
         ? req.body.gradeId
         : undefined;
 
@@ -2248,7 +2378,7 @@ async function createServer() {
       typeof req.body?.recoveryPin === 'string' ? req.body.recoveryPin.trim() : '';
 
     const requestedGradeId =
-      typeof req.body?.gradeId === 'string' && /^(sd|smp)-\d{1,2}$/.test(req.body.gradeId)
+      typeof req.body?.gradeId === 'string' && /^(sd|smp|sma)-\d{1,2}$/.test(req.body.gradeId)
         ? req.body.gradeId
         : undefined;
 
@@ -2265,11 +2395,22 @@ async function createServer() {
       isAuthorizedActor: isAdminOrParent,
       recoveryPin,
       initialRecoveryPin,
+      loginOnly: Boolean(req.body?.loginOnly),
     });
 
     if (outcome.status === 'locked') {
       res.status(403).json({
         error: 'Username ini dikunci khusus untuk Developer dan tidak dapat digunakan dari form siswa.',
+        students: getPublicStudents(outcome.students).map(stripSecretStudentFields),
+      });
+      return;
+    }
+
+    if (outcome.status === 'not_found') {
+      res.status(404).json({
+        notFound: true,
+        status: 'not_found',
+        error: `Akun "${cleanName}" belum ditemukan. Periksa kembali ejaan username kamu, atau pilih "Daftar Baru" jika belum pernah membuat akun.`,
         students: getPublicStudents(outcome.students).map(stripSecretStudentFields),
       });
       return;
@@ -2352,12 +2493,22 @@ async function createServer() {
       resolvedLearning = store.byStudentId[outcome.student.id];
     }
 
+    let resolvedEngagement = getStudentEngagement(__dirname, outcome.student.id);
+    if (req.body?.passport?.engagement && typeof req.body.passport.engagement === 'object') {
+      resolvedEngagement = mergeStudentEngagementFromBackup(
+        __dirname,
+        outcome.student.id,
+        req.body.passport.engagement,
+      );
+    }
+
     res.json({
       status: outcome.status,
       student: stripSecretStudentFields(outcome.student),
       students: getPublicStudents(outcome.students).map(stripSecretStudentFields),
       results: getPublicResults(outcome.results),
       learning: resolvedLearning || null,
+      engagement: resolvedEngagement,
       lockToken: outcome.lockToken,
     });
   });
@@ -2806,6 +2957,141 @@ async function createServer() {
       ok: true,
       hasRecoveryPin: Boolean(nextStudent.recoveryPinHash),
       student: stripSecretStudentFields(nextStudent),
+    });
+  });
+
+  // Parent/Admin-only PIN reset / set & optional device token rotation + recovery link
+  app.post('/api/portal/students/:id/reset-pin', async (req, res) => {
+    const actor = await resolvePortalActor(req);
+    if (!actor || (actor.role !== 'parent' && actor.role !== 'admin')) {
+      res.status(actor ? 403 : 401).json({
+        error: 'Hanya Orang Tua pemilik atau Admin yang dapat mereset PIN anak/siswa.',
+      });
+      return;
+    }
+
+    const id = String(req.params.id || '').trim();
+    if (actor.role === 'parent' && !actor.linkedStudentIds.includes(id)) {
+      res.status(403).json({ error: 'Anda tidak memiliki izin mereset PIN untuk siswa ini.' });
+      return;
+    }
+
+    const students = readStudents();
+    const idx = students.findIndex((s) => s.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Profil anak/siswa tidak ditemukan.' });
+      return;
+    }
+
+    const current = students[idx];
+    if (isDeveloperStudent(current)) {
+      res.status(403).json({ error: 'Akun Developer tidak dapat diubah dari endpoint ini.' });
+      return;
+    }
+
+    const mode = req.body?.mode === 'clear' ? 'clear' : 'set';
+    const rawPin = typeof req.body?.pin === 'string' ? req.body.pin.trim() : '';
+    const resetLockToken = req.body?.resetLockToken === true;
+
+    let nextStudent: StudentProfileRecord;
+    const nextLockToken = resetLockToken || !current.lockToken ? generateLockToken() : current.lockToken;
+
+    if (mode === 'clear' || !rawPin) {
+      const { recoveryPinSalt: _s, recoveryPinHash: _h, ...rest } = current;
+      nextStudent = {
+        ...rest,
+        lockToken: nextLockToken,
+      };
+    } else {
+      if (!/^\d{4,6}$/.test(rawPin)) {
+        res.status(400).json({ error: 'PIN baru harus terdiri dari 4 sampai 6 digit angka.' });
+        return;
+      }
+      const { salt, hash } = hashRecoveryPin(rawPin);
+      nextStudent = {
+        ...current,
+        lockToken: nextLockToken,
+        recoveryPinSalt: salt,
+        recoveryPinHash: hash,
+      };
+    }
+
+    students[idx] = nextStudent;
+    writeStudents(students);
+
+    const rbac = readRbacStore(__dirname, students);
+    const actionLabel = nextStudent.recoveryPinHash ? 'mengatur ulang PIN Login' : 'mengosongkan PIN Login';
+    const nextRbac = appendRbacAuditLog(
+      rbac,
+      actor,
+      actor.role === 'admin' ? 'admin.student_pin_reset' : 'parent.student_pin_reset',
+      `${actor.displayName} ${actionLabel} untuk ${nextStudent.name}${resetLockToken ? ' (sesi perangkat direset)' : ''}.`,
+    );
+    writeRbacStore(__dirname, nextRbac);
+
+    const recoveryPath = `/?masuk=${encodeURIComponent(nextStudent.id)}&token=${encodeURIComponent(nextStudent.lockToken)}`;
+    res.json({
+      ok: true,
+      hasRecoveryPin: Boolean(nextStudent.recoveryPinHash),
+      recoveryPath,
+      student: stripSecretStudentFields(nextStudent),
+    });
+  });
+
+  // Parent/Admin-only one-click recovery link generator for logged-out students
+  app.post('/api/portal/students/:id/recovery-link', async (req, res) => {
+    const actor = await resolvePortalActor(req);
+    if (!actor || (actor.role !== 'parent' && actor.role !== 'admin')) {
+      res.status(actor ? 403 : 401).json({
+        error: 'Hanya Orang Tua pemilik atau Admin yang dapat membuat tautan pemulihan akun.',
+      });
+      return;
+    }
+
+    const id = String(req.params.id || '').trim();
+    if (actor.role === 'parent' && !actor.linkedStudentIds.includes(id)) {
+      res.status(403).json({ error: 'Anda tidak memiliki izin membuat tautan untuk siswa ini.' });
+      return;
+    }
+
+    const students = readStudents();
+    const idx = students.findIndex((s) => s.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Profil anak/siswa tidak ditemukan.' });
+      return;
+    }
+
+    const current = students[idx];
+    if (isDeveloperStudent(current)) {
+      res.status(403).json({ error: 'Akun Developer tidak dapat dipulihkan dari endpoint ini.' });
+      return;
+    }
+
+    const rotateToken = req.body?.rotateToken === true;
+    let targetStudent = current;
+    if (rotateToken || !current.lockToken) {
+      targetStudent = {
+        ...current,
+        lockToken: generateLockToken(),
+      };
+      students[idx] = targetStudent;
+      writeStudents(students);
+    }
+
+    const rbac = readRbacStore(__dirname, students);
+    const nextRbac = appendRbacAuditLog(
+      rbac,
+      actor,
+      actor.role === 'admin' ? 'admin.student_recovery_link' : 'parent.student_recovery_link',
+      `${actor.displayName} membuat tautan pemulihan masuk untuk ${targetStudent.name}${rotateToken ? ' (token dirotasi)' : ''}.`,
+    );
+    writeRbacStore(__dirname, nextRbac);
+
+    const recoveryPath = `/?masuk=${encodeURIComponent(targetStudent.id)}&token=${encodeURIComponent(targetStudent.lockToken)}`;
+    res.json({
+      ok: true,
+      recoveryPath,
+      student: stripSecretStudentFields(targetStudent),
     });
   });
 
@@ -3464,7 +3750,499 @@ async function createServer() {
     const mode = typeof req.query.mode === 'string' ? req.query.mode : 'all';
     const scope = typeof req.query.scope === 'string' ? req.query.scope : 'best';
     const grade = typeof req.query.grade === 'string' ? req.query.grade : '';
-    res.json(buildSubjectLeaderboard(subjectId, mode, scope, grade));
+    const classId = typeof req.query.classId === 'string' ? req.query.classId.trim() : '';
+    res.json(buildSubjectLeaderboard(subjectId, mode, scope, grade, classId));
+  });
+
+  // ==================== PUBLIC CLASS JOIN CODES, INVITES & ENGAGEMENT APIs ====================
+
+  app.get('/api/classes/lookup/:joinCode', (req, res) => {
+    const code = String(req.params.joinCode || '').trim().toUpperCase();
+    if (!code) {
+      res.status(400).json({ error: 'Kode kelas wajib diisi.' });
+      return;
+    }
+    const rbac = readRbacStore(__dirname, readStudents());
+    const found = rbac.classes.find(
+      (c) => c.active !== false && (c.joinCode || '').toUpperCase() === code,
+    );
+    if (!found) {
+      res.status(404).json({ error: `Kode kelas "${code}" tidak ditemukan.` });
+      return;
+    }
+    res.json({
+      ok: true,
+      classInfo: {
+        id: found.id,
+        name: found.name,
+        gradeId: found.gradeId,
+        curriculum: found.curriculum,
+        schoolName: found.schoolName || null,
+        joinCode: found.joinCode,
+        studentCount: found.studentIds.length,
+      },
+    });
+  });
+
+  app.get('/api/students/:id/classes', (req, res) => {
+    const studentId = String(req.params.id || '').trim();
+    const rbac = readRbacStore(__dirname, readStudents());
+    const joined = rbac.classes
+      .filter((c) => c.active !== false && c.studentIds.includes(studentId))
+      .map((c) => ({
+        id: c.id,
+        name: c.name,
+        gradeId: c.gradeId,
+        curriculum: c.curriculum,
+        schoolName: c.schoolName || null,
+        joinCode: c.joinCode,
+        studentCount: c.studentIds.length,
+      }));
+    res.json({ ok: true, classes: joined });
+  });
+
+  app.post('/api/students/:id/join-class', async (req, res) => {
+    const studentId = String(req.params.id || '').trim();
+    const joinCode = String(req.body?.joinCode || '').trim().toUpperCase();
+    if (!joinCode) {
+      res.status(400).json({ error: 'Masukkan kode kelas dari Gurumu (contoh: JOIN-XXXX).' });
+      return;
+    }
+    const students = readStudents();
+    const stu = students.find((s) => s.id === studentId);
+    if (!stu) {
+      res.status(404).json({ error: 'Profil siswa tidak ditemukan.' });
+      return;
+    }
+    if (!(await isAuthorizedForStudentAsync(req, stu))) {
+      res.status(403).json({ error: 'Akses ditolak untuk bergabung ke kelas.' });
+      return;
+    }
+    if (isDeveloperStudent(stu)) {
+      res.status(400).json({ error: 'Akun Developer tidak bergabung ke kelas publik.' });
+      return;
+    }
+
+    const rbac = readRbacStore(__dirname, students);
+    const targetIdx = rbac.classes.findIndex(
+      (c) => c.active !== false && (c.joinCode || '').toUpperCase() === joinCode,
+    );
+    if (targetIdx === -1) {
+      res.status(404).json({ error: `Kode kelas "${joinCode}" tidak ditemukan atau tidak aktif.` });
+      return;
+    }
+
+    const nextClasses = [...rbac.classes];
+    const targetCls = nextClasses[targetIdx];
+    nextClasses[targetIdx] = {
+      ...targetCls,
+      studentIds: Array.from(new Set([...targetCls.studentIds, stu.id])),
+    };
+
+    const nextRbac = appendRbacAuditLog(
+      { ...rbac, classes: nextClasses },
+      { id: stu.id, role: 'system', displayName: stu.name },
+      'student.join_class',
+      `Siswa "${stu.name}" bergabung ke kelas "${targetCls.name}" (${joinCode}).`,
+    );
+    writeRbacStore(__dirname, nextRbac);
+
+    res.json({
+      ok: true,
+      classInfo: {
+        id: targetCls.id,
+        name: targetCls.name,
+        gradeId: targetCls.gradeId,
+        curriculum: targetCls.curriculum,
+        schoolName: targetCls.schoolName || null,
+        joinCode: targetCls.joinCode,
+        studentCount: nextClasses[targetIdx].studentIds.length,
+      },
+    });
+  });
+
+  app.post('/api/students/:id/parent-invite', async (req, res) => {
+    const studentId = String(req.params.id || '').trim();
+    const students = readStudents();
+    const stu = students.find((s) => s.id === studentId);
+    if (!stu) {
+      res.status(404).json({ error: 'Profil siswa tidak ditemukan.' });
+      return;
+    }
+    if (!(await isAuthorizedForStudentAsync(req, stu))) {
+      res.status(403).json({ error: 'Hanya pemilik profil atau Admin yang dapat membuat kode tautan Orang Tua.' });
+      return;
+    }
+    if (isDeveloperStudent(stu)) {
+      res.status(400).json({ error: 'Profil internal tidak mendukung undangan publik.' });
+      return;
+    }
+
+    const rbac = readRbacStore(__dirname, students);
+    const nowMs = Date.now();
+    const code = makeParentInviteCode();
+    const record = {
+      code,
+      studentId: stu.id,
+      studentName: stu.name,
+      createdAt: new Date(nowMs).toISOString(),
+      expiresAt: new Date(nowMs + 24 * 60 * 60 * 1000).toISOString(),
+    };
+
+    const activeInvites = (rbac.parentInvites || [])
+      .filter((i) => !i.usedAt && Date.parse(i.expiresAt) > nowMs)
+      .slice(-40);
+
+    const nextRbac = appendRbacAuditLog(
+      { ...rbac, parentInvites: [...activeInvites, record] },
+      { id: stu.id, role: 'system', displayName: stu.name },
+      'student.create_parent_invite',
+      `Kode tautan Orang Tua dibuat untuk siswa "${stu.name}".`,
+    );
+    writeRbacStore(__dirname, nextRbac);
+
+    res.json({ ok: true, invite: record });
+  });
+
+  app.get('/api/students/:id/engagement', (req, res) => {
+    const studentId = String(req.params.id || '').trim();
+    const stu = readStudents().find((s) => s.id === studentId);
+    if (!stu) {
+      res.status(404).json({ error: 'Profil siswa tidak ditemukan.' });
+      return;
+    }
+    res.json({
+      ok: true,
+      engagement: getStudentEngagement(__dirname, stu.id),
+    });
+  });
+
+  app.post('/api/students/:id/streak/checkin', async (req, res) => {
+    const studentId = String(req.params.id || '').trim();
+    const students = readStudents();
+    const idx = students.findIndex((s) => s.id === studentId);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Profil siswa tidak ditemukan.' });
+      return;
+    }
+    const stu = { ...students[idx] };
+    if (!(await isAuthorizedForStudentAsync(req, stu))) {
+      res.status(403).json({ error: 'Autentikasi profil diperlukan untuk check-in harian.' });
+      return;
+    }
+
+    const result = performDailyStreakCheckin(__dirname, stu.id);
+    if (!result.alreadyCheckedIn && result.rewardCoins > 0) {
+      stu.coins = (stu.coins || 0) + result.rewardCoins;
+      stu.totalCoinsEarned = (stu.totalCoinsEarned || 0) + result.rewardCoins;
+    }
+
+    const stuKey = getUsernameKey(stu.name);
+    const stuResults = readResults().filter(
+      (r) => r.studentId === stu.id || getUsernameKey(r.studentName) === stuKey,
+    );
+    const topicsCount = (readLearningStore().byStudentId[stu.id]?.completedTopics || []).length;
+    stu.totalXp = Math.max(
+      stu.totalXp || 0,
+      computeTotalFairArenaXp(stuResults, result.engagement, topicsCount),
+    );
+    stu.achievements = detectEarnedAchievementIds(
+      stuResults as unknown as QuizResultRecord[],
+      readConfig().targetScore,
+      stu as unknown as StudentProfile,
+      null,
+      result.engagement,
+      topicsCount,
+    );
+    students[idx] = stu;
+    writeStudents(students);
+
+    res.json({
+      ok: true,
+      ...result,
+      student: stripSecretStudentFields(stu),
+    });
+  });
+
+  app.post('/api/students/:id/engagement/sync-backup', async (req, res) => {
+    const studentId = String(req.params.id || '').trim();
+    const students = readStudents();
+    const idx = students.findIndex((s) => s.id === studentId);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Profil siswa tidak ditemukan.' });
+      return;
+    }
+    const stu = { ...students[idx] };
+    if (!(await isAuthorizedForStudentAsync(req, stu))) {
+      res.status(403).json({ error: 'Autentikasi profil diperlukan untuk sinkronisasi progres check-in.' });
+      return;
+    }
+
+    const merged = mergeStudentEngagementFromBackup(__dirname, stu.id, req.body?.engagement);
+    const stuKey = getUsernameKey(stu.name);
+    const stuResults = readResults().filter(
+      (r) => r.studentId === stu.id || getUsernameKey(r.studentName) === stuKey,
+    );
+    const topicsCount = (readLearningStore().byStudentId[stu.id]?.completedTopics || []).length;
+    stu.totalXp = Math.max(
+      stu.totalXp || 0,
+      computeTotalFairArenaXp(stuResults, merged, topicsCount),
+    );
+    stu.achievements = detectEarnedAchievementIds(
+      stuResults as unknown as QuizResultRecord[],
+      readConfig().targetScore,
+      stu as unknown as StudentProfile,
+      null,
+      merged,
+      topicsCount,
+    );
+    students[idx] = stu;
+    writeStudents(students);
+
+    res.json({
+      ok: true,
+      engagement: merged,
+      student: stripSecretStudentFields(stu),
+    });
+  });
+
+  app.post('/api/students/:id/raid/complete', async (req, res) => {
+    const studentId = String(req.params.id || '').trim();
+    const bossLevel = Math.max(1, Math.min(20, Math.round(Number(req.body?.bossLevel) || 1)));
+    const students = readStudents();
+    const idx = students.findIndex((s) => s.id === studentId);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Profil siswa tidak ditemukan.' });
+      return;
+    }
+    const stu = { ...students[idx] };
+    if (!(await isAuthorizedForStudentAsync(req, stu))) {
+      res.status(403).json({ error: 'Autentikasi profil diperlukan untuk menyimpan kemenangan Raid.' });
+      return;
+    }
+
+    const raidRes = recordRaidVictory(__dirname, stu.id, bossLevel);
+    if (raidRes.awardedCoins > 0) {
+      stu.coins = (stu.coins || 0) + raidRes.awardedCoins;
+      stu.totalCoinsEarned = (stu.totalCoinsEarned || 0) + raidRes.awardedCoins;
+    }
+
+    const stuKey = getUsernameKey(stu.name);
+    const stuResults = readResults().filter(
+      (r) => r.studentId === stu.id || getUsernameKey(r.studentName) === stuKey,
+    );
+    const topicsCount = (readLearningStore().byStudentId[stu.id]?.completedTopics || []).length;
+    stu.totalXp = Math.max(
+      stu.totalXp || 0,
+      computeTotalFairArenaXp(stuResults, raidRes.engagement, topicsCount),
+    );
+    stu.achievements = detectEarnedAchievementIds(
+      stuResults as unknown as QuizResultRecord[],
+      readConfig().targetScore,
+      stu as unknown as StudentProfile,
+      null,
+      raidRes.engagement,
+      topicsCount,
+    );
+    students[idx] = stu;
+    writeStudents(students);
+
+    if (!isDeveloperStudent(stu)) {
+      const bossSpec = getRaidBossSpec(bossLevel);
+      broadcastLiveEvent({
+        id: `live-raid-${Date.now()}-${randomBytes(3).toString('hex')}`,
+        type: 'milestone_boss',
+        studentId: stu.id,
+        studentName: stu.name,
+        subjectTitle: `Co-Op Raid Boss Lv.${bossSpec.level}`,
+        score: 100,
+        message: `${stu.name} menumbangkan ${bossSpec.name} (Boss Lv.${bossSpec.level}) di Co-Op Raid Sekolah!`,
+        styleMeta: buildLiveStyleMeta(stu),
+        createdAt: new Date().toISOString(),
+      });
+    }
+
+    res.json({
+      ok: true,
+      ...raidRes,
+      student: stripSecretStudentFields(stu),
+    });
+  });
+
+  app.post('/api/students/:id/pet/feed', async (req, res) => {
+    const studentId = String(req.params.id || '').trim();
+    const students = readStudents();
+    const idx = students.findIndex((s) => s.id === studentId);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Profil siswa tidak ditemukan.' });
+      return;
+    }
+    const stu = { ...students[idx] };
+    if (!(await isAuthorizedForStudentAsync(req, stu))) {
+      res.status(403).json({ error: 'Autentikasi profil diperlukan untuk merawat Pet.' });
+      return;
+    }
+
+    const petId = String(req.body?.petId || stu.avatar3d?.pet || '').trim();
+    if (!petId || petId === 'pet_none') {
+      res.status(400).json({ error: 'Pasang atau miliki Pet 3D terlebih dahulu di Toko Koin.' });
+      return;
+    }
+
+    if ((stu.coins || 0) < PET_FEED_COST_COINS) {
+      res.status(400).json({
+        error: `Koin tidak cukup untuk membeli Camilan Pet (${PET_FEED_COST_COINS} koin).`,
+      });
+      return;
+    }
+
+    stu.coins -= PET_FEED_COST_COINS;
+    const fed = performPetFeed(__dirname, stu.id, petId);
+    const stuKey = getUsernameKey(stu.name);
+    const stuResults = readResults().filter(
+      (r) => r.studentId === stu.id || getUsernameKey(r.studentName) === stuKey,
+    );
+    const topicsCount = (readLearningStore().byStudentId[stu.id]?.completedTopics || []).length;
+    stu.totalXp = Math.max(
+      stu.totalXp || 0,
+      computeTotalFairArenaXp(stuResults, fed.engagement, topicsCount),
+    );
+    stu.achievements = detectEarnedAchievementIds(
+      stuResults as unknown as QuizResultRecord[],
+      readConfig().targetScore,
+      stu as unknown as StudentProfile,
+      null,
+      fed.engagement,
+      topicsCount,
+    );
+    students[idx] = stu;
+    writeStudents(students);
+
+    res.json({
+      ok: true,
+      ...fed,
+      student: stripSecretStudentFields(stu),
+    });
+  });
+
+  app.post('/api/students/:id/season/claim', async (req, res) => {
+    const studentId = String(req.params.id || '').trim();
+    const tierNumber = Math.round(Number(req.body?.tier) || 0);
+    const students = readStudents();
+    const idx = students.findIndex((s) => s.id === studentId);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Profil siswa tidak ditemukan.' });
+      return;
+    }
+    const stu = { ...students[idx] };
+    if (!(await isAuthorizedForStudentAsync(req, stu))) {
+      res.status(403).json({ error: 'Autentikasi profil diperlukan untuk klaim hadiah Musiman.' });
+      return;
+    }
+
+    const claimed = performClaimSeasonTier(__dirname, stu.id, tierNumber);
+    if (!claimed.ok) {
+      res.status(400).json({ error: claimed.error || 'Gagal klaim tier Season Pass.' });
+      return;
+    }
+
+    if (claimed.rewardCoins > 0) {
+      stu.coins = (stu.coins || 0) + claimed.rewardCoins;
+      stu.totalCoinsEarned = (stu.totalCoinsEarned || 0) + claimed.rewardCoins;
+      students[idx] = stu;
+      writeStudents(students);
+    }
+
+    res.json({
+      ...claimed,
+      ok: true,
+      student: stripSecretStudentFields(stu),
+    });
+  });
+
+  app.post('/api/students/:id/title/equip', async (req, res) => {
+    const studentId = String(req.params.id || '').trim();
+    const titleId = String(req.body?.titleId || '').trim();
+    const students = readStudents();
+    const stu = students.find((s) => s.id === studentId);
+    if (!stu) {
+      res.status(404).json({ error: 'Profil siswa tidak ditemukan.' });
+      return;
+    }
+    if (!(await isAuthorizedForStudentAsync(req, stu))) {
+      res.status(403).json({ error: 'Autentikasi profil diperlukan untuk mengganti gelar.' });
+      return;
+    }
+
+    const eng = getStudentEngagement(__dirname, stu.id);
+    if (!eng.unlockedTitles.includes(titleId)) {
+      res.status(403).json({ error: 'Gelar ini belum terbuka. Selesaikan misi terkait untuk membukanya.' });
+      return;
+    }
+
+    const updated = saveStudentEngagement(__dirname, {
+      ...eng,
+      equippedTitle: titleId,
+    });
+    res.json({
+      ok: true,
+      titleDef: getDynamicTitleById(titleId),
+      engagement: updated,
+    });
+  });
+
+  app.post('/api/minigames/submit', async (req, res) => {
+    const studentId = String(req.body?.studentId || '').trim();
+    const gameMode = String(req.body?.gameMode || 'speed_run').trim().slice(0, 40);
+    const score = Math.max(0, Math.min(500, Math.round(Number(req.body?.score) || 0)));
+    const requestedCoins = Math.max(0, Math.min(80, Math.round(Number(req.body?.coinsEarned) || 0)));
+
+    if (!studentId) {
+      res.status(400).json({ error: 'studentId wajib diisi.' });
+      return;
+    }
+    const students = readStudents();
+    const idx = students.findIndex((s) => s.id === studentId);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Profil siswa tidak ditemukan.' });
+      return;
+    }
+    const stu = { ...students[idx] };
+    if (!(await isAuthorizedForStudentAsync(req, stu))) {
+      res.status(403).json({ error: 'Autentikasi siswa diperlukan untuk menyimpan skor Mini Game.' });
+      return;
+    }
+
+    const mg = awardMiniGameProgress(__dirname, stu.id, gameMode, score, requestedCoins);
+    if (mg.awardedCoins > 0) {
+      stu.coins = (stu.coins || 0) + mg.awardedCoins;
+      stu.totalCoinsEarned = (stu.totalCoinsEarned || 0) + mg.awardedCoins;
+    }
+    const stuKey = getUsernameKey(stu.name);
+    const stuResults = readResults().filter(
+      (r) => r.studentId === stu.id || getUsernameKey(r.studentName) === stuKey,
+    );
+    const topicsCount = (readLearningStore().byStudentId[stu.id]?.completedTopics || []).length;
+    stu.totalXp = Math.max(
+      stu.totalXp || 0,
+      computeTotalFairArenaXp(stuResults, mg.engagement, topicsCount),
+    );
+    stu.achievements = detectEarnedAchievementIds(
+      stuResults as unknown as QuizResultRecord[],
+      readConfig().targetScore,
+      stu as unknown as StudentProfile,
+      null,
+      mg.engagement,
+      topicsCount,
+    );
+    students[idx] = stu;
+    writeStudents(students);
+
+    res.json({
+      ok: true,
+      ...mg,
+      student: stripSecretStudentFields(stu),
+    });
   });
 
   // ==================== LEARNING ACADEMY, QUESTS & CMS STUDIO APIs ====================
@@ -3554,11 +4332,9 @@ async function createServer() {
       return;
     }
     const isDev = isDeveloperStudent(stu);
-    const currentTierSmp = isSmpGrade(stu.gradeId);
-    const targetTierSmp = isSmpGrade(gradeLevel);
-    if (!isDev && stu.gradeLocked !== false && currentTierSmp !== targetTierSmp) {
+    if (!isDev && stu.gradeLocked !== false && stu.gradeId && stu.gradeId !== gradeLevel) {
       res.status(403).json({
-        error: 'Jenjang kelas sudah dikunci permanen dan tidak bisa berpindah antara SD dan SMP.',
+        error: 'Jenjang kelas sudah dikunci permanen dan tidak bisa diubah.',
       });
       return;
     }
@@ -4124,13 +4900,16 @@ async function createServer() {
     const cfg = readConfig();
     const nextResults = [result, ...existingResults];
     const nextStuResults = [result, ...priorAllForStudent];
-    const fairSummary = computeFairSubjectXpSummary(nextStuResults);
-    student.totalXp = fairSummary.totalFairXp;
+    const currentEng = getStudentEngagement(__dirname, student.id);
+    const topicsCount = (readLearningStore().byStudentId[student.id]?.completedTopics || []).length;
+    student.totalXp = computeTotalFairArenaXp(nextStuResults, currentEng, topicsCount);
     const detectedAch = detectEarnedAchievementIds(
       nextStuResults as unknown as QuizResultRecord[],
       cfg.targetScore,
       student as unknown as StudentProfile,
       result as unknown as QuizResultRecord,
+      currentEng,
+      topicsCount,
     );
     const clearedAllSunday =
       isSundayEvent && isSundayAllStagesCleared(student.clearedLevels[SUNDAY_EVENT_ID]);
@@ -4146,6 +4925,9 @@ async function createServer() {
     students[stuIdx] = student;
     writeStudents(students);
     writeResults(nextResults);
+    if (!isDevStudent) {
+      addQuizSeasonBonus(__dirname, student.id, result.score);
+    }
     const board = buildSubjectLeaderboard(result.subjectId, 'all', 'attempts', student.gradeId);
     const myRank = isDevStudent ? null : board.entries.find((e) => e.id === result.id)?.rank ?? null;
 
@@ -4474,6 +5256,218 @@ async function createServer() {
       res.json({ message: text });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Gagal menghubungi layanan AI.';
+      res.status(502).json({ error: msg });
+    }
+  });
+
+  // Tutor AI Socratic: memberi petunjuk bertahap tanpa membocorkan kunci jawaban
+  app.post('/api/ai/socratic-hint', async (req, res) => {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const questionPrompt =
+      typeof body.questionPrompt === 'string' ? body.questionPrompt.trim().slice(0, 600) : '';
+    const topic = typeof body.topic === 'string' ? body.topic.trim().slice(0, 120) : '';
+    const baseHint = typeof body.baseHint === 'string' ? body.baseHint.trim().slice(0, 400) : '';
+    const studentAnswer =
+      typeof body.studentAnswer === 'string' ? body.studentAnswer.trim().slice(0, 200) : '';
+    const gradeId = typeof body.gradeId === 'string' ? body.gradeId.trim() : 'sd-4';
+
+    if (!questionPrompt) {
+      res.status(400).json({ error: 'Soal tidak boleh kosong.' });
+      return;
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.json({
+        hint:
+          baseHint ||
+          'Coba perhatikan kata kunci pada soal dan eliminasi pilihan yang paling tidak sesuai ya!',
+        source: 'fallback',
+      });
+      return;
+    }
+
+    const levelTone = gradeId.startsWith('sma')
+      ? 'siswa SMA/MA (gunakan analisis logis ringkas untuk membimbing langkah berpikir)'
+      : gradeId.startsWith('smp')
+        ? 'siswa SMP (gunakan penjelasan logis, ringkas, dan menuntun konsep sains/matematika)'
+        : 'siswa SD (gunakan bahasa ramah, hangat, sederhana, dan analogi sehari-hari)';
+
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: JSON.stringify({ topic, questionPrompt, studentAnswer, baseHint }),
+        config: {
+          systemInstruction:
+            `Kamu adalah Kak Kiko, Tutor AI Socratic untuk ${levelTone} di platform PintarVerse. ` +
+            'DILARANG KERAS menyebutkan huruf/isi jawaban benar secara langsung. ' +
+            'Berikan 1-2 kalimat petunjuk bertahap (scaffolding) atau pertanyaan pancingan agar siswa bisa menemukan jawabannya sendiri. Tanpa markdown.',
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        },
+      });
+      const text = (response.text ?? '').trim();
+      res.json({
+        hint: text || baseHint || 'Perhatikan kata kunci pada soal, lalu cek kembali konsep utamanya!',
+        source: text ? 'ai' : 'fallback',
+      });
+    } catch {
+      res.json({
+        hint: baseHint || 'Perhatikan kata kunci pada soal, lalu cek kembali konsep utamanya!',
+        source: 'fallback',
+      });
+    }
+  });
+
+  // B10: Kak Kiko Interactive Step-by-Step AI Tutor + Warm-up Question on Wrong Answer
+  const aiTutorRateWindow = new Map<string, { count: number; windowStart: number; lastAt: number }>();
+
+  app.post('/api/ai/tutor', async (req, res) => {
+    const body = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, unknown>;
+    const studentsList = readStudents();
+    const reqStudentId = typeof body.studentId === 'string' ? body.studentId.trim() : '';
+    const isGuestTrial = body.guestTrial === true;
+    let actorKey = '';
+
+    if (reqStudentId) {
+      const targetStu = studentsList.find((s) => s.id === reqStudentId);
+      if (targetStu && (await isAuthorizedForStudentAsync(req, targetStu))) {
+        actorKey = `stu:${targetStu.id}`;
+      }
+    }
+    if (!actorKey) {
+      const portalActor = await resolvePortalActor(req);
+      if (portalActor) actorKey = `portal:${portalActor.id}`;
+    }
+    if (!actorKey && isGuestTrial) {
+      actorKey = `guest:${req.ip || 'local'}`;
+    }
+
+    if (!actorKey) {
+      res.status(401).json({ error: 'Masuk terlebih dahulu atau gunakan Mode Tamu untuk bertanya pada Kak Kiko.' });
+      return;
+    }
+
+    const clientIp = req.ip || req.socket.remoteAddress || 'local';
+    const rateKey = `${clientIp}|${actorKey}`;
+    const nowMs = Date.now();
+    const rEntry = aiTutorRateWindow.get(rateKey);
+    if (rEntry) {
+      if (nowMs - rEntry.lastAt < 2_500) {
+        res.status(429).json({ error: 'Kak Kiko sedang berpikir, tunggu 3 detik ya!' });
+        return;
+      }
+      if (nowMs - rEntry.windowStart < 10 * 60_000) {
+        if (rEntry.count >= (isGuestTrial ? 5 : 20)) {
+          res.status(429).json({ error: 'Batas pertanyaan ke Kak Kiko sementara tercapai. Coba lagi sebentar lagi.' });
+          return;
+        }
+        rEntry.count += 1;
+        rEntry.lastAt = nowMs;
+      } else {
+        aiTutorRateWindow.set(rateKey, { count: 1, windowStart: nowMs, lastAt: nowMs });
+      }
+    } else {
+      aiTutorRateWindow.set(rateKey, { count: 1, windowStart: nowMs, lastAt: nowMs });
+    }
+
+    const ai = getGeminiClient();
+    if (!ai) {
+      res.status(503).json({
+        error: 'Tutor AI Kak Kiko belum aktif (GEMINI_API_KEY belum tersedia di Settings > Secrets).',
+      });
+      return;
+    }
+
+    const clean = (v: unknown, fallback: string, maxLen: number) =>
+      String(v ?? fallback)
+        .replace(/[\r\n\t<>`]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, maxLen) || fallback;
+
+    const subjectTitle = clean(body.subjectTitle, 'Pelajaran Sekolah', 60);
+    const gradeId = clean(body.gradeId, 'sd-4', 16);
+    const topic = clean(body.topic, 'Konsep Inti', 80);
+    const questionPrompt = clean(body.questionPrompt, 'Soal Latihan', 500);
+    const studentAnswer = clean(body.studentAnswer, 'Belum tepat', 160);
+    const correctAnswer = clean(body.correctAnswer, '', 160);
+
+    const prompt = [
+      `Siswa kelas ${gradeId.toUpperCase()} salah menjawab soal pada mapel ${subjectTitle} (topik: ${topic}).`,
+      `<soal>${questionPrompt}</soal>`,
+      `<jawaban_siswa>${studentAnswer}</jawaban_siswa>`,
+      correctAnswer ? `<kunci_benar>${correctAnswer}</kunci_benar>` : '',
+      'Berikan dorongan singkat, 3 langkah penjelasan sederhana agar siswa paham mengapa jawabannya keliru dan bagaimana menemukan jawaban benar, 1 trik ingat cepat, serta 1 soal latihan mirip pilihan ganda (A/B/C/D) yang baru untuk menguji pemahamannya.',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'Kamu adalah Kak Kiko, mentor belajar yang ramah, sabar, dan ceria bagi pelajar SD/SMP/SMA Indonesia. Jelaskan konsep dengan kalimat mudah dipahami anak, tanpa menghakimi, dan pastikan soal latihan mirip memiliki tepat 4 pilihan A/B/C/D dan 1 jawaban benar.',
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              encouragement: { type: Type.STRING },
+              steps: { type: Type.ARRAY, items: { type: Type.STRING } },
+              tip: { type: Type.STRING },
+              warmupPrompt: { type: Type.STRING },
+              optionA: { type: Type.STRING },
+              optionB: { type: Type.STRING },
+              optionC: { type: Type.STRING },
+              optionD: { type: Type.STRING },
+              correctOptionId: { type: Type.STRING },
+              warmupExplanation: { type: Type.STRING },
+            },
+            required: [
+              'encouragement',
+              'steps',
+              'tip',
+              'warmupPrompt',
+              'optionA',
+              'optionB',
+              'optionC',
+              'optionD',
+              'correctOptionId',
+              'warmupExplanation',
+            ],
+          },
+        },
+      });
+
+      const raw = JSON.parse(response.text || '{}') as Record<string, unknown>;
+      const correctOpt = ['A', 'B', 'C', 'D'].includes(String(raw.correctOptionId || '').toUpperCase())
+        ? String(raw.correctOptionId).toUpperCase()
+        : 'A';
+
+      const tutorPayload: KakKikoTutorResponse = {
+        encouragement: String(raw.encouragement || 'Tidak apa-apa salah! Yuk kita bedah langkahnya bareng Kak Kiko.').trim(),
+        steps: Array.isArray(raw.steps)
+          ? raw.steps.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 4)
+          : ['Baca ulang inti pertanyaan dan perhatikan kata kuncinya.'],
+        tip: String(raw.tip || 'Selalu cek satuan dan kata kunci soal sebelum memilih jawaban.').trim(),
+        warmupQuestion: {
+          prompt: String(raw.warmupPrompt || `Coba soal latihan cepat tentang ${topic}:`).trim(),
+          options: [
+            { id: 'A', text: String(raw.optionA || 'Pilihan A').trim() },
+            { id: 'B', text: String(raw.optionB || 'Pilihan B').trim() },
+            { id: 'C', text: String(raw.optionC || 'Pilihan C').trim() },
+            { id: 'D', text: String(raw.optionD || 'Pilihan D').trim() },
+          ],
+          correctOptionId: correctOpt,
+          explanation: String(raw.warmupExplanation || 'Langkah penyelesaian mengikuti konsep inti di atas.').trim(),
+        },
+      };
+
+      res.json({ ok: true, tutor: tutorPayload });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal menghubungi Tutor Kak Kiko.';
       res.status(502).json({ error: msg });
     }
   });

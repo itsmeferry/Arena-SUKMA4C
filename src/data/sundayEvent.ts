@@ -193,7 +193,7 @@ export const SHOP_DISCOUNT_TIERS: ShopDiscountTier[] = [
   {
     id: 'tier-9-plus',
     label: 'Master & Legenda',
-    levelRangeLabel: 'Level 9 – 10+',
+    levelRangeLabel: 'Level 9 – 20',
     minLevel: 9,
     maxLevel: null,
     discountPct: 50,

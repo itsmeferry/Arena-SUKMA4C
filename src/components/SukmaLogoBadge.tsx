@@ -54,7 +54,7 @@ export function SukmaLogoBadge({
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       role="img"
-      aria-label="Logo SUKMA Malang"
+      aria-label="Logo Kampus Mitra PintarVerse"
     >
       {HEX_CELLS.map((cell) => {
         const { left, right } = getPointyHexHalves(cell.cx, cell.cy, 21.5);

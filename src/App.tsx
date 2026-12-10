@@ -37,7 +37,13 @@ import {
   subscribeToFirebaseAuth,
   syncWorkspaceWithFirestore,
 } from './services/firebaseClient';
-import type { CmsStore, ExamMode, LearningProgressStore, StudentLearningProgress } from './types/platform';
+import type {
+  CmsStore,
+  ExamMode,
+  LearningProgressStore,
+  StudentEngagementState,
+  StudentLearningProgress,
+} from './types/platform';
 import type {
   AddStudentResult,
   Avatar3DConfig,
@@ -72,6 +78,7 @@ interface PortablePassport {
   student: StudentProfile;
   results: QuizResultRecord[];
   learning?: StudentLearningProgress;
+  engagement?: StudentEngagementState;
   lockToken: string | null;
   savedAt: string;
 }
@@ -210,6 +217,48 @@ export default function App() {
     byStudentId: {},
   });
   const [showSundayPromoModal, setShowSundayPromoModal] = useState(false);
+  const [loggedOutStudentName, setLoggedOutStudentName] = useState<string | null>(null);
+  const [guestSession, setGuestSession] = useState<{
+    gradeId: GradeTierId;
+    earnedCoins: number;
+    sessionsCount: number;
+  } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = sessionStorage.getItem('arena_sukma_guest_session_v1');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed.gradeId === 'string') {
+        return {
+          gradeId: parsed.gradeId as GradeTierId,
+          earnedCoins: Number(parsed.earnedCoins || 0),
+          sessionsCount: Number(parsed.sessionsCount || 0),
+        };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  });
+  const persistGuestSession = useCallback(
+    (
+      next:
+        | { gradeId: GradeTierId; earnedCoins: number; sessionsCount: number }
+        | null,
+    ) => {
+      setGuestSession(next);
+      try {
+        if (!next) {
+          sessionStorage.removeItem('arena_sukma_guest_session_v1');
+        } else {
+          sessionStorage.setItem('arena_sukma_guest_session_v1', JSON.stringify(next));
+        }
+      } catch {
+        // ignore storage errors
+      }
+    },
+    [],
+  );
   const passportSyncedRef = useRef(false);
   const passportSyncInFlightRef = useRef(false);
   const passportBootstrappedRef = useRef(false);
@@ -410,7 +459,23 @@ export default function App() {
               hasUnsyncedCleared),
         );
 
-        if (!serverStu || hasUnsyncedLocalResults || hasUnsyncedLearning || hasUnsyncedStudentExtras) {
+        let cachedEngagement: StudentEngagementState | undefined = passport.engagement;
+        try {
+          const rawEng = localStorage.getItem(`pintarverse_engagement_v1_${passport.student.id}`);
+          if (rawEng) {
+            cachedEngagement = JSON.parse(rawEng) as StudentEngagementState;
+          }
+        } catch {
+          // ignore
+        }
+
+        if (
+          !serverStu ||
+          hasUnsyncedLocalResults ||
+          hasUnsyncedLearning ||
+          hasUnsyncedStudentExtras ||
+          Boolean(cachedEngagement?.lastCheckinDate || cachedEngagement?.raidClears)
+        ) {
           passportSyncInFlightRef.current = true;
           try {
             const syncRes = await apiFetch('/api/students/sync-username', {
@@ -424,6 +489,7 @@ export default function App() {
                   student: passport.student,
                   results: passport.results,
                   learning: passport.learning,
+                  engagement: cachedEngagement,
                   lockToken: passport.lockToken,
                 },
                 autoResume: true,
@@ -459,6 +525,16 @@ export default function App() {
                   setAllLearningStore((prev) => ({
                     byStudentId: { ...prev.byStudentId, [syncJson.student.id]: syncedProg },
                   }));
+                }
+                if (syncJson.engagement && typeof syncJson.engagement === 'object') {
+                  try {
+                    localStorage.setItem(
+                      `pintarverse_engagement_v1_${syncJson.student.id}`,
+                      JSON.stringify(syncJson.engagement),
+                    );
+                  } catch {
+                    // ignore
+                  }
                 }
               }
             }
@@ -505,6 +581,9 @@ export default function App() {
             setStudents(json.students);
           }
           if (json.student && json.lockToken) {
+            passportBootstrappedRef.current = true;
+            setLoggedOutStudentName(null);
+            handleStudentUpdated(json.student as StudentProfile);
             setSelectedStudentId(json.student.id);
             setStudentLockToken(json.lockToken);
           }
@@ -569,10 +648,18 @@ export default function App() {
     const ownResults = results.filter(
       (r) => r.studentId === lockedStudent.id || r.studentName.trim().toLowerCase() === stuKey,
     );
+    let cachedEng: StudentEngagementState | undefined;
+    try {
+      const rawEng = localStorage.getItem(`pintarverse_engagement_v1_${lockedStudent.id}`);
+      if (rawEng) cachedEng = JSON.parse(rawEng) as StudentEngagementState;
+    } catch {
+      // ignore
+    }
     writeLocalPassport({
       student: lockedStudent,
       results: ownResults.slice(0, 120),
       learning: learningProgress,
+      ...(cachedEng ? { engagement: cachedEng } : {}),
       lockToken: studentLockToken,
       savedAt: new Date().toISOString(),
     });
@@ -643,10 +730,15 @@ export default function App() {
   const isDeveloper = useMemo(() => isDeveloperStudent(lockedStudent), [lockedStudent]);
   const effectiveGradeId = useMemo<GradeTierId>(() => {
     if (lockedStudent && !isDeveloper) {
-      return lockedStudent.gradeId === 'smp-8' ? 'smp-8' : 'sd-4';
+      const g = lockedStudent.gradeId || 'sd-4';
+      return /^(sd|smp|sma)-\d{1,2}$/.test(g) ? (g as GradeTierId) : 'sd-4';
     }
-    return learningProgress.gradeLevel === 'smp-8' ? 'smp-8' : 'sd-4';
-  }, [lockedStudent, isDeveloper, learningProgress.gradeLevel]);
+    if (!lockedStudent && guestSession?.gradeId) {
+      return guestSession.gradeId;
+    }
+    const lg = learningProgress.gradeLevel;
+    return /^(sd|smp|sma)-\d{1,2}$/.test(lg) ? (lg as GradeTierId) : 'sd-4';
+  }, [lockedStudent, isDeveloper, guestSession?.gradeId, learningProgress.gradeLevel]);
   const isSmpActive = isSmpGrade(effectiveGradeId);
 
   useEffect(() => {
@@ -836,13 +928,45 @@ export default function App() {
     writeLocalPassport(null);
   };
 
+  const handleLogoutStudent = useCallback(() => {
+    const prevName = selectedStudent?.name || null;
+    try {
+      localStorage.removeItem(STUDENT_STORAGE_KEY);
+      localStorage.removeItem(STUDENT_LOCK_TOKEN_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    writeLocalPassport(null);
+    passportSyncedRef.current = false;
+    setSelectedStudentId(null);
+    setStudentLockToken(null);
+    persistGuestSession(null);
+    setLearningProgress({
+      gradeLevel: DEFAULT_GRADE_ID,
+      completedTopics: [],
+      claimedQuests: {},
+      updatedAt: '',
+    });
+    setLoggedOutStudentName(prevName);
+    if (route.kind !== 'arena') {
+      navigateToArena();
+    } else if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [selectedStudent?.name, persistGuestSession, route.kind]);
+
   const handleAddStudent = async (
     name: string,
     avatar3d?: Avatar3DConfig,
     isParentOverride: boolean = false,
     confirmSync: boolean = false,
     gradeId?: GradeTierId,
-    recoveryOptions?: { recoveryPin?: string; initialRecoveryPin?: string },
+    recoveryOptions?: {
+      recoveryPin?: string;
+      initialRecoveryPin?: string;
+      joinCode?: string;
+      loginOnly?: boolean;
+    },
   ): Promise<AddStudentResult> => {
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -877,6 +1001,7 @@ export default function App() {
           passport: passportForUser,
           confirmSync: confirmSync || isParentOverride,
           isParentOverride,
+          ...(recoveryOptions?.loginOnly ? { loginOnly: true } : {}),
           ...(recoveryOptions?.recoveryPin ? { recoveryPin: recoveryOptions.recoveryPin } : {}),
           ...(recoveryOptions?.initialRecoveryPin
             ? { initialRecoveryPin: recoveryOptions.initialRecoveryPin }
@@ -892,6 +1017,7 @@ export default function App() {
           pinRequired: Boolean(json?.pinRequired),
           pinInvalid: Boolean(json?.pinInvalid),
           recoveryRequired: Boolean(json?.recoveryRequired),
+          notFound: Boolean(json?.notFound),
         };
       }
       if (json.needsConfirm && json.preview) {
@@ -911,9 +1037,21 @@ export default function App() {
         const addedStudent = json.student as StudentProfile;
         if (!isParentOverride) {
           passportBootstrappedRef.current = true;
+          setLoggedOutStudentName(null);
           setSelectedStudentId(addedStudent.id);
           if (json.lockToken) {
             setStudentLockToken(json.lockToken);
+          }
+          persistGuestSession(null);
+          if (recoveryOptions?.joinCode?.trim() && json.lockToken) {
+            await apiFetch(`/api/students/${encodeURIComponent(addedStudent.id)}/join-class`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'x-student-token': String(json.lockToken),
+              },
+              body: JSON.stringify({ joinCode: recoveryOptions.joinCode.trim().toUpperCase() }),
+            }).catch(() => {});
           }
           if (addedStudent.gradeId) {
             setLearningProgress((prev) => ({
@@ -1037,11 +1175,21 @@ export default function App() {
         r.studentName.trim().toLowerCase() === targetStudent.name.trim().toLowerCase(),
     );
 
+    let cachedEngForAch: StudentEngagementState | null = null;
+    try {
+      const rawEng = localStorage.getItem(`pintarverse_engagement_v1_${targetStudent.id}`);
+      if (rawEng) cachedEngForAch = JSON.parse(rawEng) as StudentEngagementState;
+    } catch {
+      cachedEngForAch = null;
+    }
+
     const detectedAchievements = detectEarnedAchievementIds(
       stuResults,
       parentConfig.targetScore,
       targetStudent,
       rec,
+      cachedEngForAch,
+      learningProgress?.completedTopics?.length || 0,
     );
 
     // Explicit fast perfect-score check (< 3 minutes & score === 100)
@@ -1182,7 +1330,7 @@ export default function App() {
   // Debounced automatic Firestore pull + merge whenever verified Google Admin/Parent session is active
   // (Option B: pulls latest Cloud state immediately on first connect after republish, skipping no-op writes)
   useEffect(() => {
-    if (!firebaseUser?.emailVerified || !backendReady) return;
+    if (!firebaseUser?.emailVerified || !isAdminEmail(firebaseUser.email) || !backendReady) return;
     if (initialCloudPullDoneRef.current && lastAutoSyncHashRef.current === stateHash) return;
 
     const delayMs = initialCloudPullDoneRef.current ? 2200 : 450;
@@ -1427,8 +1575,11 @@ export default function App() {
       let mergedStudentsCount = freshStudents.length;
       let mergedResultsCount = freshResults.length;
 
-      // 2. If parent Google Firestore session is signed in, push/merge Web -> Server & Cloud
-      if (firebaseUser?.emailVerified) {
+      // 2. If verified Admin Google Firestore session is signed in, push/merge Web -> Server & Cloud
+      const isAdminCloud = Boolean(
+        firebaseUser?.emailVerified && isAdminEmail(firebaseUser.email),
+      );
+      if (isAdminCloud) {
         const syncOut = await syncWorkspaceWithFirestore({
           localStudents: freshStudents,
           localResults: freshResults,
@@ -1471,7 +1622,7 @@ export default function App() {
         pulledCount: mergedStudentsCount + mergedResultsCount,
       });
       setCloudSyncNotice({
-        text: firebaseUser?.emailVerified
+        text: isAdminCloud
           ? `Sinkronisasi Web → Server & Cloud selesai (${mergedStudentsCount} profil anak, ${mergedResultsCount} sesi belajar tersimpan aman).`
           : `Sinkronisasi Web → Server selesai (${mergedStudentsCount} profil anak, ${mergedResultsCount} sesi belajar ternormalisasi).`,
       });
@@ -1680,8 +1831,32 @@ export default function App() {
         statusKind: isCompleted ? 'completed' : isUnlocked ? 'ready' : 'prereq_locked',
       });
     });
+    if (effectiveGradeId !== 'sd-4' && effectiveGradeId !== 'smp-8') {
+      const gradeSubjs = getSubjectsForGrade(effectiveGradeId);
+      gradeSubjs.forEach((subj, idx) => {
+        if (!map.has(subj.id)) {
+          const isCompleted = completedSubjectsSet.has(subj.id);
+          map.set(subj.id, {
+            subjectId: subj.id,
+            scheduleDay: {
+              dayIndex: idx,
+              examDate: todayIso,
+              unlockDate: todayIso,
+              dayLabel: `Latihan ${effectiveGradeId.toUpperCase()}`,
+              shortDateLabel: 'Terbuka',
+              subjects: [subj.id],
+            },
+            isDateUnlocked: true,
+            isCompleted,
+            missingPrereqs: [],
+            isUnlocked: true,
+            statusKind: isCompleted ? 'completed' : 'ready',
+          });
+        }
+      });
+    }
     return map;
-  }, [completedSubjectsSet, parentConfig.enforceSchedule, isDeveloper, lockedStudent, ownResults]);
+  }, [completedSubjectsSet, parentConfig.enforceSchedule, isDeveloper, lockedStudent, ownResults, effectiveGradeId]);
 
   const buildCmsQuestionsForSubject = useCallback(
     (subjectId: SubjectId): QuizQuestion[] => {
@@ -1692,7 +1867,7 @@ export default function App() {
           (q) =>
             q.status === 'published' &&
             q.subjectId === subjectId &&
-            (!q.gradeId || q.gradeId === activeGrade || q.gradeId === DEFAULT_GRADE_ID),
+            (!q.gradeId || q.gradeId === activeGrade),
         )
         .map((q, idx): QuizQuestion => {
           const baseMeta = {
@@ -1781,11 +1956,34 @@ export default function App() {
       onOpenAcademy={(sid) => navigateToAcademy(sid)}
       onOpenParentPortal={() => navigateToPath('/pantau', { kind: 'parent' })}
       cmsStore={cmsStore}
+      guestSession={guestSession}
+      onStartGuestTrial={(gradeId) => {
+        persistGuestSession({ gradeId, earnedCoins: 0, sessionsCount: 0 });
+      }}
+      onExitGuestTrial={() => {
+        persistGuestSession(null);
+      }}
+      onUpdateGuestSession={(updater) => {
+        setGuestSession((prev) => {
+          const base = prev || { gradeId: effectiveGradeId, earnedCoins: 0, sessionsCount: 0 };
+          const next = updater(base);
+          try {
+            if (!next) sessionStorage.removeItem('arena_sukma_guest_session_v1');
+            else sessionStorage.setItem('arena_sukma_guest_session_v1', JSON.stringify(next));
+          } catch {
+            // ignore
+          }
+          return next;
+        });
+      }}
       onToggleDarkMode={() => setIsDarkMode((prev) => !prev)}
       onAddStudent={(name, avatar, confirmSync, gradeId, options) =>
         handleAddStudent(name, avatar, false, confirmSync, gradeId, options)
       }
       onStudentUpdated={handleStudentUpdated}
+      onLogoutStudent={lockedStudent ? handleLogoutStudent : undefined}
+      loggedOutStudentName={loggedOutStudentName}
+      onDismissLoggedOutNotice={() => setLoggedOutStudentName(null)}
       onStartSubject={(id) => navigateToSubject(id)}
       onStartSundayEvent={() => navigateToPath(`/${SUNDAY_EVENT_ID}`, { kind: 'sunday' })}
       onStartFridayMission={() => navigateToPath(`/${FRIDAY_MISSION_ID}`, { kind: 'friday' })}
@@ -1903,12 +2101,14 @@ export default function App() {
       />
     );
   } else if (route.kind === 'subject') {
-    const activeSubject = getSubjectById(route.subjectId);
-    const isTargetSmp = route.subjectId.startsWith('smp8-');
-    if (activeSubject && (isDeveloper || isTargetSmp === isSmpActive)) {
+    const activeSubject = getSubjectById(route.subjectId, effectiveGradeId);
+    const isAllowedForGrade =
+      isDeveloper ||
+      getSubjectsForGrade(effectiveGradeId).some((s) => s.id === route.subjectId);
+    if (activeSubject && isAllowedForGrade) {
       mainView = (
         <QuizSession
-          key={activeSubject.id}
+          key={`${activeSubject.id}-${effectiveGradeId}`}
           subject={activeSubject}
           initialExamMode={route.mode}
           lockBackNavigation={Boolean(route.firstMissionLock || isFirstMissionMandatory)}
@@ -1919,6 +2119,27 @@ export default function App() {
           students={students}
           selectedStudent={lockedStudent}
           studentLockToken={studentLockToken}
+          guestMode={!lockedStudent && Boolean(guestSession)}
+          onGuestQuizComplete={({ coinsEarned }) => {
+            setGuestSession((prev) => {
+              const base = prev || { gradeId: effectiveGradeId, earnedCoins: 0, sessionsCount: 0 };
+              const next = {
+                ...base,
+                earnedCoins: base.earnedCoins + Math.max(0, coinsEarned),
+                sessionsCount: base.sessionsCount + 1,
+              };
+              try {
+                sessionStorage.setItem('arena_sukma_guest_session_v1', JSON.stringify(next));
+              } catch {
+                // ignore
+              }
+              return next;
+            });
+          }}
+          onRequestSaveGuestProfile={() => {
+            persistGuestSession(null);
+            navigateToArena();
+          }}
           isDarkMode={isDarkMode}
           onToggleDarkMode={() => setIsDarkMode((prev) => !prev)}
           onAddStudent={(name, avatar, confirmSync, options) =>

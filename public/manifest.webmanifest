@@ -1,14 +1,14 @@
 {
   "id": "/",
-  "name": "ARENA SUKMA · THE LEARNING ADVENTURE",
-  "short_name": "ARENA SUKMA",
-  "description": "LEARN. PLAY. EXPLORE. ACHIEVE. Belajar Lebih Seru, Raih Prestasi Lebih Tinggi! Petualangan belajar 3D multi-jenjang dengan Academy, Dunia 3D, Arena Ujian, dan Portal Orang Tua.",
+  "name": "PintarVerse · Dunia Belajar, Arena Juara",
+  "short_name": "PintarVerse",
+  "description": "LEARN. PLAY. EXPLORE. ACHIEVE. Platform petualangan belajar 3D multi-jenjang & multi-sekolah dengan Academy, Dunia 3D, Tutor AI Socratic, Live Quiz Raid, dan Portal Orang Tua.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#F4F8FF",
-  "theme_color": "#2787F5",
+  "theme_color": "#3B5BDB",
   "lang": "id",
   "categories": ["education", "games"],
   "icons": [

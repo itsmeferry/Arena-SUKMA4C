@@ -23,7 +23,7 @@ export function PWAInstallButton() {
         id="btn-install-pwa"
         type="button"
         onClick={handleClick}
-        title="Pasang ikon ARENA SUKMA ke Layar Utama HP/Laptop"
+        title="Pasang ikon PintarVerse ke Layar Utama HP/Laptop"
         className="min-h-[44px] rounded-xl border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/60 px-2.5 sm:px-3 py-2 text-xs sm:text-sm font-bold text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/70 transition inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
       >
         <Download className="h-4 w-4 shrink-0" />
@@ -42,7 +42,7 @@ export function PWAInstallButton() {
               <div className="flex items-center gap-3.5">
                 <img
                   src="/pwa-192x192.png"
-                  alt="Ikon Launcher ARENA SUKMA"
+                  alt="Ikon Launcher PintarVerse"
                   referrerPolicy="no-referrer"
                   className="h-14 w-14 rounded-2xl border border-sky-200 shadow-md shrink-0 object-cover"
                 />
@@ -54,7 +54,7 @@ export function PWAInstallButton() {
                     Tambah ke Layar Utama
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    ARENA SUKMA • THE LEARNING ADVENTURE
+                    PintarVerse • Dunia Belajar, Arena Juara
                   </p>
                 </div>
               </div>
@@ -98,7 +98,7 @@ export function PWAInstallButton() {
                   3
                 </span>
                 <p className="leading-relaxed">
-                  Ikon <strong>ARENA SUKMA</strong> akan muncul di Layar Utama{' '}
+                  Ikon <strong>PintarVerse</strong> akan muncul di Layar Utama{' '}
                   <Smartphone className="inline h-4 w-4 text-emerald-600" />!
                 </p>
               </div>

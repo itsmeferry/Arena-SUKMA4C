@@ -5,13 +5,17 @@ import {
   CheckCircle2,
   Clock,
   Coins,
+  Copy,
   Crown,
   Flame,
   Gem,
   Gift,
   GraduationCap,
   Image as ImageIcon,
+  KeyRound,
+  Link2,
   Lock,
+  LogOut,
   Medal,
   Music,
   Palette,
@@ -23,6 +27,7 @@ import {
   Sparkles,
   Star,
   Trophy,
+  Users,
 } from 'lucide-react';
 import {
   BACKGROUND_THEMES,
@@ -43,7 +48,9 @@ import {
   getLevelShopDiscountPct,
   getSundayEventStatus,
 } from '../data/sundayEvent';
+import { getDynamicTitleById, getPetEvolutionStage } from '../data/engagementCatalog';
 import { getGradeById } from '../data/worldConfig';
+import type { StudentEngagementState } from '../types/platform';
 import type {
   AvatarEmote,
   LeaderboardEntry,
@@ -57,12 +64,14 @@ import { evaluateAchievements } from '../utils/achievements';
 import {
   LEVEL_TIERS,
   computeFairSubjectXpSummary,
+  computeTotalFairArenaXp,
   getLevelInfo,
   type LevelBadgeTier,
 } from '../utils/leveling';
 import { sfx } from '../utils/sound';
 import { ActivityCalendar } from './ActivityCalendar';
 import { apiFetch } from '../utils/apiBase';
+import { clearPhoneNotificationTag } from '../utils/pushNotifications';
 import type { ShopModalTab } from './CoinShopModal';
 import { FrameMiniEmblem } from './KakKikoAvatar';
 import { RobloxAvatar3D, RobloxAvatarSnapshot } from './RobloxAvatar3D';
@@ -79,6 +88,18 @@ interface StudentPersonalProfileProps {
   displayCoins?: number;
   coinGainDelta?: number | null;
   currentRankEntry?: LeaderboardEntry | null;
+  engagement?: StudentEngagementState | null;
+  completedTopicsCount?: number;
+  studentClasses?: Array<{
+    id: string;
+    name: string;
+    gradeId?: string;
+    schoolName?: string | null;
+    joinCode?: string;
+    studentCount?: number;
+  }>;
+  onOpenEngagement?: () => void;
+  onRefreshClasses?: () => Promise<void> | void;
   showSingleWebGL?: boolean;
   onStudentUpdated?: (updated: StudentProfile) => void;
   onShareRank?: (entry: LeaderboardEntry) => void;
@@ -88,6 +109,7 @@ interface StudentPersonalProfileProps {
   onOpenStudio?: (tab?: ShopModalTab) => void;
   onOpenRewardCenter?: () => void;
   onOpenSundayEvent?: () => void;
+  onLogoutStudent?: () => void;
 }
 
 function LevelTierBadgeIcon({ tier, className = 'h-4 w-4' }: { tier: LevelBadgeTier; className?: string }) {
@@ -119,6 +141,11 @@ export function StudentPersonalProfile({
   displayCoins,
   coinGainDelta,
   currentRankEntry,
+  engagement,
+  completedTopicsCount = 0,
+  studentClasses = [],
+  onOpenEngagement,
+  onRefreshClasses,
   showSingleWebGL = true,
   onStudentUpdated,
   onShareRank,
@@ -128,6 +155,7 @@ export function StudentPersonalProfile({
   onOpenStudio,
   onOpenRewardCenter,
   onOpenSundayEvent,
+  onLogoutStudent,
 }: StudentPersonalProfileProps) {
   const avatar3d = resolveStudentAvatar3d(student);
   const [emote, setEmote] = useState<AvatarEmote>(
@@ -140,11 +168,25 @@ export function StudentPersonalProfile({
     text: string;
     isError?: boolean;
   } | null>(null);
+  const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [joiningClass, setJoiningClass] = useState(false);
+  const [joinClassFeedback, setJoinClassFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [creatingParentInvite, setCreatingParentInvite] = useState(false);
+  const [parentInviteRecord, setParentInviteRecord] = useState<{
+    code: string;
+    expiresAt: string;
+  } | null>(null);
+  const [parentInviteError, setParentInviteError] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
   const shownCoins = displayCoins ?? student.coins;
 
   useEffect(() => {
     setRecoveryPinInput('');
     setRecoveryPinFeedback(null);
+    setJoinCodeInput('');
+    setJoinClassFeedback(null);
+    setParentInviteRecord(null);
+    setParentInviteError(null);
   }, [student.id]);
 
   useEffect(() => {
@@ -183,15 +225,28 @@ export function StudentPersonalProfile({
     }
   };
 
-  const allBadges = evaluateAchievements(studentResults, parentConfig.targetScore, student);
+  const allBadges = evaluateAchievements(
+    studentResults,
+    parentConfig.targetScore,
+    student,
+    null,
+    engagement,
+    completedTopicsCount,
+  );
   const earnedMedals = allBadges.filter((b) => b.earned);
 
   const fairSummary = useMemo(
     () => computeFairSubjectXpSummary(studentResults),
     [studentResults],
   );
+  const combinedArenaXp = useMemo(
+    () => computeTotalFairArenaXp(studentResults, engagement, completedTopicsCount),
+    [studentResults, engagement, completedTopicsCount],
+  );
   const fairTotalXp =
-    studentResults.length > 0 ? fairSummary.totalFairXp : Math.max(0, student.totalXp || 0);
+    studentResults.length > 0 || engagement || completedTopicsCount > 0
+      ? Math.max(combinedArenaXp, Math.max(0, student.totalXp || 0))
+      : Math.max(0, student.totalXp || 0);
   const isSmp = isSmpGrade(gradeLevel);
   const gradeSubjects = useMemo(() => getSubjectsForGrade(gradeLevel), [gradeLevel]);
   const gradeSubjectIds = useMemo(
@@ -310,10 +365,10 @@ export function StudentPersonalProfile({
                   <span aria-hidden="true">·</span>
                   <span
                     className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-2 py-0.5 text-[11px] font-extrabold text-slate-900 shadow-xs"
-                    title="Atribut Resmi SUKMA Malang"
+                    title="Atribut Resmi Kampus Mitra PintarVerse"
                   >
                     <SukmaLogoBadge size={18} showText={false} />
-                    <span>SUKMA Official</span>
+                    <span>Mitra Official</span>
                   </span>
                 </>
               )}
@@ -340,6 +395,16 @@ export function StudentPersonalProfile({
                 <GraduationCap className="h-3.5 w-3.5 text-sky-600" />
                 <span>{academicGrade.label}</span>
               </span>
+              {engagement?.equippedTitle && (() => {
+                const titleMeta = getDynamicTitleById(engagement.equippedTitle);
+                if (!titleMeta) return null;
+                return (
+                  <span className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-extrabold text-amber-900 shrink-0">
+                    <Crown className="h-3.5 w-3.5 text-amber-600" />
+                    <span>{titleMeta.label}</span>
+                  </span>
+                );
+              })()}
             </div>
 
             {parentConfig.encouragementNote && (
@@ -552,6 +617,22 @@ export function StudentPersonalProfile({
                 <span>Latar Belakang</span>
               </button>
 
+              {onOpenEngagement && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.playTap();
+                    onOpenEngagement();
+                  }}
+                  className="min-h-[44px] rounded-2xl border border-rose-200 bg-gradient-to-r from-rose-50 to-amber-50 px-3.5 py-2 font-display text-xs sm:text-sm font-bold text-rose-800 hover:brightness-95 transition inline-flex items-center gap-2 whitespace-nowrap"
+                >
+                  <Flame className="h-4 w-4 text-rose-600" />
+                  <span>
+                    Streak ({engagement?.streakDays || 0}h) · Pet &amp; Season
+                  </span>
+                </button>
+              )}
+
               {currentRankEntry && onShareRank && (
                 <button
                   type="button"
@@ -565,6 +646,19 @@ export function StudentPersonalProfile({
                   <span>Kado Share Peringkat (#{currentRankEntry.rank})</span>
                 </button>
               )}
+              {onLogoutStudent && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sfx.playTap();
+                    onLogoutStudent();
+                  }}
+                  className="min-h-[44px] rounded-2xl border-2 border-rose-200 bg-rose-50 px-3.5 py-2 font-display text-xs sm:text-sm font-bold text-rose-700 hover:bg-rose-100 transition inline-flex items-center gap-2 whitespace-nowrap"
+                >
+                  <LogOut className="h-4 w-4 text-rose-600 shrink-0" />
+                  <span>Keluar / Ganti Akun</span>
+                </button>
+              )}
             </div>
 
             <div
@@ -574,7 +668,7 @@ export function StudentPersonalProfile({
             >
               <Lock className="h-3.5 w-3.5 shrink-0" />
               <span>
-                Profil terkunci aman di perangkat ini. Hanya Orang Tua yang dapat mengubah username atau mengganti akun.
+                Profil tersimpan aman dengan PIN. Kamu bisa klik <strong>Keluar / Ganti Akun</strong> kapan saja untuk berpindah ke akun utama atau akun lainnya.
               </span>
             </div>
           </div>
@@ -620,9 +714,16 @@ export function StudentPersonalProfile({
           />
           <button
             type="button"
-            disabled={savingRecoveryPin || !studentLockToken || recoveryPinInput.trim().length < 4}
+            disabled={savingRecoveryPin || recoveryPinInput.trim().length < 4}
             onClick={async () => {
               const trimmed = recoveryPinInput.trim();
+              if (!studentLockToken) {
+                setRecoveryPinFeedback({
+                  text: 'Token sesi perangkat belum siap. Coba muat ulang halaman terlebih dahulu.',
+                  isError: true,
+                });
+                return;
+              }
               if (!/^\d{4,6}$/.test(trimmed)) {
                 setRecoveryPinFeedback({
                   text: 'PIN Pemulihan harus terdiri dari 4–6 digit angka.',
@@ -633,13 +734,14 @@ export function StudentPersonalProfile({
               setSavingRecoveryPin(true);
               setRecoveryPinFeedback(null);
               try {
-                const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-                if (studentLockToken) headers['x-student-token'] = studentLockToken;
                 const res = await apiFetch(
                   `/api/students/${encodeURIComponent(student.id)}/recovery-pin`,
                   {
                     method: 'POST',
-                    headers,
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'x-student-token': studentLockToken,
+                    },
                     body: JSON.stringify({ pin: trimmed }),
                   },
                 );
@@ -651,9 +753,16 @@ export function StudentPersonalProfile({
                   });
                   return;
                 }
-                onStudentUpdated?.(json.student as StudentProfile);
+                try {
+                  sessionStorage.setItem(`arena_sukma_pin_prompt_seen_${student.id}`, '1');
+                } catch {
+                  // ignore
+                }
+                sfx.playVictory();
+                void clearPhoneNotificationTag('pintarverse-pin-reminder');
+                onStudentUpdated?.({ ...(json.student as StudentProfile), hasRecoveryPin: true });
                 setRecoveryPinInput('');
-                setRecoveryPinFeedback({ text: 'PIN Pemulihan berhasil disimpan!' });
+                setRecoveryPinFeedback({ text: 'PIN Pemulihan berhasil disimpan! Akunmu sekarang aman saat keluar/masuk kembali.' });
               } catch {
                 setRecoveryPinFeedback({
                   text: 'Koneksi gagal saat menyimpan PIN Pemulihan.',
@@ -727,7 +836,201 @@ export function StudentPersonalProfile({
         )}
       </div>
 
-      {/* ==================== LEVEL PETUALANG & LENCANA XP ADIL (15 LEVEL) ==================== */}
+      {/* ==================== GABUNG KELAS & KODE TAUTAN ORANG TUA ==================== */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2 font-display text-sm sm:text-base font-bold text-slate-900">
+                <Users className="h-4 w-4 text-indigo-600" />
+                <span>Kelas Sekolah</span>
+              </div>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Masukkan kode kelas dari gurumu untuk masuk ke papan peringkat kelas.
+              </p>
+            </div>
+          </div>
+
+          {studentClasses.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {studentClasses.map((cls) => (
+                <div
+                  key={cls.id}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-800"
+                >
+                  <GraduationCap className="h-3.5 w-3.5 text-indigo-600" />
+                  <span>{cls.name}</span>
+                  {cls.joinCode && (
+                    <span className="font-mono text-[10px] text-indigo-600">· {cls.joinCode}</span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={joinCodeInput}
+              onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+              placeholder="Contoh: JOIN-SD4A"
+              maxLength={18}
+              className="flex-1 min-w-[160px] min-h-[40px] rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 font-mono text-sm font-bold tracking-wider text-slate-900 uppercase focus:border-indigo-500 focus:bg-white focus:outline-none"
+            />
+            <button
+              type="button"
+              disabled={joiningClass || !studentLockToken || joinCodeInput.trim().length < 4}
+              onClick={async () => {
+                const code = joinCodeInput.trim().toUpperCase();
+                if (!code) return;
+                setJoiningClass(true);
+                setJoinClassFeedback(null);
+                try {
+                  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+                  if (studentLockToken) headers['x-student-token'] = studentLockToken;
+                  const res = await apiFetch(
+                    `/api/students/${encodeURIComponent(student.id)}/join-class`,
+                    {
+                      method: 'POST',
+                      headers,
+                      body: JSON.stringify({ joinCode: code }),
+                    },
+                  );
+                  const json = await res.json().catch(() => ({}));
+                  if (!res.ok || !json.ok) {
+                    setJoinClassFeedback({
+                      text: json.error || 'Kode kelas tidak ditemukan atau gagal bergabung.',
+                      isError: true,
+                    });
+                    return;
+                  }
+                  sfx.playVictory();
+                  setJoinCodeInput('');
+                  setJoinClassFeedback({
+                    text: `Berhasil bergabung ke ${json.classInfo?.name || code}!`,
+                  });
+                  await onRefreshClasses?.();
+                } catch {
+                  setJoinClassFeedback({
+                    text: 'Koneksi gagal saat menggabungkan ke kelas.',
+                    isError: true,
+                  });
+                } finally {
+                  setJoiningClass(false);
+                }
+              }}
+              className="min-h-[40px] rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-50"
+            >
+              {joiningClass ? 'Memproses...' : 'Gabung Kelas'}
+            </button>
+          </div>
+
+          {joinClassFeedback && (
+            <p
+              className={`text-xs font-bold ${
+                joinClassFeedback.isError ? 'text-rose-600' : 'text-emerald-700'
+              }`}
+            >
+              {joinClassFeedback.text}
+            </p>
+          )}
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2 font-display text-sm sm:text-base font-bold text-slate-900">
+                <Link2 className="h-4 w-4 text-emerald-600" />
+                <span>Kode Tautan Orang Tua</span>
+              </div>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Buat kode sekali pakai (berlaku 24 jam) agar Ayah/Bunda dapat memantau rapormu di Portal Orang Tua.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={creatingParentInvite || !studentLockToken}
+              onClick={async () => {
+                setCreatingParentInvite(true);
+                setParentInviteError(null);
+                setCopiedCode(false);
+                try {
+                  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+                  if (studentLockToken) headers['x-student-token'] = studentLockToken;
+                  const res = await apiFetch(
+                    `/api/students/${encodeURIComponent(student.id)}/parent-invite`,
+                    {
+                      method: 'POST',
+                      headers,
+                    },
+                  );
+                  const json = await res.json().catch(() => ({}));
+                  if (!res.ok || !json.invite?.code) {
+                    setParentInviteError(
+                      json.error || 'Gagal membuat kode tautan orang tua.',
+                    );
+                    return;
+                  }
+                  sfx.playTap();
+                  setParentInviteRecord({
+                    code: json.invite.code,
+                    expiresAt: json.invite.expiresAt,
+                  });
+                } catch {
+                  setParentInviteError('Koneksi gagal saat membuat kode tautan.');
+                } finally {
+                  setCreatingParentInvite(false);
+                }
+              }}
+              className="min-h-[40px] rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+            >
+              {creatingParentInvite
+                ? 'Membuat Kode...'
+                : parentInviteRecord
+                  ? 'Buat Kode Baru'
+                  : 'Buat Kode Orang Tua'}
+            </button>
+
+            {parentInviteRecord && (
+              <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5">
+                <span className="font-mono text-sm font-extrabold tracking-widest text-emerald-900">
+                  {parentInviteRecord.code}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      void navigator.clipboard.writeText(parentInviteRecord.code);
+                      setCopiedCode(true);
+                      window.setTimeout(() => setCopiedCode(false), 2000);
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-white px-2 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+                >
+                  <Copy className="h-3 w-3" />
+                  {copiedCode ? 'Tersalin' : 'Salin'}
+                </button>
+              </div>
+            )}
+          </div>
+
+          {parentInviteRecord && (
+            <p className="text-[11px] text-slate-500">
+              Bagikan kode <span className="font-mono font-bold text-slate-700">{parentInviteRecord.code}</span> ke Orang Tua. Berlaku 24 jam dan otomatis hangus setelah digunakan.
+            </p>
+          )}
+          {parentInviteError && (
+            <p className="text-xs font-bold text-rose-600">{parentInviteError}</p>
+          )}
+        </div>
+      </div>
+
+      {/* ==================== LEVEL PETUALANG & LENCANA XP ADIL (20 LEVEL) ==================== */}
       <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -775,7 +1078,7 @@ export function StudentPersonalProfile({
                   / {levelInfo.nextLevel.minXp.toLocaleString('id-ID')} XP
                 </span>
               ) : (
-                <span className="text-rose-600"> (Lv.15 Puncak)</span>
+                <span className="text-rose-600"> (Lv.20 Puncak)</span>
               )}
             </div>
             <div className="text-[11px] font-semibold text-slate-500">
@@ -783,7 +1086,7 @@ export function StudentPersonalProfile({
                 `Kurang ${levelInfo.xpRemainingToNext.toLocaleString('id-ID')} XP menuju Lv.${levelInfo.nextLevel.level}`
               ) : levelInfo.bankedOverflowXp > 0 ? (
                 <span>
-                  Level ditahan di Lv.15 ·{' '}
+                  Level ditahan di Lv.20 ·{' '}
                   <strong className="text-amber-700">
                     +{levelInfo.bankedOverflowXp.toLocaleString('id-ID')} XP
                   </strong>{' '}
@@ -792,7 +1095,7 @@ export function StudentPersonalProfile({
               ) : isSmp ? (
                 'Semua level Juara Sains SMP sudah tercapai — XP baru tetap ditabung!'
               ) : (
-                'Semua level Petualang ARENA SUKMA sudah tercapai — XP baru tetap ditabung!'
+                'Semua level Petualang PintarVerse sudah tercapai — XP baru tetap ditabung!'
               )}
             </div>
           </div>

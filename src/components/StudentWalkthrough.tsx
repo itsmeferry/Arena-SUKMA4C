@@ -86,10 +86,10 @@ export function StudentWalkthrough({
       targetId: isRegistered ? 'home-hero-stage' : 'profil-pemain',
       focusSection: 'world',
       stepLabel: 'Langkah 2 dari 6 · Peta Dunia 3D',
-      title: isSmp ? 'Jelajahi Peta Sains 3D' : 'Jelajahi Pulau SUKMA World 3D',
+      title: isSmp ? 'Jelajahi Peta Sains 3D' : 'Jelajahi Dunia 3D PintarVerse',
       description: isSmp
         ? 'Klik "Jelajahi Sekarang" atau menu "Jelajahi" di samping untuk berkeliling pulau sains 3D dan masuk langsung ke modul OSN IPA!'
-        : 'Klik "Jelajahi Sekarang" di Panggung Utama untuk berkeliling 6 pulau SUKMA World 3D interaktif dan menemukan pos latihan di tiap pulau!',
+        : 'Klik "Jelajahi Sekarang" di Panggung Utama untuk berkeliling 6 pulau Dunia 3D PintarVerse interaktif dan menemukan pos latihan di tiap pulau!',
       tip: 'Setiap pulau punya tema unik dan penanda progres bintang yang sudah kamu raih.',
       icon: 'world',
     },
@@ -98,7 +98,7 @@ export function StudentWalkthrough({
       targetId: 'home-hub-tabs',
       focusSection: 'academy',
       stepLabel: 'Langkah 3 dari 6 · Pusat Materi Academy',
-      title: isSmp ? 'Pelajari Konsep OSN di Academy' : 'Belajar Ringkas di SUKMA Academy',
+      title: isSmp ? 'Pelajari Konsep OSN di Academy' : 'Belajar Ringkas di PintarVerse Academy',
       description:
         'Sebelum bertanding kuis, buka menu "Belajar" untuk membaca rangkuman konsep kilat! Menuntaskan 1 topik bacaan langsung memberimu bonus +50 XP.',
       tip: 'Jika ada soal yang sulit saat ujian, kamu bisa langsung loncat ke topik Academy terkait.',
@@ -232,7 +232,7 @@ export function StudentWalkthrough({
       className="fixed inset-0 z-[60]"
       role="dialog"
       aria-modal="true"
-      aria-label="Tur Panduan Interaktif ARENA SUKMA"
+      aria-label="Tur Panduan Interaktif PintarVerse"
     >
       {/* Click-blocker backdrop */}
       <div

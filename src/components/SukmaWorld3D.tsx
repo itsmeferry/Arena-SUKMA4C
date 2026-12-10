@@ -43,9 +43,10 @@ interface SukmaWorld3DProps {
 
 function detectSoftwareWebGL(): boolean {
   if (typeof document === 'undefined') return true;
+  let gl: RenderingContext | null = null;
   try {
     const canvas = document.createElement('canvas');
-    const gl =
+    gl =
       canvas.getContext('webgl2', { powerPreference: 'high-performance' }) ||
       canvas.getContext('webgl') ||
       canvas.getContext('experimental-webgl');
@@ -66,6 +67,14 @@ function detectSoftwareWebGL(): boolean {
     return false;
   } catch {
     return true;
+  } finally {
+    if (gl && 'getExtension' in gl) {
+      try {
+        (gl as WebGLRenderingContext).getExtension('WEBGL_lose_context')?.loseContext();
+      } catch {
+        // ignore probe cleanup errors
+      }
+    }
   }
 }
 
@@ -501,7 +510,7 @@ export function SukmaWorld3D({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#2787F5] uppercase tracking-wide">
                 <Compass className="h-3.5 w-3.5 shrink-0" />
-                <span>{isSmp ? 'ARENA SAINS · PETA DUNIA 3D' : 'ARENA SUKMA · SUKMA WORLD 3D'}</span>
+                <span>{isSmp ? 'PINTARVERSE SAINS · PETA DUNIA 3D' : 'PINTARVERSE · DUNIA BELAJAR 3D'}</span>
               </div>
               <h1 className="font-display text-base sm:text-lg font-bold text-slate-900 truncate">
                 Peta Pulau Petualangan Belajar
@@ -545,7 +554,7 @@ export function SukmaWorld3D({
               className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#2787F5] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#1554B8] transition"
             >
               <GraduationCap className="h-4 w-4" />
-              <span>{isSmp ? 'Pusat Konsep Sains' : 'SUKMA Academy'}</span>
+              <span>{isSmp ? 'Pusat Konsep Sains' : 'PintarVerse Academy'}</span>
             </button>
           </div>
         </div>
@@ -790,7 +799,7 @@ export function SukmaWorld3D({
               >
                 <GraduationCap className="h-4 w-4" />
                 <span>
-                  {isSmp ? 'Pelajari Konsep di Pusat Sains' : 'Pelajari Konsep di SUKMA Academy'}
+                  {isSmp ? 'Pelajari Konsep di Pusat Sains' : 'Pelajari Konsep di PintarVerse Academy'}
                 </span>
               </button>
             )}

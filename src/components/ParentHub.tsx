@@ -319,14 +319,14 @@ export function ParentHub({
     : navItems[0].id;
 
   const activeNavLabel =
-    navItems.find((n) => n.id === effectiveSection)?.label || 'Portal SUKMA';
+    navItems.find((n) => n.id === effectiveSection)?.label || 'Portal PintarVerse';
 
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between">
       <div className="space-y-6">
         <div className="px-2">
           <div className="text-[11px] font-bold uppercase tracking-wider text-[#0284C7]">
-            ARENA SUKMA · PORTAL
+            PINTARVERSE · PORTAL
           </div>
           <div className="mt-0.5 text-base font-bold text-[#0F172A] tracking-tight">
             Ruang Kendali &amp; Studi
@@ -433,7 +433,7 @@ export function ParentHub({
               <Menu className="h-4 w-4" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-[#64748B] hidden sm:inline">Portal SUKMA</span>
+              <span className="text-[#64748B] hidden sm:inline">Portal PintarVerse</span>
               <span className="text-[#CBD5E1] hidden sm:inline">/</span>
               <span className="font-semibold text-[#0F172A] truncate">{activeNavLabel}</span>
             </div>

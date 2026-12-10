@@ -1,7 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import type express from 'express';
+import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import type {
   AcademicClassRecord,
+  AiGeneratedQuestionDraft,
   CmsExamScheduleItem,
   CmsStore,
   LearningProgressStore,
@@ -23,6 +25,7 @@ import {
   getTeacherAuthorizedClassRecords,
   getTeacherAuthorizedStudentIds,
   hashPasscode,
+  makeUniqueJoinCode,
   type PortalAccountInternal,
   readRbacStore,
   resolvePortalAccountFromRequest,
@@ -187,7 +190,7 @@ export function registerPortalRoutes(app: express.Express, deps: PortalRoutesDep
     const newAdmin: PortalAccountInternal = {
       id: `acc-admin-${Date.now()}-${randomBytes(3).toString('hex')}`,
       username,
-      displayName: displayName || 'Admin Studio SUKMA',
+      displayName: displayName || 'Admin Studio PintarVerse',
       role: 'admin',
       ...(email ? { email } : {}),
       passcodeHash: hash,
@@ -484,7 +487,7 @@ export function registerPortalRoutes(app: express.Express, deps: PortalRoutesDep
 
     const csv = buildSafeResultsCsvExport(scopedResults);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="laporan-orang-tua-arena-sukma.csv"');
+    res.setHeader('Content-Disposition', 'attachment; filename="laporan-orang-tua-pintarverse.csv"');
     res.send(csv);
   });
 
@@ -885,7 +888,7 @@ export function registerPortalRoutes(app: express.Express, deps: PortalRoutesDep
 
     const csv = buildSafeResultsCsvExport(scopedResults);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="laporan-kelas-guru-arena-sukma.csv"');
+    res.setHeader('Content-Disposition', 'attachment; filename="laporan-kelas-guru-pintarverse.csv"');
     res.send(csv);
   });
 
@@ -1194,7 +1197,7 @@ export function registerPortalRoutes(app: express.Express, deps: PortalRoutesDep
     if (format === 'csv') {
       const csv = buildSafeResultsCsvExport(publicResults);
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', 'attachment; filename="ekspor-admin-arena-sukma.csv"');
+      res.setHeader('Content-Disposition', 'attachment; filename="ekspor-admin-pintarverse.csv"');
       res.send(csv);
       return;
     }
@@ -1431,6 +1434,499 @@ export function registerPortalRoutes(app: express.Express, deps: PortalRoutesDep
     writeRbacStore(rootDir, nextStore);
 
     res.json({ ok: true, classes: nextStore.classes });
+  });
+
+  // ==================== SELF-SERVICE REGISTRATION, JOIN CODES & AI QUIZ DRAFT ====================
+
+  app.post('/api/portal/auth/register-teacher', (req, res) => {
+    const username = String(req.body?.username || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]/g, '');
+    const displayName = String(req.body?.displayName || '').trim().slice(0, 80);
+    const schoolName = String(req.body?.schoolName || '').trim().slice(0, 80);
+    const className = String(req.body?.className || '').trim().slice(0, 80);
+    const gradeId = String(req.body?.gradeId || 'sd-4').trim();
+    const passcode = String(req.body?.passcode || '');
+    const email =
+      typeof req.body?.email === 'string' && req.body.email.trim()
+        ? req.body.email.trim().toLowerCase()
+        : undefined;
+
+    if (username.length < 3) {
+      res.status(400).json({ error: 'Username Guru minimal 3 karakter.' });
+      return;
+    }
+    if (passcode.length < 6) {
+      res.status(400).json({ error: 'Kata sandi minimal 6 karakter.' });
+      return;
+    }
+    if (!/^(sd|smp|sma)-\d{1,2}$/.test(gradeId)) {
+      res.status(400).json({ error: 'Jenjang kelas awal tidak valid.' });
+      return;
+    }
+
+    const students = readStudents();
+    const store = readRbacStore(rootDir, students);
+    if (store.accounts.some((a) => a.username === username)) {
+      res.status(409).json({ error: `Username "${username}" sudah digunakan.` });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const { salt, hash } = hashPasscode(passcode);
+    const teacherId = `acc-teacher-${Date.now()}-${randomBytes(3).toString('hex')}`;
+    const classId = `cls-custom-${Date.now()}-${randomBytes(2).toString('hex')}`;
+    const joinCode = makeUniqueJoinCode(store.classes);
+
+    const starterClass: AcademicClassRecord = {
+      id: classId,
+      name:
+        className ||
+        `${schoolName ? `${schoolName} · ` : ''}Kelas ${gradeId.toUpperCase()} (${displayName || username})`,
+      gradeId,
+      academicYear: '2026/2027',
+      curriculum: 'Kurikulum Merdeka',
+      joinCode,
+      ...(schoolName ? { schoolName } : {}),
+      studentIds: [],
+      teacherIds: [teacherId],
+      active: true,
+    };
+
+    const newTeacher: PortalAccountInternal = {
+      id: teacherId,
+      username,
+      displayName: displayName || `Guru ${username}`,
+      role: 'teacher',
+      ...(email ? { email } : {}),
+      passcodeHash: hash,
+      passcodeSalt: salt,
+      linkedStudentIds: [],
+      assignedClassIds: [classId],
+      assignedSubjectIds: [],
+      active: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    const nextStore = appendRbacAuditLog(
+      {
+        ...store,
+        accounts: [...store.accounts, newTeacher],
+        classes: [...store.classes, starterClass],
+      },
+      toPublicAccount(newTeacher),
+      'portal.register_teacher',
+      `Guru "${newTeacher.username}" mendaftar mandiri dengan kode kelas ${joinCode}.`,
+    );
+    writeRbacStore(rootDir, nextStore);
+
+    const pub = toPublicAccount(newTeacher);
+    const session = signPortalSessionToken(rootDir, pub);
+    res.json({
+      ok: true,
+      token: session.token,
+      expiresAt: session.expiresAt,
+      account: pub,
+      createdClass: starterClass,
+    });
+  });
+
+  app.post('/api/portal/auth/register-parent', (req, res) => {
+    const username = String(req.body?.username || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]/g, '');
+    const displayName = String(req.body?.displayName || '').trim().slice(0, 80);
+    const passcode = String(req.body?.passcode || '');
+    const inviteCode = String(req.body?.inviteCode || '').trim().toUpperCase();
+    const email =
+      typeof req.body?.email === 'string' && req.body.email.trim()
+        ? req.body.email.trim().toLowerCase()
+        : undefined;
+
+    if (username.length < 3) {
+      res.status(400).json({ error: 'Username Orang Tua minimal 3 karakter.' });
+      return;
+    }
+    if (passcode.length < 6) {
+      res.status(400).json({ error: 'Kata sandi minimal 6 karakter.' });
+      return;
+    }
+
+    const students = readStudents();
+    const store = readRbacStore(rootDir, students);
+    if (store.accounts.some((a) => a.username === username)) {
+      res.status(409).json({ error: `Username "${username}" sudah digunakan.` });
+      return;
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const linkedStudentIds: string[] = [];
+    let invites = [...(store.parentInvites || [])];
+
+    if (inviteCode) {
+      const invIdx = invites.findIndex(
+        (i) => i.code.toUpperCase() === inviteCode && !i.usedAt && Date.parse(i.expiresAt) > nowMs,
+      );
+      if (invIdx === -1) {
+        res.status(400).json({
+          error: 'Kode tautan anak tidak valid, sudah dipakai, atau kedaluwarsa.',
+        });
+        return;
+      }
+      linkedStudentIds.push(invites[invIdx].studentId);
+      invites[invIdx] = { ...invites[invIdx], usedAt: nowIso };
+    }
+
+    const { salt, hash } = hashPasscode(passcode);
+    const parentId = `acc-parent-${Date.now()}-${randomBytes(3).toString('hex')}`;
+    const newParent: PortalAccountInternal = {
+      id: parentId,
+      username,
+      displayName: displayName || `Orang Tua ${username}`,
+      role: 'parent',
+      ...(email ? { email } : {}),
+      passcodeHash: hash,
+      passcodeSalt: salt,
+      linkedStudentIds,
+      assignedClassIds: [],
+      assignedSubjectIds: [],
+      active: true,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    if (inviteCode) {
+      invites = invites.map((i) =>
+        i.code.toUpperCase() === inviteCode && !i.usedByAccountId
+          ? { ...i, usedByAccountId: parentId }
+          : i,
+      );
+    }
+
+    const nextStore = appendRbacAuditLog(
+      {
+        ...store,
+        accounts: [...store.accounts, newParent],
+        parentInvites: invites,
+      },
+      toPublicAccount(newParent),
+      'portal.register_parent',
+      `Orang Tua "${newParent.username}" mendaftar mandiri (${linkedStudentIds.length} anak tertaut).`,
+    );
+    writeRbacStore(rootDir, nextStore);
+
+    const pub = toPublicAccount(newParent);
+    const session = signPortalSessionToken(rootDir, pub);
+    res.json({
+      ok: true,
+      token: session.token,
+      expiresAt: session.expiresAt,
+      account: pub,
+    });
+  });
+
+  app.post('/api/portal/parent/redeem-invite', async (req, res) => {
+    const actor = await requireRoles(req, res, ['parent', 'admin']);
+    if (!actor) return;
+
+    const code = String(req.body?.inviteCode || '').trim().toUpperCase();
+    if (!code) {
+      res.status(400).json({ error: 'Masukkan kode tautan anak (contoh: LINK-XXXXXX).' });
+      return;
+    }
+
+    const store = readRbacStore(rootDir, readStudents());
+    const invites = [...(store.parentInvites || [])];
+    const nowMs = Date.now();
+    const invIdx = invites.findIndex(
+      (i) => i.code.toUpperCase() === code && !i.usedAt && Date.parse(i.expiresAt) > nowMs,
+    );
+    if (invIdx === -1) {
+      res.status(400).json({ error: 'Kode tautan tidak ditemukan, sudah digunakan, atau kedaluwarsa.' });
+      return;
+    }
+
+    const inv = invites[invIdx];
+    const accIdx = store.accounts.findIndex((a) => a.id === actor.id);
+    if (accIdx === -1 && actor.id !== 'firebase-admin') {
+      res.status(404).json({ error: 'Akun portal tidak ditemukan.' });
+      return;
+    }
+
+    const nowIso = new Date(nowMs).toISOString();
+    invites[invIdx] = {
+      ...inv,
+      usedAt: nowIso,
+      usedByAccountId: actor.id,
+    };
+
+    const nextAccounts = [...store.accounts];
+    let updatedAccount = actor;
+    if (accIdx !== -1) {
+      const targetAcc = nextAccounts[accIdx];
+      const nextLinked = Array.from(new Set([...(targetAcc.linkedStudentIds || []), inv.studentId]));
+      const patched: PortalAccountInternal = {
+        ...targetAcc,
+        linkedStudentIds: nextLinked,
+        updatedAt: nowIso,
+      };
+      nextAccounts[accIdx] = patched;
+      updatedAccount = toPublicAccount(patched);
+    }
+
+    const nextStore = appendRbacAuditLog(
+      { ...store, accounts: nextAccounts, parentInvites: invites },
+      actor,
+      'parent.redeem_invite',
+      `Menautkan profil siswa "${inv.studentName}" melalui kode undangan.`,
+    );
+    writeRbacStore(rootDir, nextStore);
+
+    res.json({
+      ok: true,
+      linkedStudentId: inv.studentId,
+      linkedStudentName: inv.studentName,
+      account: updatedAccount,
+    });
+  });
+
+  app.post('/api/portal/teacher/classes', async (req, res) => {
+    const actor = await requireRoles(req, res, ['teacher', 'admin']);
+    if (!actor) return;
+
+    const name = String(req.body?.name || '').trim().slice(0, 80);
+    const gradeId = String(req.body?.gradeId || 'sd-4').trim();
+    const curriculum = String(req.body?.curriculum || 'Kurikulum Merdeka').trim().slice(0, 80);
+    const schoolName = String(req.body?.schoolName || '').trim().slice(0, 80);
+
+    if (name.length < 3) {
+      res.status(400).json({ error: 'Nama kelas minimal 3 karakter.' });
+      return;
+    }
+    if (!/^(sd|smp|sma)-\d{1,2}$/.test(gradeId)) {
+      res.status(400).json({ error: 'Format jenjang kelas tidak valid.' });
+      return;
+    }
+
+    const store = readRbacStore(rootDir, readStudents());
+    const joinCode = makeUniqueJoinCode(store.classes);
+    const newClass: AcademicClassRecord = {
+      id: `cls-${Date.now()}-${randomBytes(2).toString('hex')}`,
+      name,
+      gradeId,
+      academicYear: '2026/2027',
+      curriculum,
+      joinCode,
+      ...(schoolName ? { schoolName } : {}),
+      studentIds: [],
+      teacherIds: actor.role === 'teacher' ? [actor.id] : [],
+      active: true,
+    };
+
+    const nextAccounts = store.accounts.map((a) =>
+      a.id === actor.id
+        ? { ...a, assignedClassIds: Array.from(new Set([...(a.assignedClassIds || []), newClass.id])) }
+        : a,
+    );
+
+    const nextStore = appendRbacAuditLog(
+      {
+        ...store,
+        accounts: nextAccounts,
+        classes: [...store.classes, newClass],
+      },
+      actor,
+      'teacher.create_class',
+      `Membuat kelas baru "${newClass.name}" (${newClass.gradeId}) dengan kode gabung ${joinCode}.`,
+    );
+    writeRbacStore(rootDir, nextStore);
+
+    res.json({ ok: true, classInfo: newClass });
+  });
+
+  app.post('/api/portal/teacher/classes/:classId/regenerate-code', async (req, res) => {
+    const actor = await requireRoles(req, res, ['teacher', 'admin']);
+    if (!actor) return;
+
+    const classId = String(req.params.classId || '').trim();
+    const store = readRbacStore(rootDir, readStudents());
+    const allowedClasses = getTeacherAuthorizedClassRecords(actor, store);
+    if (!allowedClasses.some((c) => c.id === classId)) {
+      res.status(403).json({ error: 'Anda tidak memiliki akses ke kelas ini.' });
+      return;
+    }
+
+    const nextCode = makeUniqueJoinCode(store.classes);
+    const nextClasses = store.classes.map((c) =>
+      c.id === classId ? { ...c, joinCode: nextCode } : c,
+    );
+    const nextStore = appendRbacAuditLog(
+      { ...store, classes: nextClasses },
+      actor,
+      'teacher.regenerate_join_code',
+      `Memperbarui kode gabung kelas ${classId} menjadi ${nextCode}.`,
+    );
+    writeRbacStore(rootDir, nextStore);
+    const updatedClass = nextClasses.find((c) => c.id === classId);
+    res.json({ ok: true, joinCode: nextCode, classInfo: updatedClass });
+  });
+
+  const aiDraftRateWindow = new Map<string, { count: number; windowStart: number; lastAt: number }>();
+
+  app.post('/api/portal/ai/generate-questions', async (req, res) => {
+    const actor = await requireRoles(req, res, ['teacher', 'admin']);
+    if (!actor) return;
+
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      res.status(503).json({
+        error: 'Generator Soal AI belum aktif (GEMINI_API_KEY belum tersedia di Settings > Secrets).',
+      });
+      return;
+    }
+
+    const nowMs = Date.now();
+    const rateEntry = aiDraftRateWindow.get(actor.id);
+    if (rateEntry) {
+      if (nowMs - rateEntry.lastAt < 3_000) {
+        res.status(429).json({ error: 'Tunggu beberapa detik sebelum membuat draft soal lagi.' });
+        return;
+      }
+      if (nowMs - rateEntry.windowStart < 10 * 60_000) {
+        if (rateEntry.count >= 15) {
+          res.status(429).json({ error: 'Batas pembuatan draft soal sementara tercapai.' });
+          return;
+        }
+        rateEntry.count += 1;
+        rateEntry.lastAt = nowMs;
+      } else {
+        aiDraftRateWindow.set(actor.id, { count: 1, windowStart: nowMs, lastAt: nowMs });
+      }
+    } else {
+      aiDraftRateWindow.set(actor.id, { count: 1, windowStart: nowMs, lastAt: nowMs });
+    }
+
+    const gradeId = String(req.body?.gradeId || 'sd-4').trim().slice(0, 16);
+    const subjectId = String(req.body?.subjectId || 'matematika').trim().slice(0, 48);
+    const topic = String(req.body?.topic || 'Latihan Konsep Inti')
+      .replace(/[\r\n\t<>`]/g, ' ')
+      .trim()
+      .slice(0, 100);
+    const difficulty =
+      req.body?.difficulty === 'mudah' || req.body?.difficulty === 'sulit'
+        ? req.body.difficulty
+        : 'sedang';
+    const count = Math.max(2, Math.min(5, Math.round(Number(req.body?.count) || 3)));
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    const prompt = [
+      `Buatkan ${count} soal latihan Pilihan Ganda berkualitas untuk siswa Indonesia.`,
+      `Jenjang: ${gradeId.toUpperCase()}, Mata Pelajaran: ${subjectId}, Topik: ${topic}, Tingkat Kesulitan: ${difficulty}.`,
+      'Setiap soal harus memiliki 4 pilihan (A, B, C, D), 1 kunci jawaban pasti, petunjuk singkat, dan pembahasan langkah demi langkah yang jelas dalam Bahasa Indonesia.',
+    ].join('\n');
+
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: prompt,
+        config: {
+          systemInstruction:
+            'Kamu adalah penyusun soal kurikulum pendidikan Indonesia (SD/SMP/SMA). Pastikan soal akurat secara keilmuan, bebas ambiguitas, santun, dan sesuai tingkat kelas yang diminta.',
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              questions: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    topic: { type: Type.STRING },
+                    prompt: { type: Type.STRING },
+                    optionA: { type: Type.STRING },
+                    optionB: { type: Type.STRING },
+                    optionC: { type: Type.STRING },
+                    optionD: { type: Type.STRING },
+                    correctOptionId: { type: Type.STRING },
+                    hint: { type: Type.STRING },
+                    explanation: { type: Type.STRING },
+                  },
+                  required: [
+                    'topic',
+                    'prompt',
+                    'optionA',
+                    'optionB',
+                    'optionC',
+                    'optionD',
+                    'correctOptionId',
+                    'hint',
+                    'explanation',
+                  ],
+                },
+              },
+            },
+            required: ['questions'],
+          },
+        },
+      });
+
+      const parsed = JSON.parse(response.text || '{}') as {
+        questions?: Array<{
+          topic?: string;
+          prompt?: string;
+          optionA?: string;
+          optionB?: string;
+          optionC?: string;
+          optionD?: string;
+          correctOptionId?: string;
+          hint?: string;
+          explanation?: string;
+        }>;
+      };
+
+      const drafts: AiGeneratedQuestionDraft[] = (parsed.questions || []).map((q, idx) => {
+        const cleanCorrect = ['A', 'B', 'C', 'D'].includes(String(q.correctOptionId || '').toUpperCase())
+          ? String(q.correctOptionId).toUpperCase()
+          : 'A';
+        return {
+          id: `ai-q-${Date.now()}-${idx}`,
+          gradeId,
+          subjectId,
+          topic: String(q.topic || topic).trim().slice(0, 80),
+          difficulty,
+          type: 'pilihan_ganda',
+          prompt: String(q.prompt || '').trim(),
+          options: [
+            { id: 'A', text: String(q.optionA || 'Pilihan A').trim() },
+            { id: 'B', text: String(q.optionB || 'Pilihan B').trim() },
+            { id: 'C', text: String(q.optionC || 'Pilihan C').trim() },
+            { id: 'D', text: String(q.optionD || 'Pilihan D').trim() },
+          ],
+          correctOptionId: cleanCorrect,
+          hint: String(q.hint || 'Baca kembali kata kunci pada soal.').trim(),
+          explanation: String(q.explanation || 'Periksa langkah penyelesaian konsep.').trim(),
+        };
+      });
+
+      if (drafts.length === 0) {
+        res.status(502).json({ error: 'Draft soal dari AI kosong. Silakan coba lagi.' });
+        return;
+      }
+
+      res.json({ ok: true, drafts });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal membuat draft soal AI.';
+      res.status(502).json({ error: msg });
+    }
   });
 
   // Expose tombstone helper cleanly in Admin RBAC delete when needed

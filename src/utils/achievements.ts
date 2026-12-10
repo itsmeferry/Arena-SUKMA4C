@@ -1,7 +1,12 @@
 import { SMP8_SUBJECTS, SUBJECTS, isSmpGrade } from '../data/subjects';
 import { SUNDAY_FULL_STAGE_IDS, isSundayAllStagesCleared } from '../data/sundayEvent';
+import type { StudentEngagementState } from '../types/platform';
 import type { QuizResultRecord, StudentProfile, SubjectId } from '../types/quiz';
-import { computeFairSubjectXpSummary, getLevelInfo } from './leveling';
+import {
+  computeFairSubjectXpSummary,
+  computeTotalFairArenaXp,
+  getLevelInfo,
+} from './leveling';
 
 export type BadgeKind = 'medal' | 'sticker';
 
@@ -74,6 +79,8 @@ export function evaluateAchievements(
   targetScore: number = 80,
   student?: StudentProfile | null,
   gradeIdOverride?: string | null,
+  engagement?: StudentEngagementState | null,
+  completedTopicsCount: number = 0,
 ): AchievementBadge[] {
   const isSmp = isSmpGrade(gradeIdOverride ?? student?.gradeId);
   const chronological = [...results].sort(
@@ -82,8 +89,11 @@ export function evaluateAchievements(
 
   const totalSessions = chronological.length;
   const fairSummary = computeFairSubjectXpSummary(chronological);
+  const combinedArenaXp = computeTotalFairArenaXp(chronological, engagement, completedTopicsCount);
   const fairTotalXp =
-    totalSessions > 0 ? fairSummary.totalFairXp : Math.max(0, student?.totalXp || 0);
+    totalSessions > 0 || engagement || completedTopicsCount > 0
+      ? Math.max(combinedArenaXp, Math.max(0, student?.totalXp || 0))
+      : Math.max(0, student?.totalXp || 0);
   const totalXp = fairTotalXp;
   const levelInfo = getLevelInfo(fairTotalXp, isSmp ? 'smp-8' : 'sd-4');
   const completedXpSubjectCount = fairSummary.completedXpSubjects.length;
@@ -591,7 +601,7 @@ export function evaluateAchievements(
     {
       id: 'crown-monarch',
       kind: 'medal',
-      title: isSmp ? 'Bangsawan Podium Juara' : 'Bangsawan Podium SUKMA',
+      title: isSmp ? 'Bangsawan Podium Juara' : 'Bangsawan Podium PintarVerse',
       criteria: isSmp
         ? 'Kumpulkan minimal 2 koleksi kerajaan: Mahkota Raja, Bingkai Agung, atau Bingkai Batik Emas.'
         : 'Kumpulkan minimal 2 koleksi kerajaan: Mahkota Raja, Bingkai Agung, atau Panggung Emas.',
@@ -754,6 +764,235 @@ export function evaluateAchievements(
       palette: 'amber',
       iconKey: 'crown',
     },
+    {
+      id: 'checkin-first',
+      kind: 'sticker',
+      title: 'Sapa Pagi Arena',
+      criteria: 'Lakukan Check-in Harian pertama kali (siklus reset jam 07.00 WIB).',
+      earned:
+        (engagement?.totalCheckins || 0) >= 1 ||
+        (engagement?.streakDays || 0) >= 1 ||
+        Boolean(engagement?.lastCheckinDate),
+      currentProgress:
+        (engagement?.totalCheckins || 0) >= 1 ||
+        (engagement?.streakDays || 0) >= 1 ||
+        Boolean(engagement?.lastCheckinDate)
+          ? 1
+          : 0,
+      targetProgress: 1,
+      progressLabel:
+        (engagement?.totalCheckins || 0) >= 1 ||
+        (engagement?.streakDays || 0) >= 1 ||
+        Boolean(engagement?.lastCheckinDate)
+          ? '1/1 check-in'
+          : '0/1 check-in',
+      unlockedAt:
+        engagement?.lastCheckinDate || engagement?.streakDays
+          ? engagement?.updatedAt || student?.createdAt || null
+          : null,
+      palette: 'amber',
+      iconKey: 'flame',
+    },
+    {
+      id: 'checkin-3-days',
+      kind: 'sticker',
+      title: 'Penjaga Api 3 Hari',
+      criteria: 'Pertahankan Streak Check-in Harian selama 3 hari berturut-turut.',
+      earned: (engagement?.streakDays || 0) >= 3,
+      currentProgress: Math.min(3, engagement?.streakDays || 0),
+      targetProgress: 3,
+      progressLabel: `${Math.min(3, engagement?.streakDays || 0)}/3 hari`,
+      unlockedAt:
+        (engagement?.streakDays || 0) >= 3
+          ? engagement?.updatedAt || student?.createdAt || null
+          : null,
+      palette: 'emerald',
+      iconKey: 'flame',
+    },
+    {
+      id: 'checkin-7-days',
+      kind: 'medal',
+      title: 'Legenda Disiplin 7 Hari',
+      criteria: 'Kumpulkan Streak Check-in Harian 7 hari penuh tanpa putus jam 07.00 WIB.',
+      earned: (engagement?.streakDays || 0) >= 7,
+      currentProgress: Math.min(7, engagement?.streakDays || 0),
+      targetProgress: 7,
+      progressLabel: `${Math.min(7, engagement?.streakDays || 0)}/7 hari`,
+      unlockedAt:
+        (engagement?.streakDays || 0) >= 7
+          ? engagement?.updatedAt || student?.createdAt || null
+          : null,
+      palette: 'rose',
+      iconKey: 'flame',
+    },
+    {
+      id: 'raid-boss-1',
+      kind: 'sticker',
+      title: 'Pemburu Raid Boss Lv.1',
+      criteria: 'Tumbangkan minimal 1 Raid Boss di mode Co-Op Raid Sekolah.',
+      earned: (engagement?.raidClears || 0) >= 1 || (engagement?.highestRaidBossLevel || 0) >= 1,
+      currentProgress: Math.min(
+        1,
+        Math.max(engagement?.raidClears || 0, engagement?.highestRaidBossLevel || 0),
+      ),
+      targetProgress: 1,
+      progressLabel: `${Math.min(1, Math.max(engagement?.raidClears || 0, engagement?.highestRaidBossLevel || 0))}/1 boss`,
+      unlockedAt:
+        (engagement?.raidClears || 0) >= 1 || (engagement?.highestRaidBossLevel || 0) >= 1
+          ? engagement?.updatedAt || student?.createdAt || null
+          : null,
+      palette: 'rose',
+      iconKey: 'sword',
+    },
+    {
+      id: 'raid-boss-3',
+      kind: 'medal',
+      title: 'Penakluk Boss Elite Lv.3',
+      criteria: 'Naik tangga kesulitan Co-Op Raid dan tumbangkan Boss Level 3 atau lebih tinggi.',
+      earned: (engagement?.highestRaidBossLevel || 0) >= 3,
+      currentProgress: Math.min(3, engagement?.highestRaidBossLevel || 0),
+      targetProgress: 3,
+      progressLabel: `Lv.${Math.min(3, engagement?.highestRaidBossLevel || 0)}/3`,
+      unlockedAt:
+        (engagement?.highestRaidBossLevel || 0) >= 3
+          ? engagement?.updatedAt || student?.createdAt || null
+          : null,
+      palette: 'violet',
+      iconKey: 'shield_star',
+    },
+    {
+      id: 'raid-boss-5',
+      kind: 'medal',
+      title: 'Penumpas Naga Raid Lv.5',
+      criteria: 'Taklukkan Boss Level 5 dengan tantangan cepat & soal tingkat tinggi di Co-Op Raid!',
+      earned: (engagement?.highestRaidBossLevel || 0) >= 5,
+      currentProgress: Math.min(5, engagement?.highestRaidBossLevel || 0),
+      targetProgress: 5,
+      progressLabel: `Lv.${Math.min(5, engagement?.highestRaidBossLevel || 0)}/5`,
+      unlockedAt:
+        (engagement?.highestRaidBossLevel || 0) >= 5
+          ? engagement?.updatedAt || student?.createdAt || null
+          : null,
+      palette: 'amber',
+      iconKey: 'crown',
+    },
+    {
+      id: 'duel-first',
+      kind: 'sticker',
+      title: 'Penantang Duel 1v1',
+      criteria: 'Selesaikan 1 pertandingan Duel Mabar 1v1 (vs Teman atau Bot Kiko).',
+      earned: (engagement?.duelMatches || 0) >= 1,
+      currentProgress: Math.min(1, engagement?.duelMatches || 0),
+      targetProgress: 1,
+      progressLabel: `${Math.min(1, engagement?.duelMatches || 0)}/1 duel`,
+      unlockedAt:
+        (engagement?.duelMatches || 0) >= 1
+          ? engagement?.updatedAt || student?.createdAt || null
+          : null,
+      palette: 'sky',
+      iconKey: 'bolt',
+    },
+    {
+      id: 'duel-champion-3',
+      kind: 'medal',
+      title: 'Jawara Mabar 3 Kemenangan',
+      criteria: 'Menangkan 3 pertandingan Duel 1v1 / Mabar bersama teman atau bot arena.',
+      earned: (engagement?.duelWins || 0) >= 3,
+      currentProgress: Math.min(3, engagement?.duelWins || 0),
+      targetProgress: 3,
+      progressLabel: `${Math.min(3, engagement?.duelWins || 0)}/3 menang`,
+      unlockedAt:
+        (engagement?.duelWins || 0) >= 3
+          ? engagement?.updatedAt || student?.createdAt || null
+          : null,
+      palette: 'indigo',
+      iconKey: 'sword',
+    },
+    (() => {
+      const bestMiniScore = Math.max(
+        0,
+        ...Object.values(engagement?.miniGameBestScores || {}).map((v) => Number(v) || 0),
+      );
+      const miniPlayedCount = Math.max(
+        engagement?.miniGamesPlayed || 0,
+        Object.keys(engagement?.miniGameBestScores || {}).length,
+      );
+      const earnedMini = bestMiniScore >= 80 || miniPlayedCount >= 3;
+      return {
+        id: 'minigame-master',
+        kind: 'sticker' as const,
+        title: 'Bintang Arcade Mini Game',
+        criteria: 'Raih skor 80+ atau mainkan minimal 3 sesi Mini Game Edukatif (Speed Run / Match).',
+        earned: earnedMini,
+        currentProgress: Math.min(3, miniPlayedCount),
+        targetProgress: 3,
+        progressLabel:
+          bestMiniScore >= 80
+            ? `Skor ${bestMiniScore}`
+            : `${Math.min(3, miniPlayedCount)}/3 main`,
+        unlockedAt: earnedMini ? engagement?.updatedAt || student?.createdAt || null : null,
+        palette: 'emerald' as const,
+        iconKey: 'rocket' as const,
+      };
+    })(),
+    {
+      id: 'academy-explorer',
+      kind: 'sticker',
+      title: 'Sarjana Kampus Belajar',
+      criteria: 'Pelajari & selesaikan 5 topik rangkuman materi di Kampus PintarVerse.',
+      earned: completedTopicsCount >= 5,
+      currentProgress: Math.min(5, completedTopicsCount),
+      targetProgress: 5,
+      progressLabel: `${Math.min(5, completedTopicsCount)}/5 topik`,
+      unlockedAt: completedTopicsCount >= 5 ? student?.createdAt || null : null,
+      palette: 'sky',
+      iconKey: 'book',
+    },
+    (() => {
+      const maxPetLevel = Math.max(
+        1,
+        ...Object.values(engagement?.petCareByPetId || {}).map((p) => Number(p?.level) || 1),
+      );
+      return {
+        id: 'pet-partner-evo',
+        kind: 'sticker' as const,
+        title: 'Pelatih Pet Evolusi Lv.2+',
+        criteria: 'Rawat & beri makan Pet 3D di Hub Streak hingga berevolusi mencapai Level 2.',
+        earned: maxPetLevel >= 2,
+        currentProgress: Math.min(2, maxPetLevel),
+        targetProgress: 2,
+        progressLabel: `Lv.${maxPetLevel}/2`,
+        unlockedAt: maxPetLevel >= 2 ? engagement?.updatedAt || student?.createdAt || null : null,
+        palette: 'emerald' as const,
+        iconKey: 'paw' as const,
+      };
+    })(),
+    {
+      id: 'level-18-mythic',
+      kind: 'medal',
+      title: 'Lencana Mitik Lv.18',
+      criteria: 'Capai Level 18 dengan mengumpulkan 14.000+ Total XP lintas mapel & mode arena.',
+      earned: levelInfo.level >= 18,
+      currentProgress: Math.min(14000, totalXp),
+      targetProgress: 14000,
+      progressLabel: `${Math.min(14000, totalXp).toLocaleString('id-ID')}/14.000 XP`,
+      unlockedAt: levelInfo.level >= 18 ? findFairXpUnlockTime(14000) || student?.createdAt || null : null,
+      palette: 'violet',
+      iconKey: 'gem',
+    },
+    {
+      id: 'level-20-supreme',
+      kind: 'medal',
+      title: 'Mahkota Supreme Lv.20',
+      criteria: 'Capai Level Puncak Lv.20 (Dewa Kebijaksanaan) dengan 17.200+ Total XP Arena!',
+      earned: levelInfo.level >= 20,
+      currentProgress: Math.min(17200, totalXp),
+      targetProgress: 17200,
+      progressLabel: `${Math.min(17200, totalXp).toLocaleString('id-ID')}/17.200 XP`,
+      unlockedAt: levelInfo.level >= 20 ? findFairXpUnlockTime(17200) || student?.createdAt || null : null,
+      palette: 'amber',
+      iconKey: 'crown',
+    },
   ];
 
   if (isSmp) {
@@ -785,19 +1024,27 @@ export function evaluateAchievements(
 }
 
 /**
- * Evaluates all earned achievement IDs after a result is saved, including explicit
- * speed + perfect-score checks (e.g. total duration < 3 minutes & score === 100).
+ * Evaluates all earned achievement IDs after a result or engagement update is saved.
  */
 export function detectEarnedAchievementIds(
   results: QuizResultRecord[],
   targetScore: number = 80,
   student?: StudentProfile | null,
   latestRecord?: QuizResultRecord | null,
+  engagement?: StudentEngagementState | null,
+  completedTopicsCount: number = 0,
 ): string[] {
   const mergedResults = latestRecord
     ? [latestRecord, ...results.filter((r) => r.id !== latestRecord.id)]
     : results;
-  const evaluated = evaluateAchievements(mergedResults, targetScore, student);
+  const evaluated = evaluateAchievements(
+    mergedResults,
+    targetScore,
+    student,
+    null,
+    engagement,
+    completedTopicsCount,
+  );
   const idSet = new Set<string>(evaluated.filter((b) => b.earned).map((b) => b.id));
 
   if (student?.achievements) {

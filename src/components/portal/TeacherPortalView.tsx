@@ -3,19 +3,24 @@ import {
   AlertCircle,
   BookOpen,
   CalendarPlus,
+  Copy,
   Download,
   FileText,
   Info,
+  KeyRound,
   Lock,
   Pencil,
   Plus,
   RefreshCw,
+  Sparkles,
   Trash2,
   Users,
 } from 'lucide-react';
 import { getSubjectsForGrade } from '../../data/subjects';
+import { ACADEMIC_GRADES } from '../../data/worldConfig';
 import type {
   AcademicClassRecord,
+  AiGeneratedQuestionDraft,
   CmsCustomChapter,
   CmsExamScheduleItem,
   CmsSubjectOverride,
@@ -67,6 +72,24 @@ export function TeacherPortalView({ portalToken }: TeacherPortalViewProps) {
   const [creatingPkg, setCreatingPkg] = useState(false);
   const [pkgFeedback, setPkgFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  // Class Creation & Join Code management
+  const [showCreateClass, setShowCreateClass] = useState(false);
+  const [newClassName, setNewClassName] = useState('');
+  const [newClassGradeId, setNewClassGradeId] = useState('sd-4');
+  const [creatingClass, setCreatingClass] = useState(false);
+  const [classNotice, setClassNotice] = useState<string | null>(null);
+  const [copiedJoinCode, setCopiedJoinCode] = useState(false);
+  const [regeneratingCode, setRegeneratingCode] = useState(false);
+
+  // Gemini AI Question Generator
+  const [aiTopic, setAiTopic] = useState('');
+  const [aiDifficulty, setAiDifficulty] = useState<'mudah' | 'sedang' | 'sulit'>('sedang');
+  const [aiCount, setAiCount] = useState(3);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiDrafts, setAiDrafts] = useState<AiGeneratedQuestionDraft[]>([]);
+  const [copiedAiJson, setCopiedAiJson] = useState(false);
 
   const fetchOverview = useCallback(async () => {
     setLoading(true);
@@ -312,6 +335,96 @@ export function TeacherPortalView({ portalToken }: TeacherPortalViewProps) {
     }
   };
 
+  const handleCreateClass = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!newClassName.trim()) return;
+    setCreatingClass(true);
+    setActionError(null);
+    setClassNotice(null);
+    try {
+      const res = await portalApiFetch('/api/portal/teacher/classes', portalToken, {
+        method: 'POST',
+        body: JSON.stringify({
+          name: newClassName.trim(),
+          gradeId: newClassGradeId,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok) {
+        setActionError(json.error || 'Gagal membuat kelas baru.');
+        return;
+      }
+      setNewClassName('');
+      setShowCreateClass(false);
+      setClassNotice(
+        `Kelas ${json.classInfo?.name || ''} dibuat! Bagikan kode ${json.classInfo?.joinCode || ''} ke siswa.`,
+      );
+      await fetchOverview();
+      if (json.classInfo?.id) {
+        setSelectedClassId(json.classInfo.id);
+      }
+    } catch {
+      setActionError('Koneksi gagal saat membuat kelas.');
+    } finally {
+      setCreatingClass(false);
+    }
+  };
+
+  const handleRegenerateJoinCode = async () => {
+    if (!activeClass) return;
+    setRegeneratingCode(true);
+    setActionError(null);
+    setClassNotice(null);
+    try {
+      const res = await portalApiFetch(
+        `/api/portal/teacher/classes/${encodeURIComponent(activeClass.id)}/regenerate-code`,
+        portalToken,
+        { method: 'POST' },
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok) {
+        setActionError(json.error || 'Gagal memperbarui kode gabung kelas.');
+        return;
+      }
+      setClassNotice(`Kode gabung baru untuk ${activeClass.name}: ${json.joinCode}`);
+      await fetchOverview();
+    } catch {
+      setActionError('Koneksi gagal saat memperbarui kode gabung.');
+    } finally {
+      setRegeneratingCode(false);
+    }
+  };
+
+  const handleGenerateAiQuestions = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!activeClass) return;
+    setAiLoading(true);
+    setAiError(null);
+    setCopiedAiJson(false);
+    try {
+      const res = await portalApiFetch('/api/portal/ai/generate-questions', portalToken, {
+        method: 'POST',
+        body: JSON.stringify({
+          gradeId: activeClass.gradeId,
+          subjectId: pkgSubjectId,
+          topic: aiTopic.trim() || 'Konsep Dasar & Pemahaman',
+          difficulty: aiDifficulty,
+          count: aiCount,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok || !Array.isArray(json.drafts)) {
+        setAiError(json.error || 'Gagal menghasilkan draf soal AI.');
+        return;
+      }
+      setAiDrafts(json.drafts as AiGeneratedQuestionDraft[]);
+    } catch {
+      setAiError('Koneksi gagal saat memanggil Generator Soal AI.');
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="rounded-xl border border-[#E2E8F0] bg-white p-8 text-center text-sm text-[#64748B]">
@@ -344,11 +457,51 @@ export function TeacherPortalView({ portalToken }: TeacherPortalViewProps) {
 
   if (!data || data.classes.length === 0 || !activeClass) {
     return (
-      <div className="rounded-xl border border-[#E2E8F0] bg-white p-8 text-center space-y-2">
-        <h2 className="text-base font-bold text-[#0F172A]">Belum Ada Kelas Ditugaskan</h2>
-        <p className="text-xs text-[#64748B] max-w-md mx-auto">
-          Sesuai kebijakan akses peran (RBAC), Guru hanya dapat memantau siswa pada kelas yang telah ditugaskan oleh Admin.
-        </p>
+      <div className="rounded-xl border border-[#E2E8F0] bg-white p-8 text-center space-y-4">
+        <div className="space-y-1.5">
+          <h2 className="text-base font-bold text-[#0F172A]">Belum Ada Kelas Diampu</h2>
+          <p className="text-xs text-[#64748B] max-w-md mx-auto">
+            Buat kelas pertama Anda untuk mendapatkan kode gabung otomatis (<span className="font-mono font-bold">JOIN-XXXX</span>) yang dapat dibagikan kepada siswa.
+          </p>
+        </div>
+        <form onSubmit={handleCreateClass} className="mx-auto max-w-md space-y-3 text-left rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label className="block text-xs font-semibold text-[#334155] mb-1">Nama Kelas</label>
+              <input
+                type="text"
+                required
+                minLength={2}
+                value={newClassName}
+                onChange={(e) => setNewClassName(e.target.value)}
+                placeholder="contoh: Kelas 4A"
+                className="w-full rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-xs"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-[#334155] mb-1">Jenjang</label>
+              <select
+                value={newClassGradeId}
+                onChange={(e) => setNewClassGradeId(e.target.value)}
+                className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs"
+              >
+                {ACADEMIC_GRADES.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <button
+            type="submit"
+            disabled={creatingClass}
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#0F172A] px-3 py-2 text-xs font-semibold text-white hover:bg-[#1E293B] disabled:opacity-50"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            {creatingClass ? 'Membuat Kelas...' : 'Buat Kelas & Kode Gabung'}
+          </button>
+        </form>
       </div>
     );
   }
@@ -384,6 +537,14 @@ export function TeacherPortalView({ portalToken }: TeacherPortalViewProps) {
                 {cls.name} ({cls.studentIds.length} siswa)
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setShowCreateClass((prev) => !prev)}
+              className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Kelas Baru
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -406,10 +567,108 @@ export function TeacherPortalView({ portalToken }: TeacherPortalViewProps) {
           </div>
         </div>
 
+        {/* Join Code Banner */}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50/70 px-3 py-2">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-indigo-950">
+            <KeyRound className="h-3.5 w-3.5 text-indigo-700 shrink-0" />
+            <span className="font-semibold">Kode Gabung Siswa ({activeClass.name}):</span>
+            <span className="rounded bg-white border border-indigo-200 px-2 py-0.5 font-mono text-xs font-extrabold tracking-wider text-indigo-900">
+              {activeClass.joinCode || 'BELUM ADA'}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {activeClass.joinCode && (
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    void navigator.clipboard.writeText(activeClass.joinCode || '');
+                    setCopiedJoinCode(true);
+                    window.setTimeout(() => setCopiedJoinCode(false), 2000);
+                  } catch {
+                    // ignore
+                  }
+                }}
+                className="inline-flex items-center gap-1 rounded border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100"
+              >
+                <Copy className="h-3 w-3" />
+                {copiedJoinCode ? 'Tersalin' : 'Salin Kode'}
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={regeneratingCode}
+              onClick={() => void handleRegenerateJoinCode()}
+              className="inline-flex items-center gap-1 rounded border border-indigo-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3 w-3 ${regeneratingCode ? 'animate-spin' : ''}`} />
+              Buat Ulang Kode
+            </button>
+          </div>
+        </div>
+
+        {showCreateClass && (
+          <form
+            onSubmit={handleCreateClass}
+            className="flex flex-col sm:flex-row sm:items-end gap-2.5 rounded-lg border border-sky-200 bg-sky-50/60 p-3"
+          >
+            <div className="flex-1">
+              <label className="block text-[11px] font-semibold text-[#334155] mb-1">
+                Nama Kelas Baru
+              </label>
+              <input
+                type="text"
+                required
+                minLength={2}
+                value={newClassName}
+                onChange={(e) => setNewClassName(e.target.value)}
+                placeholder="contoh: Kelas 5B / Ekskul IPA"
+                className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs"
+              />
+            </div>
+            <div className="w-full sm:w-44">
+              <label className="block text-[11px] font-semibold text-[#334155] mb-1">
+                Jenjang Akademik
+              </label>
+              <select
+                value={newClassGradeId}
+                onChange={(e) => setNewClassGradeId(e.target.value)}
+                className="w-full rounded-lg border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs"
+              >
+                {ACADEMIC_GRADES.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              type="submit"
+              disabled={creatingClass}
+              className="rounded-lg bg-[#0284C7] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0369A1] disabled:opacity-50"
+            >
+              {creatingClass ? 'Membuat...' : 'Simpan Kelas'}
+            </button>
+          </form>
+        )}
+
         <div className="flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs text-sky-900">
           <Lock className="h-3.5 w-3.5 text-sky-700 shrink-0" />
           <span>{data.readOnlyEconomyNotice}</span>
         </div>
+
+        {classNotice && (
+          <div className="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+            <span>{classNotice}</span>
+            <button
+              type="button"
+              onClick={() => setClassNotice(null)}
+              className="text-emerald-700 font-bold"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
 
         {actionError && (
           <div className="flex items-center justify-between gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
@@ -871,6 +1130,113 @@ export function TeacherPortalView({ portalToken }: TeacherPortalViewProps) {
                     ))}
                   </tbody>
                 </table>
+              </div>
+            )}
+          </div>
+
+          {/* Gemini AI Question Draft Generator for Teachers */}
+          <div className="lg:col-span-3 rounded-xl border border-indigo-200 bg-white p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-indigo-600" />
+                <div>
+                  <h3 className="text-sm font-bold text-[#0F172A]">
+                    Generator Draf Soal AI (Gemini)
+                  </h3>
+                  <p className="text-[11px] text-[#64748B]">
+                    Susun draf soal pilihan ganda untuk jenjang {activeClass.gradeId.toUpperCase()} secara cepat lalu salin ke Studio Konten.
+                  </p>
+                </div>
+              </div>
+              {aiDrafts.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      void navigator.clipboard.writeText(JSON.stringify(aiDrafts, null, 2));
+                      setCopiedAiJson(true);
+                      window.setTimeout(() => setCopiedAiJson(false), 2000);
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-800 hover:bg-indigo-100"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  {copiedAiJson ? 'JSON Tersalin!' : 'Salin JSON Draf'}
+                </button>
+              )}
+            </div>
+
+            <form onSubmit={handleGenerateAiQuestions} className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+              <input
+                type="text"
+                required
+                value={aiTopic}
+                onChange={(e) => setAiTopic(e.target.value)}
+                placeholder="Topik soal (mis. Pecahan Senilai)"
+                className="sm:col-span-2 rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs"
+              />
+              <select
+                value={aiDifficulty}
+                onChange={(e) => setAiDifficulty(e.target.value as 'mudah' | 'sedang' | 'sulit')}
+                className="rounded-lg border border-[#CBD5E1] px-2.5 py-1.5 text-xs bg-white"
+              >
+                <option value="mudah">Mudah</option>
+                <option value="sedang">Sedang</option>
+                <option value="sulit">Sulit</option>
+              </select>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={aiCount}
+                  onChange={(e) => setAiCount(Math.max(1, Math.min(5, Number(e.target.value) || 3)))}
+                  className="w-14 rounded-lg border border-[#CBD5E1] px-2 py-1.5 text-xs font-mono"
+                />
+                <button
+                  type="submit"
+                  disabled={aiLoading}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {aiLoading ? 'Menyusun...' : 'Buat Draf'}
+                </button>
+              </div>
+            </form>
+
+            {aiError && (
+              <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-800">
+                {aiError}
+              </div>
+            )}
+
+            {aiDrafts.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1">
+                {aiDrafts.map((d, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-3 space-y-1.5 text-xs"
+                  >
+                    <div className="font-bold text-[#0F172A]">
+                      {idx + 1}. {d.prompt}
+                    </div>
+                    <ul className="space-y-0.5 text-[#334155]">
+                      {(d.options || []).map((opt) => (
+                        <li
+                          key={opt.id}
+                          className={opt.id === d.correctOptionId ? 'font-bold text-emerald-700' : ''}
+                        >
+                          {opt.id}. {opt.text}
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="text-[11px] text-[#64748B]">
+                      Pembahasan: {d.explanation}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>

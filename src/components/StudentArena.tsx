@@ -16,11 +16,14 @@ import {
   History,
   KeyRound,
   Lock,
+  LogOut,
   Palette,
   Play,
   Sparkles,
+  Swords,
   Target,
   Trophy,
+  Users,
   X,
   Zap,
 } from 'lucide-react';
@@ -33,6 +36,7 @@ import {
 } from '../data/examSchedule';
 import { getShopItemById, resolveStudentAvatar3d } from '../data/shopCatalog';
 import { FRIDAY_MISSION_ID, getFridayDropStatus } from '../data/fridayDrop';
+import { getSundayEventStatus } from '../data/sundayEvent';
 import {
   SMP8_SUBJECTS,
   SUBJECTS,
@@ -41,11 +45,16 @@ import {
   isSmpGrade,
 } from '../data/subjects';
 import {
+  getCheckinCycleKeyWib,
+  getDynamicTitleById,
+} from '../data/engagementCatalog';
+import {
   ACADEMIC_GRADES,
   getBrandIdentityForGrade,
   getGradeById,
 } from '../data/worldConfig';
-import type { CmsStore } from '../types/platform';
+import { DEFAULT_SCHOOL_ID, SCHOOL_TENANTS, getSchoolById } from '../data/schools';
+import type { CmsStore, StudentEngagementState } from '../types/platform';
 import type {
   AddStudentResult,
   Avatar3DConfig,
@@ -62,11 +71,28 @@ import { evaluateAchievements } from '../utils/achievements';
 import { apiFetch } from '../utils/apiBase';
 import { fireNewBadgeConfetti, firePerfectScoreConfetti } from '../utils/celebration';
 import { isDeveloperStudent } from '../utils/developer';
-import { computeFairSubjectXpSummary, getLevelInfo } from '../utils/leveling';
+import {
+  computeFairSubjectXpSummary,
+  computeTotalFairArenaXp,
+  getLevelInfo,
+} from '../utils/leveling';
+import {
+  clearPhoneNotificationTag,
+  getNotificationPermissionState,
+  pushPhoneNotification,
+  requestPhoneNotificationPermission,
+  type PhoneNotificationPermission,
+} from '../utils/pushNotifications';
 import { evaluateQuests, getQuestHistory, hasSyncApologyCompensation } from '../utils/quests';
+import { computeWeakTopicPriorities } from '../utils/spacedRepetition';
 import { sfx } from '../utils/sound';
 import { AchievementBadges } from './AchievementBadges';
 import { CoinShopModal, type ShopModalMode, type ShopModalTab } from './CoinShopModal';
+import { EngagementHubModal } from './EngagementHubModal';
+import {
+  FeatureAnnouncementTicker,
+  type TickerTargetAction,
+} from './FeatureAnnouncementTicker';
 import { FinishedEventsSection } from './FinishedEventsSection';
 import { FridayDropMarquee } from './FridayDropMarquee';
 import {
@@ -79,7 +105,10 @@ import {
   type LobbyNavTab,
 } from './GameLobbyChrome';
 import { GameLobbyStage } from './GameLobbyStage';
+import { LiveRaidModal } from './LiveRaidModal';
 import { LoginPinPromptModal } from './LoginPinPromptModal';
+import { MabarDuelPromoModal } from './MabarDuelPromoModal';
+import { MiniGameHubModal, type MiniTab } from './MiniGameHubModal';
 import { OnboardingFlow } from './OnboardingFlow';
 import { RankShare3DModal } from './RankShare3DModal';
 import { RewardsGiftModal, type RewardCenterTab } from './RewardsGiftModal';
@@ -109,15 +138,36 @@ interface StudentArenaProps {
   onOpenAcademy?: (subjectId?: SubjectId) => void;
   onOpenParentPortal?: () => void;
   cmsStore?: CmsStore | null;
+  guestSession?: {
+    gradeId: GradeTierId;
+    earnedCoins: number;
+    sessionsCount: number;
+  } | null;
+  onStartGuestTrial?: (gradeId: GradeTierId) => void;
+  onExitGuestTrial?: () => void;
+  onUpdateGuestSession?: (
+    updater: (prev: {
+      gradeId: GradeTierId;
+      earnedCoins: number;
+      sessionsCount: number;
+    }) => {
+      gradeId: GradeTierId;
+      earnedCoins: number;
+      sessionsCount: number;
+    } | null,
+  ) => void;
   onToggleDarkMode: () => void;
   onAddStudent: (
     name: string,
     avatar3d?: Avatar3DConfig,
     confirmSync?: boolean,
     gradeId?: GradeTierId,
-    options?: { recoveryPin?: string; initialRecoveryPin?: string },
+    options?: { recoveryPin?: string; initialRecoveryPin?: string; joinCode?: string; loginOnly?: boolean },
   ) => Promise<AddStudentResult>;
   onStudentUpdated: (updated: StudentProfile) => void;
+  onLogoutStudent?: () => void;
+  loggedOutStudentName?: string | null;
+  onDismissLoggedOutNotice?: () => void;
   onStartSubject: (id: SubjectId) => void;
   onStartSundayEvent?: () => void;
   onStartFridayMission?: () => void;
@@ -148,9 +198,16 @@ export function StudentArena({
   onOpenAcademy,
   onOpenParentPortal,
   cmsStore,
+  guestSession = null,
+  onStartGuestTrial,
+  onExitGuestTrial,
+  onUpdateGuestSession,
   onToggleDarkMode,
   onAddStudent,
   onStudentUpdated,
+  onLogoutStudent,
+  loggedOutStudentName,
+  onDismissLoggedOutNotice,
   onStartSubject,
   onStartSundayEvent,
   onStartFridayMission,
@@ -165,6 +222,32 @@ export function StudentArena({
   const [questClaimError, setQuestClaimError] = useState<string | null>(null);
   const [showShopModal, setShowShopModal] = useState(false);
   const [showRewardsModal, setShowRewardsModal] = useState(false);
+  const [showMiniGameHub, setShowMiniGameHub] = useState(false);
+  const [miniGameInitialTab, setMiniGameInitialTab] = useState<MiniTab>('speed');
+  const [showLiveRaid, setShowLiveRaid] = useState(false);
+  const [showMabarPromoModal, setShowMabarPromoModal] = useState(false);
+  const [notifPermission, setNotifPermission] = useState<PhoneNotificationPermission>(() =>
+    getNotificationPermissionState(),
+  );
+  const [selectedSchoolId, setSelectedSchoolId] = useState<string>(() => {
+    if (selectedStudent?.schoolId) return selectedStudent.schoolId;
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('pintarverse_school_id') || DEFAULT_SCHOOL_ID;
+    }
+    return DEFAULT_SCHOOL_ID;
+  });
+  const [showEngagementHub, setShowEngagementHub] = useState(false);
+  const [engagementData, setEngagementData] = useState<StudentEngagementState | null>(null);
+  const [studentClasses, setStudentClasses] = useState<
+    Array<{
+      id: string;
+      name: string;
+      gradeId?: string;
+      schoolName?: string | null;
+      joinCode?: string;
+      studentCount?: number;
+    }>
+  >([]);
   const [shopInitialTab, setShopInitialTab] = useState<ShopModalTab>('hat_glasses');
   const [shopInitialMode, setShopInitialMode] = useState<ShopModalMode>('shop');
   const [rewardsInitialTab, setRewardsInitialTab] = useState<RewardCenterTab>('overview');
@@ -179,6 +262,20 @@ export function StudentArena({
   const [showPinPromptModal, setShowPinPromptModal] = useState(false);
   const [pinPromptCheckedId, setPinPromptCheckedId] = useState<string | null>(null);
   const [showWalkthrough, setShowWalkthrough] = useState<boolean>(false);
+  const [showLogoutConfirmModal, setShowLogoutConfirmModal] = useState<boolean>(false);
+
+  const handleRequestLogout = useCallback(() => {
+    if (!selectedStudent || !onLogoutStudent) return;
+    sfx.playTap();
+    setShowLogoutConfirmModal(true);
+  }, [selectedStudent, onLogoutStudent]);
+
+  const handleConfirmLogout = useCallback(() => {
+    sfx.playTap();
+    setShowLogoutConfirmModal(false);
+    setActiveTab('beranda');
+    onLogoutStudent?.();
+  }, [onLogoutStudent]);
 
   // Device capability check for WebGL 3D stage (falls back cleanly if WebGL unavailable)
   const canUseWebGL = useMemo(() => {
@@ -200,10 +297,142 @@ export function StudentArena({
     }
   };
 
+  const isGuestMode = !selectedStudent && Boolean(guestSession);
   const isDev = Boolean(selectedStudent?.isDeveloper || isDeveloperStudent(selectedStudent));
   const effectiveGradeId =
-    selectedStudent && !isDev ? selectedStudent.gradeId || 'sd-4' : activeGradeId;
+    selectedStudent && !isDev
+      ? selectedStudent.gradeId || 'sd-4'
+      : isGuestMode && guestSession?.gradeId
+        ? guestSession.gradeId
+        : activeGradeId;
   const isSmp = isSmpGrade(effectiveGradeId);
+  const isCoreSd4 = effectiveGradeId === 'sd-4';
+  const isCoreSmp8 = effectiveGradeId === 'smp-8';
+
+  const guestProfileProxy = useMemo<StudentProfile>(
+    () => ({
+      id: 'guest-trial',
+      name: 'Tamu',
+      gradeId: (effectiveGradeId as GradeTierId) || 'sd-4',
+      coins: guestSession?.earnedCoins || 0,
+      totalCoinsEarned: guestSession?.earnedCoins || 0,
+      totalXp: 0,
+      equippedFrame: 'frame_default',
+      unlockedItems: [],
+      clearedLevels: {},
+      createdAt: new Date().toISOString(),
+    }),
+    [effectiveGradeId, guestSession?.earnedCoins],
+  );
+
+  const persistEngagementLocally = useCallback(
+    (stuId: string, eng: StudentEngagementState | null) => {
+      if (typeof window === 'undefined' || !stuId || !eng) return;
+      try {
+        localStorage.setItem(`pintarverse_engagement_v1_${stuId}`, JSON.stringify(eng));
+      } catch {
+        // ignore storage quota errors
+      }
+    },
+    [],
+  );
+
+  const refreshEngagementAndClasses = useCallback(async () => {
+    if (!selectedStudent?.id) {
+      setEngagementData(null);
+      setStudentClasses([]);
+      return;
+    }
+
+    const stuId = selectedStudent.id;
+    let cachedEng: StudentEngagementState | null = null;
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = localStorage.getItem(`pintarverse_engagement_v1_${stuId}`);
+        if (raw) {
+          cachedEng = JSON.parse(raw) as StudentEngagementState;
+          setEngagementData(cachedEng);
+        }
+      } catch {
+        cachedEng = null;
+      }
+    }
+
+    try {
+      const [engRes, clsRes] = await Promise.all([
+        apiFetch(`/api/students/${encodeURIComponent(stuId)}/engagement`, { cache: 'no-store' }),
+        apiFetch(`/api/students/${encodeURIComponent(stuId)}/classes`, { cache: 'no-store' }),
+      ]);
+      if (engRes.ok) {
+        const engJson = await engRes.json().catch(() => null);
+        if (engJson?.engagement) {
+          let resolvedEng = engJson.engagement as StudentEngagementState;
+          const cycleNow = getCheckinCycleKeyWib();
+          const localAhead = Boolean(
+            cachedEng &&
+              ((cachedEng.lastCheckinDate === cycleNow && resolvedEng.lastCheckinDate !== cycleNow) ||
+                (cachedEng.streakDays || 0) > (resolvedEng.streakDays || 0) ||
+                (cachedEng.highestRaidBossLevel || 0) > (resolvedEng.highestRaidBossLevel || 0) ||
+                (cachedEng.raidClears || 0) > (resolvedEng.raidClears || 0)),
+          );
+          if (localAhead && cachedEng && studentLockToken) {
+            const syncRes = await apiFetch(
+              `/api/students/${encodeURIComponent(stuId)}/engagement/sync-backup`,
+              {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-student-token': studentLockToken,
+                },
+                body: JSON.stringify({ engagement: cachedEng }),
+              },
+            ).catch(() => null);
+            if (syncRes && syncRes.ok) {
+              const syncJson = await syncRes.json().catch(() => null);
+              if (syncJson?.engagement) {
+                resolvedEng = syncJson.engagement as StudentEngagementState;
+              }
+              if (syncJson?.student) {
+                onStudentUpdated(syncJson.student as StudentProfile);
+              }
+            }
+          }
+          setEngagementData(resolvedEng);
+          persistEngagementLocally(stuId, resolvedEng);
+        }
+      }
+      if (clsRes.ok) {
+        const clsJson = await clsRes.json().catch(() => null);
+        if (Array.isArray(clsJson?.classes)) setStudentClasses(clsJson.classes);
+      }
+    } catch {
+      // keep cached local engagement state when offline
+    }
+  }, [selectedStudent?.id, studentLockToken, onStudentUpdated, persistEngagementLocally]);
+
+  useEffect(() => {
+    void refreshEngagementAndClasses();
+  }, [refreshEngagementAndClasses]);
+
+  useEffect(() => {
+    if (selectedStudent?.id && engagementData) {
+      persistEngagementLocally(selectedStudent.id, engagementData);
+    }
+  }, [selectedStudent?.id, engagementData, persistEngagementLocally]);
+
+  useEffect(() => {
+    if (selectedStudent?.schoolId) {
+      setSelectedSchoolId(selectedStudent.schoolId);
+    }
+  }, [selectedStudent?.id, selectedStudent?.schoolId]);
+
+  const equippedTitleMeta = useMemo(
+    () =>
+      engagementData?.equippedTitle
+        ? getDynamicTitleById(engagementData.equippedTitle)
+        : undefined,
+    [engagementData?.equippedTitle],
+  );
 
   const enforceSchedule = isDev ? false : parentConfig.enforceSchedule !== false;
   const todayIso = useMemo(() => getTodayJakartaIso(), []);
@@ -225,14 +454,19 @@ export function StudentArena({
     [selectedStudent, results],
   );
 
+  const completedTopicsCount = learningProgress?.completedTopics?.length || 0;
+
   const fairStudentXp = useMemo(
     () =>
       selectedStudent
-        ? studentOnlyResults.length > 0
-          ? computeFairSubjectXpSummary(studentOnlyResults).totalFairXp
+        ? studentOnlyResults.length > 0 || engagementData || completedTopicsCount > 0
+          ? Math.max(
+              computeTotalFairArenaXp(studentOnlyResults, engagementData, completedTopicsCount),
+              selectedStudent.totalXp || 0,
+            )
           : selectedStudent.totalXp || 0
         : 0,
-    [selectedStudent, studentOnlyResults],
+    [selectedStudent, studentOnlyResults, engagementData, completedTopicsCount],
   );
   const studentLevelInfo = useMemo(
     () => getLevelInfo(fairStudentXp, effectiveGradeId),
@@ -388,9 +622,16 @@ export function StudentArena({
   const allAchievementBadges = useMemo(
     () =>
       selectedStudent
-        ? evaluateAchievements(studentOnlyResults, parentConfig.targetScore, selectedStudent)
+        ? evaluateAchievements(
+            studentOnlyResults,
+            parentConfig.targetScore,
+            selectedStudent,
+            null,
+            engagementData,
+            completedTopicsCount,
+          )
         : evaluateAchievements([], parentConfig.targetScore),
-    [selectedStudent, studentOnlyResults, parentConfig.targetScore],
+    [selectedStudent, studentOnlyResults, parentConfig.targetScore, engagementData, completedTopicsCount],
   );
   const earnedMedalCount = useMemo(
     () => allAchievementBadges.filter((b) => b.earned).length,
@@ -491,11 +732,12 @@ export function StudentArena({
     }
   }, [selectedStudent, isDev, hasApologyComp, isFirstMissionMandatory]);
 
-  // Prompt returning students once per session to create or update their personal Login PIN
+  // Prompt students who have NOT created a Login PIN yet (never nag students who already have a PIN)
   useEffect(() => {
     if (
       !selectedStudent ||
       isDev ||
+      selectedStudent.hasRecoveryPin ||
       isFirstMissionMandatory ||
       isSundayPromoOpen ||
       showWalkthrough ||
@@ -541,16 +783,17 @@ export function StudentArena({
     pinPromptCheckedId,
   ]);
 
-  const handleDismissPinPrompt = () => {
+  const handleDismissPinPrompt = useCallback(() => {
     if (selectedStudent) {
       try {
         sessionStorage.setItem(`arena_sukma_pin_prompt_seen_${selectedStudent.id}`, '1');
       } catch {
         // ignore
       }
+      setPinPromptCheckedId(selectedStudent.id);
     }
     setShowPinPromptModal(false);
-  };
+  }, [selectedStudent]);
 
   const dismissApologyModal = (openShopAfter: boolean = false) => {
     if (selectedStudent) {
@@ -702,7 +945,7 @@ export function StudentArena({
 
   const scheduleStatusMap = useMemo(() => {
     const map = new Map<SubjectId, SubjectScheduleStatus>();
-    if (isSmp) {
+    if (isCoreSmp8) {
       SMP8_SUBJECTS.forEach((subj, idx) => {
         const prevSubj = idx > 0 ? SMP8_SUBJECTS[idx - 1] : null;
         const prevBest = prevSubj ? studentBestBySubject.get(prevSubj.id)?.score ?? 0 : 100;
@@ -729,17 +972,40 @@ export function StudentArena({
       return map;
     }
 
-    for (const subj of SUBJECTS) {
-      map.set(
-        subj.id,
-        getSubjectScheduleStatus(subj.id, completedSubjects, enforceSchedule, todayIso),
-      );
+    if (isCoreSd4) {
+      for (const subj of SUBJECTS) {
+        map.set(
+          subj.id,
+          getSubjectScheduleStatus(subj.id, completedSubjects, enforceSchedule, todayIso),
+        );
+      }
+      return map;
     }
+
+    gradeSubjects.forEach((subj, idx) => {
+      const isCompleted = completedSubjects.has(subj.id);
+      map.set(subj.id, {
+        subjectId: subj.id,
+        scheduleDay: {
+          dayIndex: idx,
+          examDate: todayIso,
+          unlockDate: todayIso,
+          dayLabel: `Latihan ${activeGrade.shortLabel}`,
+          shortDateLabel: 'Terbuka',
+          subjects: [subj.id],
+        },
+        isDateUnlocked: true,
+        missingPrereqs: [],
+        isUnlocked: true,
+        isCompleted,
+        statusKind: isCompleted ? 'completed' : 'ready',
+      });
+    });
     return map;
-  }, [isSmp, isDev, studentBestBySubject, completedSubjects, enforceSchedule, todayIso]);
+  }, [isCoreSmp8, isCoreSd4, isDev, studentBestBySubject, completedSubjects, enforceSchedule, todayIso, gradeSubjects, activeGrade.shortLabel]);
 
   const nextReadySubject = useMemo(() => {
-    if (isSmp) {
+    if (isCoreSmp8) {
       for (const s of SMP8_SUBJECTS) {
         const st = scheduleStatusMap.get(s.id);
         if (st && st.isUnlocked && !st.isCompleted) return s;
@@ -751,24 +1017,32 @@ export function StudentArena({
       return SMP8_SUBJECTS[0];
     }
 
-    for (const day of EXAM_SCHEDULE) {
-      for (const sid of day.subjects) {
-        const st = scheduleStatusMap.get(sid);
-        if (st && st.isUnlocked && !st.isCompleted) {
-          return getSubjectById(sid) || SUBJECTS[0];
+    if (isCoreSd4) {
+      for (const day of EXAM_SCHEDULE) {
+        for (const sid of day.subjects) {
+          const st = scheduleStatusMap.get(sid);
+          if (st && st.isUnlocked && !st.isCompleted) {
+            return getSubjectById(sid, effectiveGradeId) || SUBJECTS[0];
+          }
         }
       }
-    }
-    for (const day of EXAM_SCHEDULE) {
-      for (const sid of day.subjects) {
-        const st = scheduleStatusMap.get(sid);
-        if (st && st.isUnlocked) {
-          return getSubjectById(sid) || SUBJECTS[0];
+      for (const day of EXAM_SCHEDULE) {
+        for (const sid of day.subjects) {
+          const st = scheduleStatusMap.get(sid);
+          if (st && st.isUnlocked) {
+            return getSubjectById(sid, effectiveGradeId) || SUBJECTS[0];
+          }
         }
       }
+      return SUBJECTS[0];
     }
-    return SUBJECTS[0];
-  }, [isSmp, scheduleStatusMap]);
+
+    for (const s of gradeSubjects) {
+      const st = scheduleStatusMap.get(s.id);
+      if (st && st.isUnlocked && !st.isCompleted) return s;
+    }
+    return gradeSubjects[0] || SUBJECTS[0];
+  }, [isCoreSmp8, isCoreSd4, scheduleStatusMap, gradeSubjects, effectiveGradeId]);
 
   const openShopAt = (tab: ShopModalTab = 'hat_glasses', mode: ShopModalMode = 'shop') => {
     setShopInitialTab(tab);
@@ -809,28 +1083,28 @@ export function StudentArena({
   };
 
   const handleAttemptSubject = (subjId: SubjectId) => {
-    if (!selectedStudent) {
+    if (!selectedStudent && !isGuestMode) {
       sfx.playWrong();
-      setLockedNotice('Masukkan atau pilih namamu dulu di Lobby untuk mulai bermain!');
+      setLockedNotice('Masukkan nama atau pilih Mode Coba Gratis di atas untuk mulai bermain!');
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
     const status = scheduleStatusMap.get(subjId);
-    if (!isDev && status && !status.isUnlocked) {
+    if (!isDev && !isGuestMode && status && !status.isUnlocked) {
       sfx.playWrong();
       if (status.missingPrereqs.length > 0) {
         const reqNames = status.missingPrereqs
           .slice(0, 3)
-          .map((id) => getSubjectById(id)?.shortTitle || id)
+          .map((id) => getSubjectById(id, effectiveGradeId)?.shortTitle || id)
           .join(', ');
         setLockedNotice(
           isSmp
-            ? `Selesaikan dulu ${reqNames} (minimal nilai 60) supaya ${getSubjectById(subjId)?.shortTitle} terbuka!`
-            : `Selesaikan dulu jadwal sebelumnya (${reqNames}) supaya ${getSubjectById(subjId)?.shortTitle} terbuka!`,
+            ? `Selesaikan dulu ${reqNames} (minimal nilai 60) supaya ${getSubjectById(subjId, effectiveGradeId)?.shortTitle} terbuka!`
+            : `Selesaikan dulu jadwal sebelumnya (${reqNames}) supaya ${getSubjectById(subjId, effectiveGradeId)?.shortTitle} terbuka!`,
         );
-      } else {
+      } else if (status) {
         setLockedNotice(
-          `${getSubjectById(subjId)?.shortTitle} dijadwalkan untuk ${status.scheduleDay.dayLabel} dan terbuka mulai ${formatShortIndoDate(status.scheduleDay.unlockDate)}.`,
+          `${getSubjectById(subjId, effectiveGradeId)?.shortTitle} dijadwalkan untuk ${status.scheduleDay.dayLabel} dan terbuka mulai ${formatShortIndoDate(status.scheduleDay.unlockDate)}.`,
         );
       }
       return;
@@ -854,7 +1128,7 @@ export function StudentArena({
         setLockedNotice(
           isSmp
             ? 'Selesaikan tugas pertamamu di Level 1 terlebih dahulu untuk membuka Pusat Konsep Sains!'
-            : 'Selesaikan tugas pertamamu di Level 1 terlebih dahulu untuk membuka SUKMA Academy!',
+            : 'Selesaikan tugas pertamamu di Level 1 terlebih dahulu untuk membuka PintarVerse Academy!',
         );
         return;
       }
@@ -941,9 +1215,210 @@ export function StudentArena({
     ? `${fairStudentXp.toLocaleString('id-ID')} / ${studentLevelInfo.nextLevel.minXp.toLocaleString('id-ID')} XP`
     : studentLevelInfo.bankedOverflowXp > 0
       ? `${fairStudentXp.toLocaleString('id-ID')} XP (+${studentLevelInfo.bankedOverflowXp.toLocaleString('id-ID')} ditahan)`
-      : `${fairStudentXp.toLocaleString('id-ID')} XP (Lv.15)`;
+      : `${fairStudentXp.toLocaleString('id-ID')} XP (Lv.${studentLevelInfo.level})`;
 
+  const currentCheckinCycleKey = getCheckinCycleKeyWib();
+  const hasCheckedInCurrentCycle = Boolean(
+    engagementData?.lastCheckinDate === currentCheckinCycleKey,
+  );
   const fridayStatus = useMemo(() => getFridayDropStatus(), []);
+  const sundayStatus = useMemo(() => getSundayEventStatus(), []);
+
+  const openMiniGameAt = useCallback((tab: MiniTab = 'speed') => {
+    setMiniGameInitialTab(tab);
+    setShowMiniGameHub(true);
+  }, []);
+
+  const handleRequestPhoneNotifications = useCallback(async () => {
+    const perm = await requestPhoneNotificationPermission();
+    setNotifPermission(perm);
+    if (perm === 'granted') {
+      void pushPhoneNotification({
+        tag: 'pintarverse-welcome-push',
+        title: 'Notifikasi HP PintarVerse Aktif!',
+        body: 'Kamu akan menerima info Check-in, Raid Boss baru, Event, Misi Harian & Mabar 1v1!',
+        url: '/',
+      });
+    }
+  }, []);
+
+  // Push mobile notifications when permission granted — strictly enforcing PIN rule
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (selectedStudent?.hasRecoveryPin) {
+      void clearPhoneNotificationTag('pintarverse-pin-reminder');
+    }
+
+    if (notifPermission !== 'granted') return;
+
+    // 1. Missing PIN push: ONLY send for accounts WITHOUT a PIN (never for accounts with PIN!)
+    if (selectedStudent && !isDev && !selectedStudent.hasRecoveryPin) {
+      void pushPhoneNotification({
+        tag: 'pintarverse-pin-reminder',
+        title: `Buat PIN Login Sekarang (${selectedStudent.name})`,
+        body: 'Akunmu belum punya PIN 4-6 digit. Amankan progresmu sekarang agar tidak hilang!',
+        url: '/?action=create-pin',
+        dedupeKey: `pin:${selectedStudent.id}:${currentCheckinCycleKey}`,
+        requireInteraction: true,
+      });
+    }
+
+    if (!selectedStudent || isDev) return;
+
+    // 2. Daily Check-In reminder (reset 07:00 WIB)
+    if (engagementData && engagementData.lastCheckinDate !== currentCheckinCycleKey) {
+      void pushPhoneNotification({
+        tag: 'pintarverse-daily-checkin',
+        title: 'Check-In Harian Dibuka (Reset 07:00 WIB)!',
+        body: `Ambil hadiah koin & jaga Streak ${engagementData.streakDays || 0} hari sekarang!`,
+        url: '/?action=checkin',
+        dedupeKey: `checkin:${selectedStudent.id}:${currentCheckinCycleKey}`,
+      });
+    }
+
+    // 3. New / Escalating Raid Boss notification
+    const nextBossLevel = Math.max(1, (engagementData?.highestRaidBossLevel || 0) + 1);
+    void pushPhoneNotification({
+      tag: 'pintarverse-raid-boss',
+      title: `Co-Op Raid Boss Lv.${nextBossLevel} Menantimu!`,
+      body: 'Soal & tantangan baru tiap sesi! Kalahkan Boss sekarang & naik level.',
+      url: '/?action=raid',
+      dedupeKey: `raid:${selectedStudent.id}:${currentCheckinCycleKey}:${nextBossLevel}`,
+    });
+
+    // 4. Event update notification
+    if (sundayStatus.isActive || fridayStatus.isActive) {
+      void pushPhoneNotification({
+        tag: 'pintarverse-active-event',
+        title: sundayStatus.isActive
+          ? 'Event Minggu Berkah Koin Sedang Aktif!'
+          : 'Mystery Drop Jum’at Sedang Dibuka!',
+        body: 'Mainkan event spesial hari ini sebelum ditutup & panen hadiah koin!',
+        url: '/?action=events',
+        dedupeKey: `event:${selectedStudent.id}:${todayIso}`,
+      });
+    }
+
+    // 5. Daily Mission reminder
+    const hasPendingQuests = quests.some((q) => !q.claimed);
+    if (hasPendingQuests) {
+      void pushPhoneNotification({
+        tag: 'pintarverse-daily-missions',
+        title: 'Pengingat Misi Harian PintarVerse',
+        body: 'Ada misi harian menunggu! Selesaikan untuk tambah Koin & XP Level.',
+        url: '/?action=missions',
+        dedupeKey: `missions:${selectedStudent.id}:${currentCheckinCycleKey}`,
+      });
+    }
+
+    // 6. 1v1 Mabar Duel promo notification
+    void pushPhoneNotification({
+      tag: 'pintarverse-mabar-duel',
+      title: 'Tantangan Duel 1v1 Mabar Bareng Teman!',
+      body: 'Buat Kode Room atau lawan Bot Kiko sekarang — menang dapat +35 Koin & Badge!',
+      url: '/?action=duel',
+      dedupeKey: `duel:${selectedStudent.id}:${currentCheckinCycleKey}`,
+    });
+  }, [
+    notifPermission,
+    selectedStudent,
+    isDev,
+    engagementData,
+    currentCheckinCycleKey,
+    sundayStatus.isActive,
+    fridayStatus.isActive,
+    todayIso,
+    quests,
+  ]);
+
+  // Handle /?action=... notification deep links
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const action = params.get('action');
+    if (!action) return;
+
+    if (action === 'create-pin' && selectedStudent && !selectedStudent.hasRecoveryPin) {
+      setShowPinPromptModal(true);
+    } else if (action === 'checkin' && selectedStudent) {
+      setShowEngagementHub(true);
+    } else if (action === 'raid') {
+      setShowLiveRaid(true);
+    } else if (action === 'duel') {
+      openMiniGameAt('duel');
+    } else if (action === 'missions') {
+      setActiveTab('beranda');
+      setHomeHubTab('misi');
+    } else if (action === 'events') {
+      setActiveTab('beranda');
+      setHomeHubTab('event-aktif');
+    }
+
+    params.delete('action');
+    const nextSearch = params.toString();
+    const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+    window.history.replaceState({}, '', cleanUrl);
+  }, [selectedStudent, openMiniGameAt]);
+
+  // Show celebratory 1v1 Mabar Duel popup once per cycle when no other onboarding/promo popup is blocking
+  useEffect(() => {
+    if (
+      !selectedStudent ||
+      isDev ||
+      isFirstMissionMandatory ||
+      isSundayPromoOpen ||
+      showWalkthrough ||
+      showApologyModal ||
+      showPinPromptModal
+    ) {
+      return;
+    }
+    const seenKey = `pintarverse_mabar_promo_seen_${selectedStudent.id}_${currentCheckinCycleKey}`;
+    try {
+      if (localStorage.getItem(seenKey) === '1' || sessionStorage.getItem(seenKey) === '1') {
+        return;
+      }
+    } catch {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      try {
+        sessionStorage.setItem(seenKey, '1');
+      } catch {
+        // ignore
+      }
+      setShowMabarPromoModal(true);
+    }, 1100);
+    return () => window.clearTimeout(timer);
+  }, [
+    selectedStudent,
+    isDev,
+    isFirstMissionMandatory,
+    isSundayPromoOpen,
+    showWalkthrough,
+    showApologyModal,
+    showPinPromptModal,
+    currentCheckinCycleKey,
+  ]);
+
+  const handleTickerAction = useCallback(
+    (action: TickerTargetAction) => {
+      if (action === 'duel') {
+        openMiniGameAt('duel');
+      } else if (action === 'raid') {
+        setShowLiveRaid(true);
+      } else if (action === 'checkin') {
+        if (selectedStudent) setShowEngagementHub(true);
+      } else if (action === 'badges') {
+        openRewardsAt('badges');
+      } else if (action === 'create-pin') {
+        if (selectedStudent && !selectedStudent.hasRecoveryPin) {
+          setShowPinPromptModal(true);
+        }
+      }
+    },
+    [selectedStudent, openMiniGameAt],
+  );
   const fridayUnlockedAlready = Boolean(
     selectedStudent &&
       fridayStatus.featuredItem &&
@@ -960,13 +1435,15 @@ export function StudentArena({
     [studentOnlyResults, fridayStatus.todayIso],
   );
 
-  const umumCount = SUBJECTS.filter((s) => s.category === 'umum').length;
-  const paiMulokCount = SUBJECTS.filter((s) => s.category === 'pai-mulok').length;
-  const visibleSubjects = isSmp
+  const umumCount = gradeSubjects.filter((s) => s.category !== 'pai-mulok').length;
+  const paiMulokCount = gradeSubjects.filter((s) => s.category === 'pai-mulok').length;
+  const visibleSubjects = isCoreSmp8
     ? SMP8_SUBJECTS
-    : categoryFilter === 'semua'
-      ? SUBJECTS
-      : SUBJECTS.filter((s) => s.category === categoryFilter);
+    : isCoreSd4
+      ? categoryFilter === 'semua'
+        ? SUBJECTS
+        : SUBJECTS.filter((s) => s.category === categoryFilter)
+      : gradeSubjects;
 
   const renderExamAndSubjectsSection = (includeEventBanner: boolean = true, conciseSchedule: boolean = false) => {
     const displayedScheduleDays =
@@ -996,7 +1473,7 @@ export function StudentArena({
       )}
 
       {/* ==================== JADWAL / PETA MISI BERURUTAN ==================== */}
-      {!isSmp ? (
+      {isCoreSd4 ? (
         <section id="jadwal-ujian" className="space-y-4 scroll-mt-20">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
             <div>
@@ -1161,7 +1638,7 @@ export function StudentArena({
             })}
           </div>
         </section>
-      ) : (
+      ) : isCoreSmp8 ? (
         <section id="jadwal-ujian" className="rounded-3xl border-2 border-cyan-200 bg-gradient-to-br from-slate-900 via-indigo-950 to-cyan-950 p-5 sm:p-6 text-white shadow-md space-y-3 scroll-mt-20">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
@@ -1189,6 +1666,23 @@ export function StudentArena({
             </button>
           </div>
         </section>
+      ) : (
+        <section id="jadwal-ujian" className="rounded-3xl border-2 border-sky-200 bg-white p-5 sm:p-6 shadow-xs space-y-2 scroll-mt-20">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-sky-50 border border-sky-200 px-2.5 py-1 text-[11px] font-bold text-sky-700">
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>MODUL PUBLIK TERBUKA · {activeGrade.label.toUpperCase()}</span>
+              </span>
+              <h2 className="mt-1.5 font-display text-lg sm:text-xl font-bold text-[#263858]">
+                Semua Paket Mapel {activeGrade.shortLabel} Siap Dimainkan Kapan Saja
+              </h2>
+              <p className="text-xs text-slate-600">
+                Pilih mata pelajaran di bawah ini atau masuk ke Hub Mini Game untuk latihan cepat!
+              </p>
+            </div>
+          </div>
+        </section>
       )}
 
       {/* ==================== SUBJECT / MODULE CARDS ==================== */}
@@ -1196,18 +1690,18 @@ export function StudentArena({
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
             <h2 className="font-display text-2xl font-bold text-[#263858]">
-              {isSmp
+              {isCoreSmp8
                 ? `4 Modul OSN IPA SMP (${activeGrade.shortLabel})`
-                : `Semua ${SUBJECTS.length} Mata Pelajaran (${activeGrade.shortLabel})`}
+                : `Semua ${visibleSubjects.length} Mata Pelajaran (${activeGrade.shortLabel})`}
             </h2>
             <p className="mt-1 text-sm text-slate-600">
-              {isSmp
+              {isCoreSmp8
                 ? 'Setiap modul berisi 10 soal OSN IPA interaktif + Video Pembahasan 3D otomatis setelah menjawab!'
                 : 'Ketuk mata pelajaran yang sudah terbuka untuk menaklukkan Pos 1 sampai Bos Akhir!'}
             </p>
           </div>
 
-          {!isSmp && (
+          {isCoreSd4 && (
             <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/75 rounded-xl w-fit shrink-0">
               <button
                 type="button"
@@ -1613,6 +2107,8 @@ export function StudentArena({
           results={studentOnlyResults}
           targetScore={parentConfig.targetScore}
           student={selectedStudent}
+          engagement={engagementData}
+          completedTopicsCount={completedTopicsCount}
         />
       ) : (
         <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center space-y-2">
@@ -1664,25 +2160,49 @@ export function StudentArena({
             gameLevel={studentLevelInfo.level}
             xpInLevelText={xpInLevelText}
             xpProgressPct={studentLevelInfo.progressPct}
-            displayCoins={displayCoins}
+            displayCoins={selectedStudent ? displayCoins : guestSession?.earnedCoins || 0}
             coinGainDelta={coinGainDelta}
             fairTotalXp={fairStudentXp}
             isDarkMode={isDarkMode}
             onToggleDarkMode={onToggleDarkMode}
             onChangeGradeId={onChangeGradeId}
-            onOpenShop={() => openShopAt('hat_glasses', 'shop')}
+            onOpenShop={() => (selectedStudent ? openShopAt('hat_glasses', 'shop') : onExitGuestTrial?.())}
             onOpenAchievements={() => openRewardsAt('badges')}
-            onOpenProfile={() => handleSidebarOrDockNav('profil')}
+            onOpenProfile={() => (selectedStudent ? handleSidebarOrDockNav('profil') : onExitGuestTrial?.())}
             onOpenWalkthrough={() => setShowWalkthrough(true)}
             onOpenParentPortal={onOpenParentPortal}
             onOpenSundayEvent={() => onStartSundayEvent?.()}
+            onOpenEngagement={selectedStudent ? () => setShowEngagementHub(true) : undefined}
+            onLogoutStudent={selectedStudent && onLogoutStudent ? handleRequestLogout : undefined}
+            streakDays={engagementData?.streakDays || 0}
+            hasCheckedInCurrentCycle={hasCheckedInCurrentCycle}
+            highestRaidBossLevel={engagementData?.highestRaidBossLevel || 0}
+            notificationPermission={notifPermission}
+            onRequestPhoneNotifications={handleRequestPhoneNotifications}
+            onOpenCreatePin={() => {
+              if (selectedStudent && !selectedStudent.hasRecoveryPin) {
+                setShowPinPromptModal(true);
+              }
+            }}
+            onOpenLiveRaid={() => setShowLiveRaid(true)}
+            onOpenMabarDuel={() => openMiniGameAt('duel')}
+            onOpenMissions={() => {
+              setActiveTab('beranda');
+              setHomeHubTab('misi');
+            }}
+            equippedTitleLabel={equippedTitleMeta?.label}
+            guestMode={isGuestMode}
             quests={quests}
             parentConfig={parentConfig}
           />
 
           {/* Body: Left Sidebar + Inner Arena Stage */}
           <div className="flex flex-col lg:flex-row min-h-[540px]">
-            <GameLeftSidebar activeTab={activeTab} onSelectTab={handleSidebarOrDockNav} />
+            <GameLeftSidebar
+              activeTab={activeTab}
+              onSelectTab={handleSidebarOrDockNav}
+              onLogoutStudent={selectedStudent && onLogoutStudent ? handleRequestLogout : undefined}
+            />
 
             <main className="flex-1 min-w-0 bg-[#EEF6FF]/95 dark:bg-slate-950/95 p-3 sm:p-5 lg:p-6 space-y-5">
               {/* Developer-only Switcher & Quick Bypass Bar (Hidden from all students) */}
@@ -1778,6 +2298,18 @@ export function StudentArena({
                 )}
               </div>
 
+              {/* Running Text Feature Update Ticker */}
+              {!isFirstMissionMandatory && (
+                <FeatureAnnouncementTicker
+                  showPinReminder={Boolean(
+                    selectedStudent && !isDev && !selectedStudent.hasRecoveryPin,
+                  )}
+                  highestRaidBossLevel={engagementData?.highestRaidBossLevel || 0}
+                  streakDays={engagementData?.streakDays || 0}
+                  onAction={handleTickerAction}
+                />
+              )}
+
               {/* Compact PIN Reminder Banner if student has not configured Login PIN */}
               {selectedStudent && !isDev && !isFirstMissionMandatory && !selectedStudent.hasRecoveryPin && (
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-2xl border border-sky-300 bg-sky-50/90 px-4 py-2.5 text-xs text-slate-800 shadow-xs">
@@ -1872,20 +2404,55 @@ export function StudentArena({
                 </div>
               )}
 
+              {isGuestMode && guestSession && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-2xl border-2 border-emerald-300 bg-gradient-to-r from-emerald-50 via-white to-sky-50 px-4 py-3 text-xs text-slate-800 shadow-xs">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white">
+                      <Sparkles className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <span className="font-bold text-emerald-800">Mode Coba Gratis (Tamu · {activeGrade.label}): </span>
+                      <span>
+                        Kamu sudah mengumpulkan{' '}
+                        <strong className="font-mono text-amber-700">
+                          {guestSession.earnedCoins.toLocaleString('id-ID')} Koin sementara
+                        </strong>{' '}
+                        ({guestSession.sessionsCount} sesi).
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.playTap();
+                      onExitGuestTrial?.();
+                    }}
+                    className="min-h-[38px] rounded-xl bg-[#2787F5] hover:bg-[#1554B8] px-3.5 py-1.5 font-display text-xs font-bold text-white whitespace-nowrap transition shrink-0"
+                  >
+                    Simpan Progres &amp; Buat Akun (PIN)
+                  </button>
+                </div>
+              )}
+
               {/* Primary Onboarding or Active Game Lobby Content */}
               <section id="profil-pemain" className="scroll-mt-20">
-                {!selectedStudent || isFirstMissionMandatory ? (
-                  <OnboardingFlow
-                    selectedStudent={selectedStudent}
-                    isFirstMissionMandatory={isFirstMissionMandatory}
-                    nextReadySubject={nextReadySubject}
-                    completedTopics={learningProgress?.completedTopics || []}
-                    onCompleteTopic={onCompleteTopic}
-                    onAddStudent={onAddStudent}
-                    onStartFirstMission={() => onStartSubject(nextReadySubject.id)}
-                    onOpenInteractiveTour={() => setShowWalkthrough(true)}
-                  />
-                ) : activeTab === 'profil' ? (
+                {(!selectedStudent && !isGuestMode) || isFirstMissionMandatory ? (
+                    <OnboardingFlow
+                      selectedStudent={selectedStudent}
+                      isFirstMissionMandatory={isFirstMissionMandatory}
+                      nextReadySubject={nextReadySubject}
+                      completedTopics={learningProgress?.completedTopics || []}
+                      guestTrialSummary={guestSession}
+                      loggedOutStudentName={loggedOutStudentName}
+                      onDismissLoggedOutNotice={onDismissLoggedOutNotice}
+                      onStartGuestTrial={onStartGuestTrial}
+                      onCompleteTopic={onCompleteTopic}
+                      onAddStudent={onAddStudent}
+                      onStartFirstMission={() => onStartSubject(nextReadySubject.id)}
+                      onOpenInteractiveTour={() => setShowWalkthrough(true)}
+                      onOpenParentPortal={onOpenParentPortal}
+                    />
+                ) : activeTab === 'profil' && selectedStudent ? (
                   <div className="space-y-4">
                     <div className="flex items-center justify-between gap-2">
                       <button
@@ -1914,7 +2481,20 @@ export function StudentArena({
                       displayCoins={displayCoins}
                       coinGainDelta={coinGainDelta}
                       currentRankEntry={currentStudentRankEntry}
-                      showSingleWebGL={canUseWebGL && !showShopModal && !showRewardsModal && !shareRankEntry}
+                      engagement={engagementData}
+                      completedTopicsCount={completedTopicsCount}
+                      studentClasses={studentClasses}
+                      onOpenEngagement={() => setShowEngagementHub(true)}
+                      onRefreshClasses={refreshEngagementAndClasses}
+                      showSingleWebGL={
+                        canUseWebGL &&
+                        !showShopModal &&
+                        !showRewardsModal &&
+                        !showMiniGameHub &&
+                        !showEngagementHub &&
+                        !shareRankEntry &&
+                        !showLogoutConfirmModal
+                      }
                       onStudentUpdated={onStudentUpdated}
                       onShareRank={(entry) => setShareRankEntry(entry)}
                       onEquipEmote={handleEquipProfileEmote}
@@ -1923,6 +2503,7 @@ export function StudentArena({
                       onOpenStudio={(tab) => openShopAt(tab || 'hat_glasses', 'studio')}
                       onOpenRewardCenter={() => openRewardsAt('badges')}
                       onOpenSundayEvent={onStartSundayEvent}
+                      onLogoutStudent={onLogoutStudent ? handleRequestLogout : undefined}
                     />
                   </div>
                 ) : activeTab === 'ujian' ? (
@@ -1966,41 +2547,220 @@ export function StudentArena({
                     {renderCollectionSection()}
                   </div>
                 ) : (
-                  <GameLobbyStage
-                    student={selectedStudent}
-                    activeGrade={activeGrade}
-                    gameLevel={studentLevelInfo.level}
-                    xpInLevelText={xpInLevelText}
-                    xpProgressPct={studentLevelInfo.progressPct}
-                    displayCoins={displayCoins}
-                    fairTotalXp={fairStudentXp}
-                    emote={activeEmote}
-                    unlockedEmotes={unlockedEmotes}
-                    currentRankEntry={currentStudentRankEntry}
-                    nextReadySubject={nextReadySubject}
-                    nextReadyStatus={scheduleStatusMap.get(nextReadySubject.id)}
-                    quests={quests}
-                    claimingQuestId={claimingQuestId}
-                    completedSubjectCount={completedCountInGrade}
-                    totalSubjectCount={gradeSubjects.length}
-                    earnedMedalCount={earnedMedalCount}
-                    totalMedalCount={allAchievementBadges.length}
-                    showSingleWebGL={canUseWebGL && !showShopModal && !showRewardsModal && !shareRankEntry}
-                    onEmoteChange={handleEquipProfileEmote}
-                    onOpenWorld3D={() => onOpenWorld3D?.()}
-                    onStartSubject={handleAttemptSubject}
-                    onClaimQuest={handleClaimQuestWithBusy}
-                    onViewAllQuests={() => focusHomeHubTab('misi')}
-                    onViewProgressDetail={() => setActiveTab('profil')}
+                  <div className="space-y-4">
+                    {/* PintarVerse Bento Learning HUD: Multi-Sekolah, Misi Penyelamatan & Live Raid */}
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                      {/* 1. Kampus / Sekolah Saya */}
+                      <div
+                        className={`rounded-2xl border p-3.5 shadow-sm transition ${
+                          isSmp
+                            ? 'border-teal-500/30 bg-slate-900/90 text-slate-100'
+                            : 'border-sky-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+                            Kampus / Sekolah
+                          </span>
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-sky-100 dark:bg-sky-900/50 text-sky-700 dark:text-sky-300">
+                            {getSchoolById(selectedSchoolId).badgeLabel}
+                          </span>
+                        </div>
+                        <select
+                          aria-label="Pilih Sekolah PintarVerse"
+                          value={selectedSchoolId}
+                          onChange={(e) => {
+                            const nextId = e.target.value;
+                            setSelectedSchoolId(nextId);
+                            if (typeof window !== 'undefined') {
+                              localStorage.setItem('pintarverse_school_id', nextId);
+                            }
+                            if (selectedStudent) {
+                              const tenant = getSchoolById(nextId);
+                              onStudentUpdated({
+                                ...selectedStudent,
+                                schoolId: tenant.id,
+                                schoolName: tenant.name,
+                              });
+                            }
+                          }}
+                          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-sky-400"
+                        >
+                          {SCHOOL_TENANTS.map((sch) => (
+                            <option key={sch.id} value={sch.id}>
+                              {sch.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* 2. Misi Penyelamatan Materi (Spaced Repetition) */}
+                      {(() => {
+                        const weakList = computeWeakTopicPriorities(studentOnlyResults, 2);
+                        return (
+                          <div
+                            className={`rounded-2xl border p-3.5 shadow-sm ${
+                              isSmp
+                                ? 'border-amber-500/30 bg-slate-900/90 text-slate-100'
+                                : 'border-amber-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between mb-1.5">
+                              <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                                <Target className="w-3.5 h-3.5" /> Misi Penyelamatan Materi
+                              </span>
+                            </div>
+                            {weakList.length > 0 ? (
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="text-xs font-bold truncate">{weakList[0].topic}</p>
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                    {weakList[0].subjectTitle} · Perlu diulang
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    sfx.playTap();
+                                    handleAttemptSubject(weakList[0].subjectId);
+                                  }}
+                                  className="shrink-0 rounded-xl bg-amber-500 hover:bg-amber-600 px-2.5 py-1.5 text-[11px] font-bold text-white transition"
+                                >
+                                  Latih
+                                </button>
+                              </div>
+                            ) : (
+                              <p className="text-xs text-slate-500 dark:text-slate-400">
+                                Semua topik aman terkendali! Kerjakan kuis baru untuk menjaga penguasaanmu.
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })()}
+
+                      {/* 3. Live Quiz Raid Escalation */}
+                      <div className="rounded-2xl border border-indigo-200 dark:border-indigo-800 bg-gradient-to-br from-indigo-600 to-violet-600 p-3.5 text-white shadow-sm flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-100">
+                            Co-op Arena · Boss Lv.{Math.max(1, (engagementData?.highestRaidBossLevel || 0) + 1)}
+                          </span>
+                          <p className="text-sm font-extrabold leading-tight">Live Quiz Raid</p>
+                          <p className="text-[11px] text-indigo-100/90 truncate">
+                            Soal baru tiap sesi · Kalahkan Boss berurutan!
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            sfx.playTap();
+                            setShowLiveRaid(true);
+                          }}
+                          className="shrink-0 rounded-xl bg-white text-indigo-700 hover:bg-indigo-50 px-3 py-2 text-xs font-extrabold shadow transition"
+                        >
+                          Masuk Raid
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Hero Challenge Banner: 1v1 Mabar / Duel Bareng Teman */}
+                    <div className="relative overflow-hidden rounded-3xl border-2 border-fuchsia-300 bg-gradient-to-r from-indigo-700 via-fuchsia-600 to-amber-500 p-4 sm:p-5 text-white shadow-md">
+                      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border-2 border-white/50 bg-white/20 shadow-sm">
+                            <Swords className="h-6 w-6 text-amber-200" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-slate-950">
+                                <Flame className="h-3 w-3 text-rose-600" />
+                                Mode 1v1 Mabar
+                              </span>
+                              <span className="text-[11px] font-bold text-amber-100">
+                                {engagementData?.duelWins
+                                  ? `${engagementData.duelWins} Kemenangan Duel`
+                                  : 'Hadiah +35 Koin & Badge Mabar'}
+                              </span>
+                            </div>
+                            <h2 className="mt-1 font-display text-lg sm:text-xl font-extrabold leading-tight">
+                              Duel 1v1 &amp; Mabar Adu Cepat Bareng Teman!
+                            </h2>
+                            <p className="text-xs text-white/90 leading-relaxed">
+                              Buat Kode Room untuk mabar teman sekolah atau tantang Bot Kiko sekarang. Buktikan siapa tercepat!
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sfx.playTap();
+                              openMiniGameAt('duel');
+                            }}
+                            className="min-h-[44px] rounded-2xl bg-white hover:bg-amber-50 px-4 py-2 font-display text-xs sm:text-sm font-extrabold text-fuchsia-800 shadow-sm transition inline-flex items-center gap-2 whitespace-nowrap"
+                          >
+                            <Swords className="h-4 w-4 shrink-0" />
+                            <span>Main Duel 1v1</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              sfx.playTap();
+                              setShowMabarPromoModal(true);
+                            }}
+                            className="min-h-[44px] rounded-2xl border border-white/45 bg-white/15 hover:bg-white/25 px-3.5 py-2 font-display text-xs font-bold text-white transition inline-flex items-center gap-1.5 whitespace-nowrap"
+                          >
+                            <Users className="h-4 w-4 shrink-0" />
+                            <span>Info &amp; Ajak</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <GameLobbyStage
+                      student={selectedStudent || guestProfileProxy}
+                      activeGrade={activeGrade}
+                      gameLevel={selectedStudent ? studentLevelInfo.level : 1}
+                      xpInLevelText={selectedStudent ? xpInLevelText : 'Mode Coba Gratis'}
+                      xpProgressPct={selectedStudent ? studentLevelInfo.progressPct : 15}
+                      displayCoins={selectedStudent ? displayCoins : guestSession?.earnedCoins || 0}
+                      fairTotalXp={fairStudentXp}
+                      emote={activeEmote}
+                      unlockedEmotes={unlockedEmotes}
+                      currentRankEntry={currentStudentRankEntry}
+                      nextReadySubject={nextReadySubject}
+                      nextReadyStatus={scheduleStatusMap.get(nextReadySubject.id)}
+                      quests={quests}
+                      claimingQuestId={claimingQuestId}
+                      completedSubjectCount={completedCountInGrade}
+                      totalSubjectCount={gradeSubjects.length}
+                      earnedMedalCount={earnedMedalCount}
+                      totalMedalCount={allAchievementBadges.length}
+                      showSingleWebGL={
+                        canUseWebGL &&
+                        !showShopModal &&
+                        !showRewardsModal &&
+                        !showMiniGameHub &&
+                        !showLiveRaid &&
+                        !showEngagementHub &&
+                        !shareRankEntry
+                      }
+                      onEmoteChange={handleEquipProfileEmote}
+                      onOpenWorld3D={() => onOpenWorld3D?.()}
+                      onStartSubject={handleAttemptSubject}
+                      onClaimQuest={handleClaimQuestWithBusy}
+                      onViewAllQuests={() => focusHomeHubTab('misi')}
+                      onViewProgressDetail={() => (selectedStudent ? setActiveTab('profil') : onExitGuestTrial?.())}
                     onViewExamSchedule={() => focusHomeHubTab('mapel')}
                     onOpenSundayEvent={() => onStartSundayEvent?.()}
                     onOpenFridayMission={() => onStartFridayMission?.()}
                     onViewAchievements={() => focusHomeHubTab('peringkat')}
-                    onOpenShop={() => openShopAt('hat_glasses', 'shop')}
-                    onOpenStudio={() => openShopAt('hat_glasses', 'studio')}
+                    onOpenShop={() => (selectedStudent ? openShopAt('hat_glasses', 'shop') : onExitGuestTrial?.())}
+                    onOpenStudio={() => (selectedStudent ? openShopAt('hat_glasses', 'studio') : onExitGuestTrial?.())}
                     onOpenRewardCenter={() => openRewardsAt('overview')}
                     onViewLeaderboard={() => focusHomeHubTab('peringkat')}
                   />
+                  </div>
                 )}
               </section>
 
@@ -2135,6 +2895,7 @@ export function StudentArena({
                             defaultFilter="all"
                             results={publicResults}
                             students={publicStudents}
+                            studentClasses={studentClasses}
                             currentStudentName={isDev ? '' : selectedStudent?.name || ''}
                             gradeId={effectiveGradeId}
                             compact
@@ -2154,9 +2915,12 @@ export function StudentArena({
             activeTab={activeTab}
             claimableCount={claimableQuestCount}
             onHome={() => handleSidebarOrDockNav('beranda')}
-            onMiniGames={() => handleAttemptSubject(nextReadySubject.id)}
+            onMiniGames={() => {
+              sfx.playTap();
+              openMiniGameAt('speed');
+            }}
             onOpenRewards={() => openRewardsAt('overview')}
-            onOpenShop={() => openShopAt('hat_glasses', 'studio')}
+            onOpenShop={() => (selectedStudent ? openShopAt('hat_glasses', 'studio') : onExitGuestTrial?.())}
             onLeaderboard={() => scrollToSection('papan-peringkat', 'beranda')}
           />
         </div>
@@ -2167,9 +2931,12 @@ export function StudentArena({
         activeTab={activeTab}
         claimableCount={claimableQuestCount}
         onHome={() => handleSidebarOrDockNav('beranda')}
-        onMiniGames={() => handleAttemptSubject(nextReadySubject.id)}
+        onMiniGames={() => {
+          sfx.playTap();
+          openMiniGameAt('speed');
+        }}
         onOpenRewards={() => openRewardsAt('overview')}
-        onOpenShop={() => openShopAt('hat_glasses', 'studio')}
+        onOpenShop={() => (selectedStudent ? openShopAt('hat_glasses', 'studio') : onExitGuestTrial?.())}
         onLeaderboard={() => scrollToSection('papan-peringkat', 'beranda')}
       />
 
@@ -2199,6 +2966,7 @@ export function StudentArena({
         targetScore={parentConfig.targetScore}
         studentLockToken={studentLockToken}
         learningProgress={learningProgress}
+        engagement={engagementData}
         onClaimQuest={handleClaimQuestWithBusy}
         onOpenShop={() => openShopAt('hat_glasses', 'shop')}
         onOpenSundayEvent={() => onStartSundayEvent?.()}
@@ -2219,6 +2987,102 @@ export function StudentArena({
         />
       )}
 
+      <MiniGameHubModal
+        isOpen={showMiniGameHub}
+        student={selectedStudent || guestProfileProxy}
+        studentLockToken={studentLockToken || undefined}
+        gradeId={effectiveGradeId}
+        nextReadySubject={nextReadySubject}
+        initialTab={miniGameInitialTab}
+        guestMode={isGuestMode || !selectedStudent}
+        onCoinsAndEngagementUpdated={(payload) => {
+          if (payload.student) onStudentUpdated(payload.student);
+          if (payload.engagement) setEngagementData(payload.engagement);
+          if ((isGuestMode || !selectedStudent) && payload.guestCoinsDelta) {
+            onUpdateGuestSession?.((prev) => ({
+              ...prev,
+              earnedCoins: prev.earnedCoins + (payload.guestCoinsDelta || 0),
+              sessionsCount: prev.sessionsCount + 1,
+            }));
+          }
+        }}
+        onLaunchSubject={(sid) => handleAttemptSubject(sid as SubjectId)}
+        onClose={() => setShowMiniGameHub(false)}
+      />
+
+      <LiveRaidModal
+        open={showLiveRaid}
+        onClose={() => setShowLiveRaid(false)}
+        student={selectedStudent || guestProfileProxy}
+        schoolName={getSchoolById(selectedSchoolId).name}
+        subjects={gradeSubjects}
+        engagement={engagementData}
+        studentLockToken={studentLockToken || undefined}
+        guestMode={isGuestMode || !selectedStudent}
+        onEngagementUpdated={(eng, updatedStudent) => {
+          setEngagementData(eng);
+          if (updatedStudent) onStudentUpdated(updatedStudent);
+        }}
+        onRewardCoins={(coins) => {
+          if (selectedStudent) {
+            onStudentUpdated({
+              ...selectedStudent,
+              coins: (selectedStudent.coins || 0) + coins,
+              totalCoinsEarned: (selectedStudent.totalCoinsEarned || 0) + coins,
+            });
+          } else {
+            onUpdateGuestSession?.((prev) => ({
+              ...prev,
+              earnedCoins: prev.earnedCoins + coins,
+              sessionsCount: prev.sessionsCount + 1,
+            }));
+          }
+        }}
+      />
+
+      <MabarDuelPromoModal
+        isOpen={showMabarPromoModal}
+        student={selectedStudent}
+        engagement={engagementData}
+        onStartDuel={() => {
+          setShowMabarPromoModal(false);
+          openMiniGameAt('duel');
+        }}
+        onDismissToday={() => {
+          if (selectedStudent) {
+            try {
+              localStorage.setItem(
+                `pintarverse_mabar_promo_seen_${selectedStudent.id}_${currentCheckinCycleKey}`,
+                '1',
+              );
+            } catch {
+              // ignore
+            }
+          }
+          setShowMabarPromoModal(false);
+        }}
+        onClose={() => setShowMabarPromoModal(false)}
+      />
+
+      {selectedStudent && (
+        <EngagementHubModal
+          isOpen={showEngagementHub}
+          student={selectedStudent}
+          studentLockToken={studentLockToken || undefined}
+          engagement={engagementData}
+          onEngagementUpdated={(eng, updatedStudent) => {
+            setEngagementData(eng);
+            persistEngagementLocally(selectedStudent.id, eng);
+            if (updatedStudent) onStudentUpdated(updatedStudent);
+          }}
+          onOpenShop={() => {
+            setShowEngagementHub(false);
+            openShopAt('pet', 'shop');
+          }}
+          onClose={() => setShowEngagementHub(false)}
+        />
+      )}
+
       <StudentWalkthrough
         isOpen={showWalkthrough}
         isRegistered={Boolean(selectedStudent)}
@@ -2233,7 +3097,19 @@ export function StudentArena({
           isOpen={showPinPromptModal}
           student={selectedStudent}
           studentLockToken={studentLockToken}
-          onPinSaved={(updated) => onStudentUpdated(updated)}
+          onPinSaved={(updated) => {
+            try {
+              sessionStorage.setItem(`arena_sukma_pin_prompt_seen_${updated.id}`, '1');
+            } catch {
+              // ignore
+            }
+            setPinPromptCheckedId(updated.id);
+            void clearPhoneNotificationTag('pintarverse-pin-reminder');
+            onStudentUpdated({ ...updated, hasRecoveryPin: true });
+            setCelebrationBanner(
+              `PIN Login untuk ${updated.name} berhasil disimpan! Akunmu sekarang aman saat keluar atau pindah HP.`,
+            );
+          }}
           onDismiss={handleDismissPinPrompt}
         />
       )}
@@ -2309,6 +3185,112 @@ export function StudentArena({
                 >
                   Belanja di Toko Avatar
                 </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showLogoutConfirmModal && selectedStudent && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="student-logout-confirm-title"
+        >
+          <div className="relative w-full max-w-md overflow-hidden rounded-3xl border-2 border-rose-200 bg-white text-slate-900 shadow-2xl">
+            <div className="bg-gradient-to-r from-rose-600 via-rose-500 to-amber-500 px-5 py-4 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <LogOut className="h-5 w-5 shrink-0" />
+                <h2 id="student-logout-confirm-title" className="font-display text-lg font-bold">
+                  Keluar / Ganti Akun
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup konfirmasi keluar"
+                onClick={() => setShowLogoutConfirmModal(false)}
+                className="rounded-full bg-white/20 p-1.5 text-white hover:bg-white/30 transition"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-sky-100 text-[#1554B8] font-display text-lg font-extrabold">
+                  {selectedStudent.name.slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <div className="font-display text-base font-bold text-slate-900 truncate">
+                    {selectedStudent.name}
+                  </div>
+                  <div className="text-xs font-semibold text-slate-600">
+                    {activeGrade.label} · Lv. {studentLevelInfo.level} ·{' '}
+                    {displayCoins.toLocaleString('id-ID')} Koin
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2 text-xs sm:text-sm text-slate-700 leading-relaxed">
+                <p>
+                  Yakin ingin keluar dari akun <strong>{selectedStudent.name}</strong> di perangkat ini?
+                </p>
+                {!selectedStudent.hasRecoveryPin && !isDev ? (
+                  <div className="rounded-xl border-2 border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-950 space-y-1">
+                    <div className="font-extrabold text-amber-900">
+                      ⚠️ Kamu belum membuat PIN Login!
+                    </div>
+                    <p>
+                      Jika kamu keluar sekarang tanpa PIN, akunmu akan terkunci dan hanya bisa dibuka kembali lewat <strong>Portal Pantau Ortu / Admin</strong> (Reset PIN atau Tautan Masuk). Buat PIN dulu yuk (cuma 5 detik)!
+                    </p>
+                  </div>
+                ) : (
+                  <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800">
+                    Tenang! Semua Koin, XP, dan badge kamu tetap tersimpan aman. Setelah keluar, pilih <strong>“Sudah Punya Akun”</strong> dan masukkan username + PIN Login kamu untuk masuk kembali.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-col gap-2 pt-1">
+                {!selectedStudent.hasRecoveryPin && !isDev && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.playTap();
+                      setShowLogoutConfirmModal(false);
+                      setShowPinPromptModal(true);
+                    }}
+                    className="w-full min-h-[46px] rounded-2xl bg-[#2787F5] hover:bg-[#1554B8] px-4 py-2.5 font-display text-xs sm:text-sm font-bold text-white shadow-sm transition inline-flex items-center justify-center gap-1.5"
+                  >
+                    <KeyRound className="h-4 w-4 shrink-0" />
+                    <span>Buat PIN Login Dulu (Disarankan)</span>
+                  </button>
+                )}
+                <div className="flex flex-col-reverse sm:flex-row gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sfx.playTap();
+                      setShowLogoutConfirmModal(false);
+                    }}
+                    className="flex-1 min-h-[44px] rounded-2xl border-2 border-slate-200 bg-white px-4 py-2 text-xs sm:text-sm font-bold text-slate-700 hover:bg-slate-50 transition"
+                  >
+                    Batal, Tetap di Akun Ini
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleConfirmLogout}
+                    className="flex-1 min-h-[44px] rounded-2xl bg-rose-600 hover:bg-rose-700 px-4 py-2 font-display text-xs sm:text-sm font-bold text-white shadow-sm transition inline-flex items-center justify-center gap-1.5"
+                  >
+                    <LogOut className="h-4 w-4 shrink-0" />
+                    <span>
+                      {!selectedStudent.hasRecoveryPin && !isDev
+                        ? 'Tetap Keluar Tanpa PIN'
+                        : 'Ya, Keluar & Ganti Akun'}
+                    </span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>

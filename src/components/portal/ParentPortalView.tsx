@@ -5,10 +5,14 @@ import {
   BookOpen,
   Calendar,
   CheckCircle2,
+  Copy,
   Download,
   FileText,
   KeyRound,
+  Link2,
+  Plus,
   RefreshCw,
+  RotateCcw,
   Save,
   Target,
   TrendingUp,
@@ -69,6 +73,12 @@ export function ParentPortalView({
   const [pinInput, setPinInput] = useState('');
   const [savingPin, setSavingPin] = useState(false);
   const [pinNotice, setPinNotice] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [recoveryLink, setRecoveryLink] = useState<string | null>(null);
+  const [generatingLink, setGeneratingLink] = useState(false);
+  const [inviteCodeInput, setInviteCodeInput] = useState('');
+  const [redeemingInvite, setRedeemingInvite] = useState(false);
+  const [inviteFeedback, setInviteFeedback] = useState<{ text: string; isError?: boolean } | null>(null);
+  const [showLinkChildBox, setShowLinkChildBox] = useState(false);
 
   const fetchOverview = useCallback(async () => {
     setLoading(true);
@@ -102,7 +112,43 @@ export function ParentPortalView({
   useEffect(() => {
     setPinInput('');
     setPinNotice(null);
+    setRecoveryLink(null);
   }, [selectedStudentId]);
+
+  const handleRedeemInvite = async (e: FormEvent) => {
+    e.preventDefault();
+    const cleaned = inviteCodeInput.trim().toUpperCase();
+    if (!cleaned) return;
+    setRedeemingInvite(true);
+    setInviteFeedback(null);
+    try {
+      const res = await portalApiFetch('/api/portal/parent/redeem-invite', portalToken, {
+        method: 'POST',
+        body: JSON.stringify({ inviteCode: cleaned }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok) {
+        setInviteFeedback({
+          text: json.error || 'Kode tautan tidak valid atau sudah kedaluwarsa.',
+          isError: true,
+        });
+        return;
+      }
+      setInviteCodeInput('');
+      setInviteFeedback({
+        text: `Berhasil menautkan profil ${json.linkedStudentName || 'anak'} ke akun ini!`,
+      });
+      setShowLinkChildBox(false);
+      await fetchOverview();
+    } catch {
+      setInviteFeedback({
+        text: 'Koneksi gagal saat memverifikasi kode tautan.',
+        isError: true,
+      });
+    } finally {
+      setRedeemingInvite(false);
+    }
+  };
 
   const activeStudent = useMemo(
     () => data?.students.find((s) => s.id === selectedStudentId) || data?.students[0] || null,
@@ -284,10 +330,14 @@ export function ParentPortalView({
     }
   };
 
-  const handleSaveRecoveryPin = async (pinValue: string) => {
+  const handleSaveRecoveryPin = async (
+    pinValue: string,
+    options?: { mode?: 'set' | 'clear'; resetLockToken?: boolean },
+  ) => {
     if (!activeStudent) return;
     const trimmed = pinValue.trim();
-    if (trimmed && !/^\d{4,6}$/.test(trimmed)) {
+    const isClear = options?.mode === 'clear' || !trimmed;
+    if (!isClear && !/^\d{4,6}$/.test(trimmed)) {
       setPinNotice({
         text: 'PIN Pemulihan harus terdiri dari 4 sampai 6 digit angka.',
         isError: true,
@@ -298,17 +348,21 @@ export function ParentPortalView({
     setPinNotice(null);
     try {
       const res = await portalApiFetch(
-        `/api/students/${encodeURIComponent(activeStudent.id)}/recovery-pin`,
+        `/api/portal/students/${encodeURIComponent(activeStudent.id)}/reset-pin`,
         portalToken,
         {
           method: 'POST',
-          body: JSON.stringify({ pin: trimmed }),
+          body: JSON.stringify({
+            mode: isClear ? 'clear' : 'set',
+            pin: isClear ? '' : trimmed,
+            resetLockToken: Boolean(options?.resetLockToken),
+          }),
         },
       );
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.student) {
         setPinNotice({
-          text: json.error || 'Gagal menyimpan PIN Pemulihan anak.',
+          text: json.error || 'Gagal memperbarui PIN Pemulihan anak.',
           isError: true,
         });
         return;
@@ -323,16 +377,62 @@ export function ParentPortalView({
             }
           : prev,
       );
+      if (typeof json.recoveryPath === 'string' && typeof window !== 'undefined') {
+        setRecoveryLink(`${window.location.origin}${json.recoveryPath}`);
+      }
       setPinInput('');
       setPinNotice({
-        text: trimmed
-          ? `PIN Pemulihan untuk ${activeStudent.name} berhasil disimpan.`
-          : `PIN Pemulihan untuk ${activeStudent.name} dinonaktifkan.`,
+        text: isClear
+          ? `PIN ${activeStudent.name} telah direset. Bagikan Tautan Masuk di bawah agar anak bisa login & membuat PIN baru, atau langsung ketik PIN pengganti di atas.`
+          : `PIN baru untuk ${activeStudent.name} berhasil disimpan! Anak bisa langsung masuk menggunakan PIN tersebut.`,
       });
     } catch {
-      setPinNotice({ text: 'Koneksi gagal saat menyimpan PIN Pemulihan.', isError: true });
+      setPinNotice({ text: 'Koneksi gagal saat mereset PIN Pemulihan.', isError: true });
     } finally {
       setSavingPin(false);
+    }
+  };
+
+  const handleGenerateRecoveryLink = async (rotateToken: boolean = false) => {
+    if (!activeStudent) return;
+    setGeneratingLink(true);
+    setPinNotice(null);
+    try {
+      const res = await portalApiFetch(
+        `/api/portal/students/${encodeURIComponent(activeStudent.id)}/recovery-link`,
+        portalToken,
+        {
+          method: 'POST',
+          body: JSON.stringify({ rotateToken }),
+        },
+      );
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.recoveryPath) {
+        setPinNotice({
+          text: json.error || 'Gagal membuat tautan masuk anak.',
+          isError: true,
+        });
+        return;
+      }
+      const fullUrl =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}${json.recoveryPath}`
+          : String(json.recoveryPath);
+      setRecoveryLink(fullUrl);
+      try {
+        await navigator.clipboard?.writeText(fullUrl);
+        setPinNotice({
+          text: `Tautan masuk untuk ${activeStudent.name} berhasil dibuat & disalin! Buka tautan ini di HP anak untuk langsung masuk.`,
+        });
+      } catch {
+        setPinNotice({
+          text: `Tautan masuk untuk ${activeStudent.name} berhasil dibuat. Salin tautan di bawah lalu buka di HP anak.`,
+        });
+      }
+    } catch {
+      setPinNotice({ text: 'Koneksi gagal saat membuat tautan pemulihan.', isError: true });
+    } finally {
+      setGeneratingLink(false);
     }
   };
 
@@ -368,10 +468,41 @@ export function ParentPortalView({
 
   if (!data || data.students.length === 0 || !activeStudent) {
     return (
-      <div className="rounded-xl border border-[#E2E8F0] bg-white p-8 text-center space-y-2">
-        <h2 className="text-base font-bold text-[#0F172A]">Belum Ada Anak Tertaut ke Akun Ini</h2>
-        <p className="text-xs text-[#64748B] max-w-md mx-auto">
-          Untuk menjaga privasi antar keluarga, akun Orang Tua hanya menampilkan profil anak yang telah ditautkan oleh Admin pada menu Akses Peran & RBAC.
+      <div className="rounded-xl border border-[#E2E8F0] bg-white p-8 text-center space-y-4">
+        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+          <Link2 className="h-5 w-5" />
+        </div>
+        <div className="space-y-1">
+          <h2 className="text-base font-bold text-[#0F172A]">Belum Ada Anak Tertaut ke Akun Ini</h2>
+          <p className="text-xs text-[#64748B] max-w-md mx-auto">
+            Minta anak membuat Kode Tautan Orang Tua (format <span className="font-mono font-bold">LINK-XXXXXX</span>) di halaman Profil Siswa, lalu masukkan di bawah ini.
+          </p>
+        </div>
+
+        <form onSubmit={handleRedeemInvite} className="mx-auto flex max-w-sm flex-col sm:flex-row gap-2">
+          <input
+            type="text"
+            value={inviteCodeInput}
+            onChange={(e) => setInviteCodeInput(e.target.value.toUpperCase())}
+            placeholder="Masukkan kode LINK-XXXXXX"
+            className="flex-1 rounded-lg border border-[#CBD5E1] px-3 py-2 font-mono text-xs font-bold uppercase text-[#0F172A] focus:border-[#0284C7] focus:outline-none"
+          />
+          <button
+            type="submit"
+            disabled={redeemingInvite || inviteCodeInput.trim().length < 5}
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            <Link2 className="h-3.5 w-3.5" />
+            {redeemingInvite ? 'Menautkan...' : 'Tautkan Anak'}
+          </button>
+        </form>
+        {inviteFeedback && (
+          <p className={`text-xs font-semibold ${inviteFeedback.isError ? 'text-rose-600' : 'text-emerald-700'}`}>
+            {inviteFeedback.text}
+          </p>
+        )}
+        <p className="text-[11px] text-[#64748B] max-w-md mx-auto pt-1">
+          Jika anak terlanjur keluar tanpa PIN sebelum membuat kode tautan, hubungi Admin untuk menautkan akun anak ke akun Orang Tua Anda atau membuatkan Tautan Masuk.
         </p>
       </div>
     );
@@ -405,6 +536,17 @@ export function ParentPortalView({
               </button>
             );
           })}
+          <button
+            type="button"
+            onClick={() => {
+              setInviteFeedback(null);
+              setShowLinkChildBox((prev) => !prev);
+            }}
+            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Tautkan Anak
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -426,6 +568,51 @@ export function ParentPortalView({
           </button>
         </div>
       </div>
+
+      {showLinkChildBox && (
+        <form
+          onSubmit={handleRedeemInvite}
+          className="flex flex-col sm:flex-row sm:items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5"
+        >
+          <div className="flex items-center gap-2 text-xs font-semibold text-emerald-900">
+            <Link2 className="h-4 w-4 text-emerald-700 shrink-0" />
+            <span>Tautkan Anak Baru via Kode:</span>
+          </div>
+          <input
+            type="text"
+            value={inviteCodeInput}
+            onChange={(e) => setInviteCodeInput(e.target.value.toUpperCase())}
+            placeholder="Contoh: LINK-AB12CD"
+            className="flex-1 rounded-lg border border-emerald-300 bg-white px-3 py-1.5 font-mono text-xs font-bold uppercase text-[#0F172A]"
+          />
+          <button
+            type="submit"
+            disabled={redeemingInvite || inviteCodeInput.trim().length < 5}
+            className="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            {redeemingInvite ? 'Memverifikasi...' : 'Klaim Kode'}
+          </button>
+        </form>
+      )}
+
+      {inviteFeedback && (
+        <div
+          className={`rounded-xl border px-4 py-2.5 text-xs font-medium flex items-center justify-between ${
+            inviteFeedback.isError
+              ? 'border-rose-200 bg-rose-50 text-rose-800'
+              : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+          }`}
+        >
+          <span>{inviteFeedback.text}</span>
+          <button
+            type="button"
+            onClick={() => setInviteFeedback(null)}
+            className="font-bold"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
 
       {exportError && (
         <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-medium text-rose-800 flex items-center justify-between">
@@ -471,7 +658,7 @@ export function ParentPortalView({
         </div>
 
         <div className="rounded-xl border border-[#E2E8F0] bg-white p-4">
-          <div className="text-xs font-medium text-[#64748B]">Progres SUKMA Academy</div>
+          <div className="text-xs font-medium text-[#64748B]">Progres PintarVerse Academy</div>
           <div className="mt-1 flex items-baseline gap-2">
             <span className="text-2xl font-bold font-mono tabular-nums text-[#0F172A]">
               {academyPct}%
@@ -639,7 +826,7 @@ export function ParentPortalView({
             </div>
             {academyStatus.studied.length === 0 ? (
               <p className="text-xs text-[#64748B] py-4">
-                Anak belum menandai topik materi di SUKMA Academy.
+                Anak belum menandai topik materi di PintarVerse Academy.
               </p>
             ) : (
               <ul className="divide-y divide-[#E2E8F0] max-h-96 overflow-y-auto">
@@ -871,10 +1058,10 @@ export function ParentPortalView({
               <div>
                 <h3 className="text-sm font-bold text-[#0F172A] flex items-center gap-1.5">
                   <KeyRound className="h-4 w-4 text-[#0284C7]" />
-                  <span>PIN Pemulihan Akun ({activeStudent.name})</span>
+                  <span>PIN Login &amp; Reset Akses ({activeStudent.name})</span>
                 </h3>
                 <p className="text-xs text-[#64748B] mt-0.5">
-                  Lindungi progres &amp; koin anak saat berpindah perangkat dengan PIN 4–6 digit angka.
+                  Atur atau reset PIN 4–6 digit anak/siswa, atau buat tautan masuk instan jika anak lupa PIN / terlanjur logout tanpa PIN.
                 </p>
               </div>
               <span
@@ -900,11 +1087,11 @@ export function ParentPortalView({
               </div>
             )}
 
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <label className="block text-xs font-semibold text-[#334155]">
                 {activeStudent.hasRecoveryPin
-                  ? 'Ubah PIN Pemulihan Baru (4–6 digit angka)'
-                  : 'Atur PIN Pemulihan Baru (4–6 digit angka)'}
+                  ? 'Ganti / Reset dengan PIN Baru (4–6 digit angka)'
+                  : 'Atur PIN Login Baru untuk Anak (4–6 digit angka)'}
               </label>
               <div className="flex flex-wrap items-center gap-2">
                 <input
@@ -914,28 +1101,67 @@ export function ParentPortalView({
                   value={pinInput}
                   onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="Contoh: 1234"
-                  className="w-44 rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm font-mono tracking-widest text-[#0F172A]"
+                  className="w-40 rounded-lg border border-[#CBD5E1] px-3 py-2 text-sm font-mono tracking-widest text-[#0F172A]"
                 />
                 <button
                   type="button"
                   disabled={savingPin || pinInput.trim().length < 4}
-                  onClick={() => void handleSaveRecoveryPin(pinInput)}
+                  onClick={() => void handleSaveRecoveryPin(pinInput, { mode: 'set' })}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[#0284C7] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0369A1] disabled:opacity-50"
                 >
                   <KeyRound className="h-3.5 w-3.5" />
-                  {savingPin ? 'Menyimpan...' : 'Simpan PIN'}
+                  {savingPin ? 'Menyimpan...' : 'Atur PIN Baru'}
                 </button>
-                {activeStudent.hasRecoveryPin && (
+                <button
+                  type="button"
+                  disabled={savingPin}
+                  onClick={() => void handleSaveRecoveryPin('', { mode: 'clear' })}
+                  title="Kosongkan PIN lama & buat tautan masuk baru agar anak membuat PIN ulang"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reset PIN
+                </button>
+              </div>
+            </div>
+
+            <div className="border-t border-[#E2E8F0] pt-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs text-[#475569]">
+                  <span className="font-semibold text-[#0F172A]">Pemulihan Tanpa PIN:</span> Buat tautan sekali klik agar anak bisa langsung masuk kembali ke akunnya.
+                </div>
+                <button
+                  type="button"
+                  disabled={generatingLink}
+                  onClick={() => void handleGenerateRecoveryLink(false)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#CBD5E1] bg-[#F8FAFC] px-3 py-1.5 text-xs font-semibold text-[#0F172A] hover:bg-slate-100 disabled:opacity-50"
+                >
+                  <Link2 className="h-3.5 w-3.5 text-[#0284C7]" />
+                  {generatingLink ? 'Membuat...' : 'Buat & Salin Tautan Masuk'}
+                </button>
+              </div>
+
+              {recoveryLink && (
+                <div className="flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2">
+                  <input
+                    type="text"
+                    readOnly
+                    value={recoveryLink}
+                    className="flex-1 bg-transparent font-mono text-[11px] text-sky-950 focus:outline-none"
+                  />
                   <button
                     type="button"
-                    disabled={savingPin}
-                    onClick={() => void handleSaveRecoveryPin('')}
-                    className="rounded-lg border border-[#CBD5E1] bg-white px-3 py-2 text-xs font-semibold text-[#475569] hover:bg-slate-50 disabled:opacity-50"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(recoveryLink);
+                      setPinNotice({ text: 'Tautan masuk disalin ke clipboard!' });
+                    }}
+                    className="inline-flex items-center gap-1 rounded border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-sky-800 hover:bg-sky-100"
                   >
-                    Hapus PIN
+                    <Copy className="h-3 w-3" />
+                    Salin
                   </button>
-                )}
-              </div>
+                </div>
+              )}
             </div>
           </div>
         </div>

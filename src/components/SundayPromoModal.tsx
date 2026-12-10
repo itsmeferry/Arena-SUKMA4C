@@ -96,7 +96,7 @@ export function SundayPromoModal({
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-3 sm:p-5 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
-      aria-label="Poster Event Spesial Minggu ARENA SUKMA"
+      aria-label="Poster Event Spesial Minggu PintarVerse"
       onClick={handleDismiss}
     >
       <div
@@ -109,7 +109,7 @@ export function SundayPromoModal({
         <div className="flex items-center justify-between gap-3 border-b border-white/15 px-5 py-3.5">
           <div className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-slate-950">
             <Sparkles className="h-3.5 w-3.5" />
-            <span>ARENA SUKMA · EVENT MINGGU SPESIAL</span>
+            <span>PINTARVERSE · EVENT MINGGU SPESIAL</span>
           </div>
           <button
             type="button"

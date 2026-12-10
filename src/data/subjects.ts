@@ -17,6 +17,7 @@ import { BAHASA_ARAB_KISI_KISI, BAHASA_ARAB_QUESTIONS } from './bahasaArab';
 import { SKI_KISI_KISI, SKI_QUESTIONS } from './ski';
 import { ASWAJA_KISI_KISI, ASWAJA_QUESTIONS } from './aswaja';
 import { SMP8_MODULES } from './smp8Science';
+import { buildPublicSubjectsForNonCoreGrade } from './publicGradeSubjects';
 
 export const MASCOT_OWL_IMAGE = '/src/assets/images/mascot_owl_hero_1795600924526.jpg';
 
@@ -281,16 +282,29 @@ export const SMP8_SUBJECTS: SubjectConfig[] = SMP8_MODULES;
 export const ALL_SUBJECTS: SubjectConfig[] = [...SD4_SUBJECTS, ...SMP8_SUBJECTS];
 
 export function isSmpGrade(gradeId?: string | null): boolean {
-  return String(gradeId || '').toLowerCase().startsWith('smp');
+  const lower = String(gradeId || '').toLowerCase();
+  return lower.startsWith('smp') || lower.startsWith('sma');
 }
 
 export function getSubjectsForGrade(gradeId?: string | null): SubjectConfig[] {
-  return isSmpGrade(gradeId) ? SMP8_SUBJECTS : SD4_SUBJECTS;
+  const lower = String(gradeId || 'sd-4').toLowerCase().trim();
+  if (!lower || lower === 'sd-4') return SD4_SUBJECTS;
+  if (lower === 'smp-8') return SMP8_SUBJECTS;
+  return buildPublicSubjectsForNonCoreGrade(lower);
 }
 
-export function getSubjectById(id: string | null | undefined): SubjectConfig | undefined {
+export function getSubjectById(
+  id: string | null | undefined,
+  gradeId?: string | null,
+): SubjectConfig | undefined {
   if (!id) return undefined;
   const normalized = id.toLowerCase().trim();
+  if (gradeId && gradeId !== 'sd-4' && gradeId !== 'smp-8') {
+    const gradeMatch = buildPublicSubjectsForNonCoreGrade(gradeId).find(
+      (s) => s.id === normalized || s.slug === normalized,
+    );
+    if (gradeMatch) return gradeMatch;
+  }
   return ALL_SUBJECTS.find(
     (s) => s.id === normalized || s.slug === normalized,
   );

@@ -569,15 +569,32 @@ export function RobloxAvatar3D({
     }
   };
 
-  const handleWheelZoom = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (!interactive || (!enableZoom && !showStudioControls)) return;
-    e.preventDefault();
-    const delta = e.deltaY < 0 ? 0.08 : -0.08;
-    applyZoom(zoomTargetRef.current + delta);
+  const wheelZoomConfigRef = useRef({
+    interactive,
+    enableZoom,
+    showStudioControls,
+    applyZoom,
+  });
+  wheelZoomConfigRef.current = {
+    interactive,
+    enableZoom,
+    showStudioControls,
+    applyZoom,
   };
 
   useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      const cfg = wheelZoomConfigRef.current;
+      if (!cfg.interactive || (!cfg.enableZoom && !cfg.showStudioControls)) return;
+      if (e.cancelable) e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.08 : -0.08;
+      cfg.applyZoom(zoomTargetRef.current + delta);
+    };
+    el.addEventListener('wheel', onNativeWheel, { passive: false });
     return () => {
+      el.removeEventListener('wheel', onNativeWheel);
       if (tapMsgTimerRef.current) window.clearTimeout(tapMsgTimerRef.current);
     };
   }, []);
@@ -661,7 +678,7 @@ export function RobloxAvatar3D({
                 {hasSukmaEmblem && (
                   <div
                     className="inline-flex items-center justify-center rounded-xl border border-amber-300/80 bg-white/95 px-1.5 py-0.5 shadow-sm"
-                    title="Atribut Resmi SUKMA Malang"
+                    title="Atribut Resmi Kampus Mitra PintarVerse"
                   >
                     <SukmaLogoBadge size={22} showText={false} />
                   </div>
@@ -770,7 +787,6 @@ export function RobloxAvatar3D({
             pinchStartDistRef.current = null;
             draggingRef.current = false;
           }}
-          onWheel={handleWheelZoom}
           className={`relative z-[2] h-full w-full ${interactive ? 'cursor-grab active:cursor-grabbing' : ''}`}
           aria-label="Avatar 3D Interaktif"
         >
@@ -782,7 +798,7 @@ export function RobloxAvatar3D({
                 size="lg"
                 level={levelBadge?.level}
                 rank={rankBadge ?? undefined}
-                alt={label || (hideSukmaBranding ? 'Avatar Juara Sains' : 'Avatar Juara ARENA SUKMA')}
+                alt={label || (hideSukmaBranding ? 'Avatar Juara Sains' : 'Avatar Juara PintarVerse')}
                 hideSukmaBranding={hideSukmaBranding}
               />
               <span className="rounded-xl bg-white/90 px-3 py-1 text-xs font-bold text-slate-800 shadow-xs">
@@ -1031,7 +1047,7 @@ export function RobloxAvatarSnapshot({
       {hasSukmaEmblem ? (
         <span
           className="absolute -bottom-1.5 -right-1.5 flex h-5 w-6 items-center justify-center rounded-md border border-amber-300 bg-white px-0.5 shadow-sm"
-          title="Atribut Resmi SUKMA Malang"
+          title="Atribut Resmi Kampus Mitra PintarVerse"
         >
           <SukmaLogoBadge size={18} showText={false} />
         </span>

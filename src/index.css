@@ -51,7 +51,7 @@
   }
 }
 
-/* ARENA SUKMA — 3D Cartoon Adventure Game Lobby Utilities */
+/* PintarVerse — 3D Cartoon Adventure Game Lobby Utilities */
 .arena-shell-frame {
   background: linear-gradient(180deg, rgba(39, 135, 245, 0.94) 0%, rgba(21, 84, 184, 0.96) 100%);
   box-shadow:
@@ -428,6 +428,26 @@ html.dark textarea {
   animation-play-state: paused;
 }
 
+@keyframes arenaMarqueeScroll {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-arena-marquee {
+  display: flex;
+  width: max-content;
+  animation: arenaMarqueeScroll 34s linear infinite;
+  will-change: transform;
+}
+
+.animate-arena-marquee:hover {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -436,6 +456,11 @@ html.dark textarea {
   }
   .animate-livechat-glide {
     display: none;
+  }
+  .animate-arena-marquee {
+    animation: none;
+    flex-wrap: wrap;
+    width: 100%;
   }
 }
 

@@ -8,3 +8,14 @@ coverage/
 !.env.example
 .aistudio/
 
+# Operational student/PII data & local secrets (never commit to public repo)
+data/students.json
+data/rbac.json
+data/results.json
+data/shop-transactions.json
+data/deleted-students.json
+data/learning.json
+data/rapor-*.json
+data/.portal-secret
+daftar-siswa-xp-koin.md
+

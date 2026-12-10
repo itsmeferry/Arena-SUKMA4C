@@ -699,27 +699,29 @@ export function RobloxPodium3D({
             isSmp ? 'border-cyan-400/50' : 'border-amber-400/50'
           }`}
         >
-          {isSmp ? (
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-400/40 bg-cyan-500/20 text-cyan-300 shrink-0">
-              <Trophy className="h-5 w-5" />
-            </span>
-          ) : (
-            <SukmaLogoBadge size={40} showText={false} className="shrink-0" />
-          )}
+          <span
+            className={`flex h-10 w-10 items-center justify-center rounded-xl border shrink-0 ${
+              isSmp
+                ? 'border-cyan-400/40 bg-cyan-500/20 text-cyan-300'
+                : 'border-amber-400/40 bg-amber-500/20 text-amber-300'
+            }`}
+          >
+            <Trophy className="h-5 w-5" />
+          </span>
           <div className="leading-tight">
             <h3
               className={`font-display text-xs sm:text-sm font-bold tracking-wide uppercase ${
                 isSmp ? 'text-cyan-300' : 'text-amber-300'
               }`}
             >
-              {isSmp ? 'Podium Juara · Olimpiade Sains Kelas 8' : 'Podium Juara · SUKMA Malang'}
+              {isSmp ? 'Podium Juara · PintarVerse Sains' : 'Podium Juara · PintarVerse'}
             </h3>
             <p className={`text-[11px] font-semibold ${isSmp ? 'text-sky-200' : 'text-emerald-300'}`}>
               {isSmp
                 ? 'Arena Kompetisi Sains SMP · Panggung Prestasi'
                 : hasViralHopOnPodium
                   ? 'Panggung VIP Super Langka · Sorotan Emas Juara'
-                  : 'MI Islamiyah Kebonsari · Panggung Kehormatan Juara'}
+                  : 'Dunia Belajar, Arena Juara · Panggung Kehormatan'}
             </p>
           </div>
         </div>
@@ -745,12 +747,12 @@ export function RobloxPodium3D({
         <div
           ref={containerRef}
           className="relative z-10 h-72 sm:h-88 w-full"
-          aria-label={isSmp ? 'Podium Juara 3D Olimpiade Sains SMP Top 3' : 'Podium Juara 3D SUKMA Malang Top 3'}
+          aria-label={isSmp ? 'Podium Juara 3D PintarVerse Sains Top 3' : 'Podium Juara 3D PintarVerse Top 3'}
         />
       ) : (
         <div
           className="relative z-10 px-4 pt-6 pb-3 flex items-end justify-center gap-3 sm:gap-5 max-w-2xl mx-auto"
-          aria-label={isSmp ? 'Podium 2.5D Juara Olimpiade Sains Top 3' : 'Podium 2.5D Juara SUKMA Top 3'}
+          aria-label={isSmp ? 'Podium 2.5D Juara PintarVerse Sains Top 3' : 'Podium 2.5D Juara PintarVerse Top 3'}
         >
           {slots.map((slot) => {
             const avatarCfg = resolveStudentAvatar3d({
@@ -863,7 +865,7 @@ export function RobloxPodium3D({
                   {slot.entry.studentName}
                 </span>
                 {hasSukmaEmblem && (
-                  <span title="Atribut Resmi SUKMA Malang" className="shrink-0">
+                  <span title="Atribut Resmi Kampus Mitra PintarVerse" className="shrink-0">
                     <SukmaLogoBadge size={22} showText={false} />
                   </span>
                 )}

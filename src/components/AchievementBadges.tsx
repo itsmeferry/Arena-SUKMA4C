@@ -24,6 +24,7 @@ import {
   Trophy,
   Zap,
 } from 'lucide-react';
+import type { StudentEngagementState } from '../types/platform';
 import type { QuizResultRecord, StudentProfile } from '../types/quiz';
 import {
   evaluateAchievements,
@@ -35,6 +36,8 @@ interface AchievementBadgesProps {
   results: QuizResultRecord[];
   targetScore: number;
   student?: StudentProfile | null;
+  engagement?: StudentEngagementState | null;
+  completedTopicsCount?: number;
 }
 
 type BadgeFilter = 'all' | 'earned' | 'locked';
@@ -129,12 +132,26 @@ function BadgeIcon({ iconKey, className }: { iconKey: AchievementBadge['iconKey'
   }
 }
 
-export function AchievementBadges({ results, targetScore, student }: AchievementBadgesProps) {
+export function AchievementBadges({
+  results,
+  targetScore,
+  student,
+  engagement,
+  completedTopicsCount = 0,
+}: AchievementBadgesProps) {
   const [filter, setFilter] = useState<BadgeFilter>('all');
 
   const badges = useMemo(
-    () => evaluateAchievements(results, targetScore, student),
-    [results, targetScore, student],
+    () =>
+      evaluateAchievements(
+        results,
+        targetScore,
+        student,
+        null,
+        engagement,
+        completedTopicsCount,
+      ),
+    [results, targetScore, student, engagement, completedTopicsCount],
   );
 
   const earnedCount = badges.filter((b) => b.earned).length;

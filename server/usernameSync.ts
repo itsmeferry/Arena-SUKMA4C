@@ -1296,6 +1296,7 @@ export function mergeStudentPassportByUsername(
     isAuthorizedActor?: boolean;
     recoveryPin?: string;
     initialRecoveryPin?: string;
+    loginOnly?: boolean;
   },
 ): {
   status:
@@ -1305,6 +1306,7 @@ export function mergeStudentPassportByUsername(
     | 'pin_required'
     | 'pin_invalid'
     | 'recovery_required'
+    | 'not_found'
     | 'deleted'
     | 'locked';
   student: StudentProfileRecord | null;
@@ -1600,7 +1602,18 @@ export function mergeStudentPassportByUsername(
     };
   }
 
-  // Student does not exist on this host yet -> create from passport (if migrating hosts) or starter avatar
+  // Student does not exist on this host yet -> in loginOnly mode do NOT create a duplicate account!
+  if (params.loginOnly) {
+    return {
+      status: 'not_found',
+      student: null,
+      lockToken: '',
+      students,
+      results: updatedResults,
+    };
+  }
+
+  // Create from passport (if migrating hosts) or starter avatar
   if (passportMatchesUser) {
     for (const pr of passportResults) {
       const normalizedRec: QuizResultPayload = {
@@ -1622,11 +1635,11 @@ export function mergeStudentPassportByUsername(
   const fairSummary = computeFairSubjectXpSummary(stuResults);
 
   const requestedGradeId =
-    typeof params.gradeId === 'string' && /^(sd|smp)-\d{1,2}$/.test(params.gradeId)
+    typeof params.gradeId === 'string' && /^(sd|smp|sma)-\d{1,2}$/.test(params.gradeId)
       ? params.gradeId
       : passportMatchesUser &&
           typeof passportStu?.gradeId === 'string' &&
-          /^(sd|smp)-\d{1,2}$/.test(passportStu.gradeId)
+          /^(sd|smp|sma)-\d{1,2}$/.test(passportStu.gradeId)
         ? passportStu.gradeId
         : 'sd-4';
 

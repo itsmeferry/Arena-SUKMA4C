@@ -1,6 +1,26 @@
-# Changelog · ARENA SUKMA
+# Changelog · PintarVerse
 
-Seluruh catatan pembaruan, perbaikan bug, dan penambahan fitur pada aplikasi **ARENA SUKMA · THE LEARNING ADVENTURE** (termasuk track **ARENA SAINS · OSN IPA SMP**) dicatat secara kronologis pada dokumen ini.
+Seluruh catatan pembaruan, perbaikan bug, dan penambahan fitur pada aplikasi **PintarVerse · Dunia Belajar, Arena Juara** (Kelas 4 SD &amp; Kelas 8 SMP · Arena Sains OSN IPA) dicatat secara kronologis pada dokumen ini.
+
+---
+
+## [v.1.2.0-PintarVerse] — 2026-12-10
+
+### Added & Changed
+- **Rebranding Menyeluruh ke `PintarVerse · Dunia Belajar, Arena Juara`**:
+  - Menyelaraskan seluruh teks publik, judul tab, header lobi, podium 3D, kartu bagikan prestasi, **Dunia Belajar 3D**, **PintarVerse Academy**, **Content Studio CMS**, **Portal RBAC**, Rapor PDF, nama paket (`package.json`), dan cache PWA (`pintarverse-shell-v15`) menjadi **PintarVerse**.
+- **Co-Op Arena Raid Boss Progresif Lv.1–5 & Soal Acak Harian/Sesi (`LiveRaidModal.tsx`)**:
+  - Mengacak soal dan urutan tantangan setiap hari/sesi baru serta membuka Boss level berikutnya secara berurutan dengan bobot tingkat kesulitan pertanyaan yang semakin menantang.
+- **Ekspansi Leveling hingga Level 20 Supreme & 13 Medali Baru (`leveling.ts`, `achievements.ts`, `quests.ts`)**:
+  - Menambah jenjang level puncak menjadi **Level 20 (`Grandmaster PintarVerse`)** bersama **13 medali/stiker baru** di semua mode (Check-In, Raid Boss, Duel 1v1 Mabar, Misi Penyelamatan Materi).
+- **Check-In Harian Persisten + Reset Otomatis 07:00 WIB (`EngagementHubModal.tsx`, `server.ts`)**:
+  - Memastikan status Check-In tersimpan ke server & *fallback* lokal agar tidak hilang saat refresh, dengan aturan reset siklus otomatis pukul **07:00 WIB** hari berikutnya.
+- **Tombol Logout Siswa, Peringatan Wajib PIN, Reset PIN & Tautan Masuk Ortu/Admin (`StudentArena.tsx`, `StudentPersonalProfile.tsx`, `ParentPortalView.tsx`, `AdminContentStudioView.tsx`, `server.ts`)**:
+  - Menambahkan tombol **Keluar / Ganti Akun (Logout)** bagi siswa dengan peringatan PIN Login sebelum keluar, memperbaiki sinkronisasi penyimpanan PIN baru ke profil aktif, serta menghadirkan fitur **Atur PIN / Reset PIN / Buat Tautan Masuk Sekali Klik** di Portal Orang Tua & Admin.
+- **Banner & Popup Tantangan Duel 1v1 Mabar + Push Notification HP (`MabarDuelPromoModal.tsx`, `pushNotifications.ts`)**:
+  - Menghadirkan notifikasi HP otomatis (pengingat buat PIN bagi akun yang belum punya PIN, Daily Check-In, Raid Boss baru, Event, Misi Harian, & Duel 1v1) beserta banner khusus tantangan Duel 1v1 Mabar.
+- **Perbaikan UI Announcement Ticker (`FeatureAnnouncementTicker.tsx`) & Galeri Screenshot Lengkap (`README.md`, `docs/screenshots/`)**:
+  - Merapikan tata letak kapsul pengumuman ticker dengan badge bulat serasi dan gradasi tepi halus di desktop maupun HP, serta memperbarui seluruh dokumentasi & tangkapan layar aplikasi di `README.md`.
 
 ---
 

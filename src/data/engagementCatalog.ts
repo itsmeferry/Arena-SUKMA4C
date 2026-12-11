@@ -16,33 +16,71 @@ export const PET_FEED_COST_COINS = 40;
 export const PET_FEED_XP_GAIN = 35;
 export const PET_SEASON_POINTS_PER_FEED = 25;
 
-export function getPetEvolutionStage(xp: number): {
-  level: 1 | 2 | 3;
+export const PET_MAX_LEVEL = 15;
+export const PET_XP_PER_LEVEL = 70;
+export const PET_ULTIMATE_XP = (PET_MAX_LEVEL - 1) * PET_XP_PER_LEVEL;
+export const PET_EVOLUTION_MILESTONE_LEVELS = [3, 5, 8, 11, 15] as const;
+
+export type PetEvolutionStageId =
+  | 'starter'
+  | 'youngling'
+  | 'awakened'
+  | 'ascendant'
+  | 'elite'
+  | 'radiant'
+  | 'ultimate';
+
+export interface PetEvolutionStage {
+  level: number;
+  stageId: PetEvolutionStageId;
+  stageName: string;
   label: string;
   auraLabel: string;
+  currentLevelXp: number;
   nextLevelXp: number | null;
-} {
-  if (xp >= 220) {
-    return {
-      level: 3,
-      label: 'Lv.3 · Legendaris',
-      auraLabel: 'Aura Kristal Bintang',
-      nextLevelXp: null,
-    };
-  }
-  if (xp >= 90) {
-    return {
-      level: 2,
-      label: 'Lv.2 · Tangguh',
-      auraLabel: 'Aura Sinar Emas',
-      nextLevelXp: 220,
-    };
-  }
+  progressPct: number;
+  nextMilestoneLevel: number | null;
+  unlockedMilestoneLevels: number[];
+  isUltimate: boolean;
+}
+
+/** Pet XP is cumulative. Feeding rewards remain defined separately and unchanged. */
+export function getPetEvolutionStage(xp: number): PetEvolutionStage {
+  const safeXp = Math.max(0, Number.isFinite(xp) ? xp : 0);
+  const progressXp = Math.min(safeXp, PET_ULTIMATE_XP);
+  const level = Math.min(PET_MAX_LEVEL, Math.floor(progressXp / PET_XP_PER_LEVEL) + 1);
+  const stage =
+    level >= 15
+      ? { stageId: 'ultimate' as const, stageName: 'Ultimate', auraLabel: 'Astra Ultima · Aura Puncak' }
+      : level >= 13
+        ? { stageId: 'radiant' as const, stageName: 'Radiant', auraLabel: 'Aura Prisma Radiant' }
+        : level >= 11
+          ? { stageId: 'elite' as const, stageName: 'Elite', auraLabel: 'Aura Mahkota Elite' }
+          : level >= 8
+            ? { stageId: 'ascendant' as const, stageName: 'Ascendant', auraLabel: 'Aura Ascendant' }
+            : level >= 5
+              ? { stageId: 'awakened' as const, stageName: 'Awakened', auraLabel: 'Aura Kebangkitan' }
+              : level >= 3
+                ? { stageId: 'youngling' as const, stageName: 'Youngling', auraLabel: 'Aura Tunas Bercahaya' }
+                : { stageId: 'starter' as const, stageName: 'Starter', auraLabel: 'Aura Sahabat Baru' };
+  const currentLevelXp = (level - 1) * PET_XP_PER_LEVEL;
+  const nextLevelXp = level >= PET_MAX_LEVEL ? null : level * PET_XP_PER_LEVEL;
+  const nextMilestoneLevel =
+    PET_EVOLUTION_MILESTONE_LEVELS.find((milestone) => milestone > level) ?? null;
+
   return {
-    level: 1,
-    label: 'Lv.1 · Tunas',
-    auraLabel: 'Aura Sahabat Baru',
-    nextLevelXp: 90,
+    level,
+    ...stage,
+    label: `Lv.${level} · ${stage.stageName}`,
+    currentLevelXp,
+    nextLevelXp,
+    progressPct:
+      nextLevelXp === null
+        ? 100
+        : Math.max(0, Math.min(100, ((progressXp - currentLevelXp) / PET_XP_PER_LEVEL) * 100)),
+    nextMilestoneLevel,
+    unlockedMilestoneLevels: PET_EVOLUTION_MILESTONE_LEVELS.filter((milestone) => milestone <= level),
+    isUltimate: level >= PET_MAX_LEVEL,
   };
 }
 

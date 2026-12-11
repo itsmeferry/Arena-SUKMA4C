@@ -8,6 +8,7 @@ import {
   getPetEvolutionStage,
   getPetFeedXpGain,
 } from './engagementCatalog';
+import { PET_META } from './shopCatalog';
 
 test('pet level boundaries are deterministic from cumulative XP', () => {
   const cases: Array<[number, number]> = [
@@ -63,4 +64,22 @@ test('feed XP is capped exactly at Ultimate and stops after the cap', () => {
   assert.equal(getPetFeedXpGain(960), 20);
   assert.equal(getPetFeedXpGain(980), 0);
   assert.equal(getPetFeedXpGain(1200), 0);
+});
+
+
+test('the 12 existing pet catalog IDs remain stable', () => {
+  assert.deepEqual(Object.keys(PET_META).sort(), [
+    'pet_camel_pai',
+    'pet_canary_music',
+    'pet_chameleon_ipas',
+    'pet_cheetah_pjok',
+    'pet_deer_jawa',
+    'pet_dove_indo',
+    'pet_dragon_fire',
+    'pet_fox_eng',
+    'pet_garuda_pkn',
+    'pet_golden_lion',
+    'pet_owl_math',
+    'pet_phoenix_prism',
+  ]);
 });

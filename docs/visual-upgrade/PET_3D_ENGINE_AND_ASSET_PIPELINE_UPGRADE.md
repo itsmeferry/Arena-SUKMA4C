@@ -82,4 +82,4 @@ A pet is not complete until:
 
 ## 8. Current status
 
-Three.js r187 is already present. The first code correction adds stage-dependent physical growth and shaped wing membranes to the procedural Naga Api. This is an interim correction, not the final authored GLB result. The full GLB/animation/texture pipeline still needs implementation and model assets.
+Three.js r187 is already present. The owner rejected the procedural Naga Api result, including the uniform growth approach. It is not the approved visual target and remains a temporary fallback only. A new GLB runtime foundation has been committed at src/utils/pet3d/PetAssetPipeline.ts, including GLTFLoader, KTX2/Basis texture support, Meshopt decoding, SkeletonUtils cloning, animation aliases, and per-instance mixer lifecycle. The Basis transcoder is copied locally during production build, and the pipeline stage resolver has CI tests. This foundation is not yet integrated into all app surfaces, and no production Naga Api GLB, Blender source, rig, PBR texture set, or authored animation pack exists yet.

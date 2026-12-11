@@ -84,6 +84,13 @@ export function getPetEvolutionStage(xp: number): PetEvolutionStage {
   };
 }
 
+/** Returns the server-authoritative Pet XP grant for one feed, never exceeding Ultimate XP. */
+export function getPetFeedXpGain(currentXp: number): number {
+  const safeCurrentXp = Math.max(0, Number.isFinite(currentXp) ? currentXp : 0);
+  if (getPetEvolutionStage(safeCurrentXp).isUltimate) return 0;
+  return Math.max(0, Math.min(PET_ULTIMATE_XP, safeCurrentXp + PET_FEED_XP_GAIN) - safeCurrentXp);
+}
+
 export interface SeasonTierReward {
   tier: number;
   requiredPoints: number;

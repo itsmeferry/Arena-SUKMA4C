@@ -1,11 +1,16 @@
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import {FirebaseErrorBoundary} from './components/FirebaseErrorBoundary.tsx';
+import {PetRenderReview} from './components/PetRenderReview.tsx';
 import './index.css';
+
+const isPetRenderReview =
+  typeof window !== 'undefined' &&
+  window.location.pathname.replace(/^\\/+|\\/+$/g, '').toLowerCase() === 'pet-render-review';
 
 createRoot(document.getElementById('root')!).render(
   <FirebaseErrorBoundary>
-    <App />
+    {isPetRenderReview ? <PetRenderReview /> : <App />}
   </FirebaseErrorBoundary>,
 );
 

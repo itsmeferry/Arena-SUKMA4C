@@ -1761,8 +1761,9 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
 
   // ==================== RARE (LANGKA): GROUNDED CHIBI FIRE DRAGON ====================
   if (petId === 'pet_dragon_fire') {
-    petBody.position.set(isSnapshot ? 0.96 : 1.12, 0.42, 0);
-    petBody.rotation.y = Math.PI;
+    petBody.position.set(isSnapshot ? 0.96 : 1.12, 0.53, 0);
+    // Face the avatar camera; no orbit/flight yaw is needed for a grounded companion.
+    petBody.rotation.y = 0;
     petBody.rotation.z = 0;
     petBody.scale.setScalar(isSnapshot ? 1.18 : 1.32);
 
@@ -1783,12 +1784,12 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
       roughness: 0.24,
       metalness: 0.5,
     });
-    const eyeGlowMat = new THREE.MeshStandardMaterial({
-      color: '#FEF08A',
-      emissive: '#F59E0B',
-      emissiveIntensity: 1.0,
-      roughness: 0.12,
-    });
+    const eyeWhiteMat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.24 });
+    const eyeIrisMat = new THREE.MeshStandardMaterial({ color: '#0F766E', roughness: 0.2 });
+    const eyePupilMat = new THREE.MeshStandardMaterial({ color: '#082F49', roughness: 0.16 });
+    const eyeHighlightMat = new THREE.MeshBasicMaterial({ color: '#FFFFFF' });
+    const cheekMat = new THREE.MeshStandardMaterial({ color: '#FB7185', roughness: 0.48 });
+    const muzzleMat = new THREE.MeshStandardMaterial({ color: '#FDBA74', roughness: 0.42 });
 
     const torso = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.36, 0.52, 4, 0.13), crimsonMat);
     torso.castShadow = true;
@@ -1821,8 +1822,8 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
     head.castShadow = true;
     petBody.add(head);
 
-    const snout = new THREE.Mesh(new RoundedBoxGeometry(0.25, 0.13, 0.19, 3, 0.06), darkCrimsonMat);
-    snout.position.set(0, 0.25, 0.59);
+    const snout = new THREE.Mesh(new RoundedBoxGeometry(0.25, 0.13, 0.19, 4, 0.06), muzzleMat);
+    snout.position.set(0, 0.245, 0.59);
     petBody.add(snout);
 
     // Articulated Hinged Lower Jaw
@@ -1840,26 +1841,36 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
       horn.rotation.z = side * -0.22;
       petBody.add(horn);
 
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.047, 12, 12), eyeGlowMat);
-      eye.position.set(side * 0.15, 0.34, 0.565);
-      petBody.add(eye);
+      // Oversized friendly eyes with layered iris, pupil and glossy catchlight.
+      const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.067, 16, 12), eyeWhiteMat);
+      sclera.position.set(side * 0.145, 0.345, 0.565);
+      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.047, 14, 12), eyeIrisMat);
+      iris.position.set(side * 0.145, 0.342, 0.62);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.027, 12, 10), eyePupilMat);
+      pupil.position.set(side * 0.145, 0.342, 0.655);
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.014, 10, 8), eyeHighlightMat);
+      glint.position.set(side * 0.145 - 0.014, 0.362, 0.677);
+      const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 10), cheekMat);
+      cheek.scale.set(1.25, 0.62, 0.28);
+      cheek.position.set(side * 0.205, 0.225, 0.60);
+      petBody.add(sclera, iris, pupil, glint, cheek);
     }
 
     // Long Spiked Dragon Tail behind (-Z)
-    const tail1 = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.38, 8), darkCrimsonMat);
-    tail1.position.set(0, -0.02, -0.43);
-    tail1.rotation.x = -Math.PI / 2 + 0.2;
-    petBody.add(tail1);
+    const tailBase = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12), crimsonMat);
+    tailBase.scale.set(0.82, 0.78, 1.9);
+    tailBase.position.set(0, -0.015, -0.47);
+    const tailTip = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 12), goldScaleMat);
+    tailTip.scale.set(0.9, 0.72, 1.1);
+    tailTip.position.set(0, 0.015, -0.68);
+    petBody.add(tailBase, tailTip);
 
-    const tailTip = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), goldScaleMat);
-    tailTip.position.set(0, 0.02, -0.64);
-    petBody.add(tailTip);
-
-    // Dorsal golden spine spikes
-    for (let s = 0; s < 4; s++) {
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.11, 5), goldScaleMat);
-      spike.position.set(0, 0.17, 0.14 - s * 0.14);
-      petBody.add(spike);
+    // Small rounded dorsal nubs preserve the dragon silhouette without a fierce spiked look.
+    for (let s = 0; s < 3; s++) {
+      const nub = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), goldScaleMat);
+      nub.scale.set(0.72, 1.1, 0.8);
+      nub.position.set(0, 0.205, -0.02 - s * 0.15);
+      petBody.add(nub);
     }
 
     // Wide Wing Pivots (wider dramatic dragon wingspan)

@@ -99,12 +99,27 @@ function resolveAssetUrl(manifestUrl: string, assetPath: string): string {
 
 function applyMorphTarget(root: THREE.Object3D, targetName?: string) {
   if (!targetName) return;
+  let applied = false;
   root.traverse((object) => {
     const mesh = object as THREE.Mesh;
     if (!mesh.isMesh || !mesh.morphTargetDictionary || !mesh.morphTargetInfluences) return;
     const index = mesh.morphTargetDictionary[targetName];
-    if (index !== undefined) mesh.morphTargetInfluences[index] = 1;
+    if (index !== undefined) {
+      mesh.morphTargetInfluences[index] = 1;
+      applied = true;
+    }
   });
+  if (!applied) throw new Error(`Required morph target "${targetName}" is missing from the loaded pet model`);
+}
+
+function applyForwardAxis(root: THREE.Object3D, axis: PetAssetManifest['forwardAxis']) {
+  const rotations: Record<PetAssetManifest['forwardAxis'], number> = {
+    '+Z': 0,
+    '-Z': Math.PI,
+    '+X': -Math.PI / 2,
+    '-X': Math.PI / 2,
+  };
+  root.rotation.y = rotations[axis];
 }
 
 /**
@@ -158,6 +173,7 @@ export class PetAssetPipeline {
     root.name = `${manifest.petId}-level-${Math.round(level)}`;
     root.scale.setScalar(manifest.unitScale);
     root.position.y = manifest.groundOffset;
+    applyForwardAxis(root, manifest.forwardAxis);
     if (stageAsset.morphTarget) applyMorphTarget(root, stageAsset.morphTarget);
 
     const mixer = new THREE.AnimationMixer(root);

@@ -172,8 +172,17 @@ def build_stage(stage,name,bs,hs,ws,height,armor,aura):
     return glb
 def render_exported(glb,stage,name):
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False);bpy.ops.import_scene.gltf(filepath=glb)
-    bpy.ops.object.camera_add(location=(4.3,3.0,5.5));cam=bpy.context.object;target=Vector((0,1.2,0))
-    cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler();cam.data.lens=58;bpy.context.scene.camera=cam
+    bpy.context.view_layer.update()
+    bounds=[]
+    for obj in bpy.context.scene.objects:
+        if obj.type=="MESH" and obj.name!="":
+            bounds.extend([obj.matrix_world @ Vector(corner) for corner in obj.bound_box])
+    minv=Vector((min(v.x for v in bounds),min(v.y for v in bounds),min(v.z for v in bounds)))
+    maxv=Vector((max(v.x for v in bounds),max(v.y for v in bounds),max(v.z for v in bounds)))
+    target=(minv+maxv)*.5; span=max(maxv.x-minv.x,maxv.y-minv.y,maxv.z-minv.z,1.0)
+    camloc=target+Vector((span*.78,span*.42,span*1.72))
+    bpy.ops.object.camera_add(location=camloc);cam=bpy.context.object
+    cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler();cam.data.lens=52;bpy.context.scene.camera=cam
     def area(n,loc,power,color,size):
         bpy.ops.object.light_add(type='AREA',location=loc);l=bpy.context.object;l.name=n;l.data.energy=power;l.data.color=color;l.data.shape='DISK';l.data.size=size
         l.rotation_euler=(Vector((0,1.2,0))-l.location).to_track_quat('-Z','Y').to_euler()
@@ -182,7 +191,7 @@ def render_exported(glb,stage,name):
     bevel=ped.modifiers.new("Soft_Edge","BEVEL");bevel.width=.06;bevel.segments=3;ped.modifiers.new("Weighted_Normals","WEIGHTED_NORMAL")
     world=bpy.data.worlds.new("PintarVerse_Studio") if not bpy.data.worlds else bpy.data.worlds[0]
     bpy.context.scene.world=world;world.use_nodes=True;world.node_tree.nodes["Background"].inputs[0].default_value=(.012,.025,.09,1);world.node_tree.nodes["Background"].inputs[1].default_value=.45
-    s=bpy.context.scene;s.render.engine='CYCLES';s.cycles.samples=32;s.render.resolution_x=900;s.render.resolution_y=900;s.render.resolution_percentage=100
+    s=bpy.context.scene;s.render.engine='BLENDER_EEVEE_NEXT';s.render.resolution_x=900;s.render.resolution_y=900;s.render.resolution_percentage=100
     s.view_settings.view_transform='AgX';s.render.image_settings.file_format='PNG';s.render.filepath=os.path.join(OUT,f"level-{stage:02d}-{name}.png")
     bpy.ops.render.render(write_still=True)
 def main():

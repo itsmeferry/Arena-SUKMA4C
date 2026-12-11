@@ -35,6 +35,7 @@ The correct full rewrite is to extract responsibilities behind stable contracts,
 - [x] Add runtime manifest validation for all six authored milestone models, optional LOD paths and animation aliases.
 - [ ] Add glTF Validator to CI.
 - [ ] Add loading/error/fallback state to the shared pet runtime.
+- [x] Add reusable PetCharacter3D viewport with PBR lighting, camera auto-framing, resize handling and reduced-motion support.
 - [x] Add explicit model forward-axis normalization and required morph-target validation.
 - [x] Track active skinned instances and dispose their mixers before shared cached resources.
 

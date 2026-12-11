@@ -101,6 +101,21 @@ function normalizeStudentEngagement(raw: StudentEngagementState): StudentEngagem
   if (!state.equippedTitle) state.equippedTitle = 'title_starter';
   if (!state.petCareByPetId || typeof state.petCareByPetId !== 'object') {
     state.petCareByPetId = {};
+  } else {
+    state.petCareByPetId = Object.fromEntries(
+      Object.entries(state.petCareByPetId).map(([petId, record]) => {
+        const xp = Math.max(0, Number(record?.xp) || 0);
+        return [
+          petId,
+          {
+            ...record,
+            petId: typeof record?.petId === 'string' ? record.petId : petId,
+            xp,
+            level: getPetEvolutionStage(xp).level,
+          },
+        ];
+      }),
+    );
   }
   if (!state.miniGameBestScores || typeof state.miniGameBestScores !== 'object') {
     state.miniGameBestScores = {};

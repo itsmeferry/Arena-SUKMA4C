@@ -55,6 +55,44 @@ export function resolvePetEvolutionStage(level: number): PetEvolutionStage {
   return result;
 }
 
+export function validatePetAssetManifest(manifest: unknown, source = 'unknown'): asserts manifest is PetAssetManifest {
+  if (!manifest || typeof manifest !== 'object') throw new Error(`Invalid pet asset manifest: ${source}`);
+  const value = manifest as Partial<PetAssetManifest>;
+  if (value.schemaVersion !== 1 || typeof value.petId !== 'string' || !value.petId.trim() ||
+      typeof value.revision !== 'string' || !value.revision.trim() ||
+      typeof value.displayName !== 'string' || !value.displayName.trim()) {
+    throw new Error(`Invalid pet manifest identity: ${source}`);
+  }
+  if (!['+Z', '-Z', '+X', '-X'].includes(value.forwardAxis ?? '') ||
+      !Number.isFinite(value.unitScale) || (value.unitScale ?? 0) <= 0 ||
+      !Number.isFinite(value.groundOffset)) {
+    throw new Error(`Invalid pet transform metadata: ${value.petId}`);
+  }
+  if (!value.stages || typeof value.stages !== 'object') {
+    throw new Error(`Pet manifest has no evolution stages: ${value.petId}`);
+  }
+  for (const stage of PET_EVOLUTION_STAGES) {
+    const asset = value.stages[stage];
+    if (!asset || typeof asset.model !== 'string' || !asset.model.trim()) {
+      throw new Error(`Missing authored model for ${value.petId} at evolution stage ${stage}`);
+    }
+    for (const [tier, lodPath] of Object.entries(asset.lod ?? {})) {
+      if (!['low', 'balanced', 'high'].includes(tier) || typeof lodPath !== 'string' || !lodPath.trim()) {
+        throw new Error(`Invalid ${tier} LOD path for ${value.petId} at stage ${stage}`);
+      }
+    }
+    if (asset.morphTarget !== undefined && typeof asset.morphTarget !== 'string') {
+      throw new Error(`Invalid morph target for ${value.petId} at stage ${stage}`);
+    }
+  }
+  const aliases = { ...value.animations, ...Object.values(value.stages).flatMap((stage) => stage?.animations ? [stage.animations] : []) };
+  for (const [alias, clipName] of Object.entries(aliases)) {
+    if (!alias.trim() || typeof clipName !== 'string' || !clipName.trim()) {
+      throw new Error(`Invalid animation alias in pet manifest: ${value.petId}`);
+    }
+  }
+}
+
 function resolveAssetUrl(manifestUrl: string, assetPath: string): string {
   return new URL(assetPath, new URL('.', manifestUrl)).toString();
 }
@@ -205,20 +243,7 @@ export class PetAssetPipeline {
   }
 
   private validateManifest(manifest: PetAssetManifest, source: string) {
-    if (!manifest || manifest.schemaVersion !== 1 || !manifest.petId || !manifest.revision) {
-      throw new Error(`Invalid pet asset manifest: ${source}`);
-    }
-    if (!Number.isFinite(manifest.unitScale) || manifest.unitScale <= 0 || !Number.isFinite(manifest.groundOffset)) {
-      throw new Error(`Invalid pet transform metadata: ${manifest.petId}`);
-    }
-    if (!manifest.stages || !manifest.stages[1]) {
-      throw new Error(`Pet manifest must define a level 1 model: ${manifest.petId}`);
-    }
-    for (const [stage, asset] of Object.entries(manifest.stages)) {
-      if (!PET_EVOLUTION_STAGES.includes(Number(stage) as PetEvolutionStage) || !asset?.model) {
-        throw new Error(`Invalid evolution asset entry for ${manifest.petId} at level ${stage}`);
-      }
-    }
+    validatePetAssetManifest(manifest, source);
   }
 
   private assertActive() {

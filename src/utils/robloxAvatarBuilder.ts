@@ -1761,11 +1761,25 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
 
   // ==================== RARE (LANGKA): GROUNDED CHIBI FIRE DRAGON ====================
   if (petId === 'pet_dragon_fire') {
-    petBody.position.set(isSnapshot ? 0.96 : 1.12, 0.53, 0);
+    const safeEvolutionLevel = Math.max(1, Math.min(15, Math.round(evolutionLevel)));
+    // Evolution changes the actual creature silhouette and footprint, not only its cosmetics.
+    // Growth is anchored to the ground plane so every stage keeps visible paw contact.
+    const growthScale =
+      safeEvolutionLevel >= 15 ? 1.92 :
+      safeEvolutionLevel >= 11 ? 1.68 :
+      safeEvolutionLevel >= 8 ? 1.46 :
+      safeEvolutionLevel >= 5 ? 1.27 :
+      safeEvolutionLevel >= 3 ? 1.13 : 1;
+    const baseModelScale = isSnapshot ? 1.18 : 1.32;
+    petBody.position.set(
+      isSnapshot ? 0.96 : 1.12,
+      0.53 * growthScale,
+      0,
+    );
     // Face the avatar camera; no orbit/flight yaw is needed for a grounded companion.
     petBody.rotation.y = 0;
     petBody.rotation.z = 0;
-    petBody.scale.setScalar(isSnapshot ? 1.18 : 1.32);
+    petBody.scale.setScalar(baseModelScale * growthScale);
 
     const crimsonMat = new THREE.MeshStandardMaterial({
       color: '#DC2626',
@@ -1883,20 +1897,34 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
     });
     const leftWing = new THREE.Group();
     leftWing.position.set(-0.14, 0.1, 0.02);
-    const leftPanel = new THREE.Mesh(new RoundedBoxGeometry(0.58, 0.045, 0.3, 3, 0.035), wingMat);
-    leftPanel.position.set(-0.29, 0, -0.04);
-    const leftBone = new THREE.Mesh(new RoundedBoxGeometry(0.58, 0.05, 0.07, 2, 0.02), goldScaleMat);
-    leftBone.position.set(-0.29, 0.016, 0.1);
-    leftWing.add(leftPanel, leftBone);
+    const makeWingMembrane = (side: -1 | 1) => {
+      const shape = new THREE.Shape();
+      shape.moveTo(0, 0);
+      shape.quadraticCurveTo(side * 0.22, 0.25, side * 0.62, 0.34);
+      shape.quadraticCurveTo(side * 0.58, 0.12, side * 0.5, -0.13);
+      shape.quadraticCurveTo(side * 0.25, -0.08, 0, 0);
+      return new THREE.ShapeGeometry(shape, 16);
+    };
+    const leftPanel = new THREE.Mesh(makeWingMembrane(-1), wingMat);
+    leftPanel.position.z = 0.035;
+    const leftBone = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.045, 0.055, 3, 0.02), goldScaleMat);
+    leftBone.position.set(-0.29, 0.12, 0.055);
+    const leftWingRib = new THREE.Mesh(new RoundedBoxGeometry(0.045, 0.3, 0.045, 3, 0.018), goldScaleMat);
+    leftWingRib.position.set(-0.31, 0.12, 0.06);
+    leftWingRib.rotation.z = -0.62;
+    leftWing.add(leftPanel, leftBone, leftWingRib);
     petBody.add(leftWing);
 
     const rightWing = new THREE.Group();
     rightWing.position.set(0.14, 0.1, 0.02);
-    const rightPanel = new THREE.Mesh(new RoundedBoxGeometry(0.58, 0.045, 0.3, 3, 0.035), wingMat);
-    rightPanel.position.set(0.29, 0, -0.04);
-    const rightBone = new THREE.Mesh(new RoundedBoxGeometry(0.58, 0.05, 0.07, 2, 0.02), goldScaleMat);
-    rightBone.position.set(0.29, 0.016, 0.1);
-    rightWing.add(rightPanel, rightBone);
+    const rightPanel = new THREE.Mesh(makeWingMembrane(1), wingMat);
+    rightPanel.position.z = 0.035;
+    const rightBone = new THREE.Mesh(new RoundedBoxGeometry(0.62, 0.045, 0.055, 3, 0.02), goldScaleMat);
+    rightBone.position.set(0.29, 0.12, 0.055);
+    const rightWingRib = new THREE.Mesh(new RoundedBoxGeometry(0.045, 0.3, 0.045, 3, 0.018), goldScaleMat);
+    rightWingRib.position.set(0.31, 0.12, 0.06);
+    rightWingRib.rotation.z = 0.62;
+    rightWing.add(rightPanel, rightBone, rightWingRib);
     petBody.add(rightWing);
 
     // Dramatic Multi-Stage Volumetric 3D Fire Breath projecting forward (+Z)
@@ -1946,7 +1974,15 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
       });
     }
 
-    const safeEvolutionLevel = Math.max(1, Math.min(15, Math.round(evolutionLevel)));
+    // Wings expand at Ascendant and become broad, layered dragon wings at Ultimate.
+    const wingGrowth =
+      safeEvolutionLevel >= 15 ? 1.58 :
+      safeEvolutionLevel >= 11 ? 1.42 :
+      safeEvolutionLevel >= 8 ? 1.25 :
+      safeEvolutionLevel >= 5 ? 1.12 : 1;
+    leftWing.scale.set(wingGrowth, wingGrowth, 1);
+    rightWing.scale.set(wingGrowth, wingGrowth, 1);
+
     const evolutionGold = new THREE.MeshStandardMaterial({
       color: '#FDE68A',
       roughness: 0.2,
@@ -2023,8 +2059,8 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
       petWings: {
         left: leftWing,
         right: rightWing,
-        flapSpeed: 4.8 + Math.min(1.2, safeEvolutionLevel * 0.04),
-        flapAmp: 0.16 + (safeEvolutionLevel >= 8 ? 0.04 : 0),
+        flapSpeed: 4.2 + Math.min(1.5, safeEvolutionLevel * 0.08),
+        flapAmp: 0.12 + (safeEvolutionLevel >= 8 ? 0.07 : 0) + (safeEvolutionLevel >= 15 ? 0.05 : 0),
       },
       petFloatBaseY: 0.53,
       dragonFlames,

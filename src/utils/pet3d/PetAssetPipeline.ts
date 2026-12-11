@@ -134,6 +134,7 @@ export class PetAssetPipeline {
   private readonly gltfLoader: GLTFLoader;
   private readonly ktx2Loader: KTX2Loader;
   private readonly cache = new Map<string, Promise<CachedGltf>>();
+  private readonly activeInstances = new Set<PetAssetInstance>();
   private disposed = false;
 
   constructor(renderer: THREE.WebGLRenderer, decoderBasePath = '/three/') {
@@ -188,7 +189,7 @@ export class PetAssetPipeline {
     }
 
     let instanceDisposed = false;
-    return {
+    const instance: PetAssetInstance = {
       root,
       mixer,
       clips: source.animations,
@@ -196,7 +197,7 @@ export class PetAssetPipeline {
         if (instanceDisposed) return false;
         const action = actions.get(name);
         if (!action) return false;
-        const fadeSeconds = options?.fadeSeconds ?? 0.18;
+        const fadeSeconds = THREE.MathUtils.clamp(options?.fadeSeconds ?? 0.18, 0, 2);
         for (const [otherName, other] of actions) {
           if (otherName !== name && other.isRunning()) other.fadeOut(fadeSeconds);
         }
@@ -215,13 +216,17 @@ export class PetAssetPipeline {
         mixer.stopAllAction();
         mixer.uncacheRoot(root);
         root.removeFromParent();
+        this.activeInstances.delete(instance);
       },
     };
+    this.activeInstances.add(instance);
+    return instance;
   }
 
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    for (const instance of [...this.activeInstances]) instance.dispose();
     const disposed = new Set<THREE.Object3D>();
     for (const entry of this.cache.values()) {
       void entry.then(({ scene }) => {

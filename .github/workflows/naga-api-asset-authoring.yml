@@ -37,7 +37,7 @@ jobs:
 
       - name: Generate six rigged GLB stage assets and render the exported GLBs
         env:
-          PET_ASSET_OUT: assets/pet-visual-registry/pet_dragon_fire/revisions/naga-api-production-r1
+          PET_ASSET_OUT: assets/pet-visual-registry/pet_dragon_fire/revisions/naga-api-production-r2
         run: |
           xvfb-run -a blender --background --python tools/pet-asset-authoring/build_naga_api.py
 
@@ -45,7 +45,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json, os, struct
-          root = "assets/pet-visual-registry/pet_dragon_fire/revisions/naga-api-production-r1"
+          root = "assets/pet-visual-registry/pet_dragon_fire/revisions/naga-api-production-r2"
           manifest = json.load(open(os.path.join(root, "manifest.json")))
           assert len(manifest["stages"]) == 6, manifest["stages"]
           for stage, item in manifest["stages"].items():
@@ -59,11 +59,16 @@ jobs:
           print("Six GLB binaries and six production renders validated.")
           PY
 
+      - name: Validate skeleton, animation, morph, PBR, anatomy nodes and stage uniqueness
+        env:
+          PET_ASSET_OUT: assets/pet-visual-registry/pet_dragon_fire/revisions/naga-api-production-r2
+        run: python3 tools/pet-asset-authoring/validate_naga_glb.py
+
       - name: Commit production assets and exact GLB renders
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add assets/pet-visual-registry/pet_dragon_fire/revisions/naga-api-production-r1
+          git add assets/pet-visual-registry/pet_dragon_fire/revisions/naga-api-production-r2
           if git diff --cached --quiet; then
             echo "No asset changes to commit."
           else

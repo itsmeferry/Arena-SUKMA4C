@@ -13,7 +13,7 @@
     "test:pet-progression": "tsx --test src/data/petProgression.test.ts",
     "sync:students": "tsx scripts/sync-students.ts",
     "push:github": "node scripts/push-github.mjs",
-    "test:pet-assets": "tsx --test src/utils/pet3d/PetAssetPipeline.test.ts"
+    "test:pet-assets": "tsx --test src/utils/pet3d/PetAssetPipeline.test.ts src/utils/pet3d/PetRenderProfiles.test.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

@@ -191,7 +191,7 @@ def render_exported(glb,stage,name):
     bevel=ped.modifiers.new("Soft_Edge","BEVEL");bevel.width=.06;bevel.segments=3;ped.modifiers.new("Weighted_Normals","WEIGHTED_NORMAL")
     world=bpy.data.worlds.new("PintarVerse_Studio") if not bpy.data.worlds else bpy.data.worlds[0]
     bpy.context.scene.world=world;world.use_nodes=True;world.node_tree.nodes["Background"].inputs[0].default_value=(.012,.025,.09,1);world.node_tree.nodes["Background"].inputs[1].default_value=.45
-    s=bpy.context.scene;s.render.engine='BLENDER_EEVEE_NEXT';s.render.resolution_x=900;s.render.resolution_y=900;s.render.resolution_percentage=100
+    s=bpy.context.scene;s.render.engine='BLENDER_EEVEE';s.render.resolution_x=900;s.render.resolution_y=900;s.render.resolution_percentage=100
     s.view_settings.view_transform='AgX';s.render.image_settings.file_format='PNG';s.render.filepath=os.path.join(OUT,f"level-{stage:02d}-{name}.png")
     bpy.ops.render.render(write_still=True)
 def main():

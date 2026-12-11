@@ -482,3 +482,79 @@ export function bakeStarterConceptEyeTextures(size = 512): PbrTextureSet {
     emissiveMap: finalizeTexture(emissiveC, true),
   };
 }
+
+
+/**
+ * Bakes unified luminous fire gradient PBR textures (base -> swirling tips) with zero seams.
+ */
+export function bakeFlameTextures(
+  size = 256,
+  opts: { variant?: 'outer' | 'core' } = {},
+): PbrTextureSet {
+  const variant = opts.variant ?? 'outer';
+  const [albedoC, aCtx] = makeCanvas(size);
+  const [emissiveC, eCtx] = makeCanvas(size);
+
+  const grad = aCtx.createLinearGradient(0, 0, 0, size);
+  const eGrad = eCtx.createLinearGradient(0, 0, 0, size);
+
+  if (variant === 'core') {
+    grad.addColorStop(0.0, '#FEF9C3');
+    grad.addColorStop(0.38, '#FEF08A');
+    grad.addColorStop(0.76, '#FDE047');
+    grad.addColorStop(1.0, '#FBBF24');
+
+    eGrad.addColorStop(0.0, '#FEF08A');
+    eGrad.addColorStop(0.55, '#FACC15');
+    eGrad.addColorStop(1.0, '#F59E0B');
+  } else {
+    // Base (v=0) smoothly bridges fiery scarlet-orange from tail tip, swells warm amber-tangerine, cools slightly to vivid red-orange at lick tips (v=1)
+    grad.addColorStop(0.0, '#DC2626');
+    grad.addColorStop(0.18, '#EA580C');
+    grad.addColorStop(0.46, '#FB923C');
+    grad.addColorStop(0.78, '#F97316');
+    grad.addColorStop(1.0, '#DC2626');
+
+    eGrad.addColorStop(0.0, '#B91C1C');
+    eGrad.addColorStop(0.24, '#EA580C');
+    eGrad.addColorStop(0.52, '#FBBF24');
+    eGrad.addColorStop(0.84, '#F97316');
+    eGrad.addColorStop(1.0, '#DC2626');
+  }
+
+  aCtx.fillStyle = grad;
+  aCtx.fillRect(0, 0, size, size);
+
+  eCtx.fillStyle = eGrad;
+  eCtx.fillRect(0, 0, size, size);
+
+  // Add subtle organic vertical flame wisps along U so 360 views feel alive
+  const aImg = aCtx.getImageData(0, 0, size, size);
+  const eImg = eCtx.getImageData(0, 0, size, size);
+  for (let py = 0; py < size; py++) {
+    const v = py / size;
+    const envelope = Math.sin(v * Math.PI);
+    for (let px = 0; px < size; px++) {
+      const u = px / size;
+      const wave =
+        Math.sin(u * Math.PI * 6 + v * 4.5) * 0.5 +
+        Math.sin(u * Math.PI * 10 - v * 6.2) * 0.5;
+      const boost = 1 + wave * 0.09 * envelope;
+      const idx = (py * size + px) * 4;
+      aImg.data[idx] = Math.min(255, Math.max(0, Math.round(aImg.data[idx] * boost)));
+      aImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(aImg.data[idx + 1] * boost)));
+      aImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(aImg.data[idx + 2] * boost)));
+      eImg.data[idx] = Math.min(255, Math.max(0, Math.round(eImg.data[idx] * boost)));
+      eImg.data[idx + 1] = Math.min(255, Math.max(0, Math.round(eImg.data[idx + 1] * boost)));
+      eImg.data[idx + 2] = Math.min(255, Math.max(0, Math.round(eImg.data[idx + 2] * boost)));
+    }
+  }
+  aCtx.putImageData(aImg, 0, 0);
+  eCtx.putImageData(eImg, 0, 0);
+
+  const map = finalizeTexture(albedoC, true);
+  map.wrapT = THREE.ClampToEdgeWrapping;
+  const emissiveMap = finalizeTexture(emissiveC, true);
+  emissiveMap.wrapT = THREE.ClampToEdgeWrapping;
+  return { map, emissiveMap };
+}

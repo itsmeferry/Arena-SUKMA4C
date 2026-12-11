@@ -176,7 +176,7 @@ export function buildLoftedMesh(rings: LoftRing[], options: LoftOptions = {}): T
     skinIndices.push(...bIdx);
     skinWeights.push(...bWgt);
     for (let s = 0; s < seg; s++) {
-      indices.push(centerIdx, s, s + 1);
+      indices.push(centerIdx, s + 1, s);
     }
   }
 
@@ -190,7 +190,7 @@ export function buildLoftedMesh(rings: LoftRing[], options: LoftOptions = {}): T
     skinIndices.push(...bIdx);
     skinWeights.push(...bWgt);
     for (let s = 0; s < seg; s++) {
-      indices.push(centerIdx, base + s + 1, base + s);
+      indices.push(centerIdx, base + s, base + s + 1);
     }
   }
 

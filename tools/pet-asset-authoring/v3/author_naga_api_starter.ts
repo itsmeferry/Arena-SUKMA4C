@@ -8,6 +8,7 @@ import {
 import {
   bakeBellyScuteTextures,
   bakeDragonScaleTextures,
+  bakeFlameTextures,
   bakeHornClawTextures,
   bakeStarterConceptEyeTextures,
   bakeWingMembraneTextures,
@@ -186,6 +187,8 @@ function buildNagaApiStarterCharacter(): { rootGroup: THREE.Group; clips: THREE.
   });
   const hornTex = bakeHornClawTextures(256);
   const eyeTex = bakeStarterConceptEyeTextures(512);
+  const flameOuterTex = bakeFlameTextures(256, { variant: 'outer' });
+  const flameCoreTex = bakeFlameTextures(256, { variant: 'core' });
 
   const scaleBodyMat = new THREE.MeshStandardMaterial({
     name: 'Naga_Starter_Scale_PBR',
@@ -279,39 +282,50 @@ function buildNagaApiStarterCharacter(): { rootGroup: THREE.Group; clips: THREE.
 
   const flameOuterMat = new THREE.MeshStandardMaterial({
     name: 'Naga_Starter_Flame_Outer_PBR',
-    color: '#EA580C',
-    emissive: '#DC2626',
-    emissiveIntensity: 0.62,
-    roughness: 0.28,
-    metalness: 0.02,
+    map: flameOuterTex.map,
+    emissiveMap: flameOuterTex.emissiveMap,
+    emissive: '#FFFFFF',
+    emissiveIntensity: 0.68,
+    roughness: 0.34,
+    metalness: 0.0,
   });
 
   const flameCoreMat = new THREE.MeshStandardMaterial({
     name: 'Naga_Starter_Flame_Core_PBR',
-    color: '#FDE047',
-    emissive: '#F59E0B',
-    emissiveIntensity: 1.05,
-    roughness: 0.18,
-    metalness: 0.02,
+    map: flameCoreTex.map,
+    emissiveMap: flameCoreTex.emissiveMap,
+    emissive: '#FFFFFF',
+    emissiveIntensity: 0.96,
+    roughness: 0.20,
+    metalness: 0.0,
   });
 
   // =========================================================================
-  // 2. CHUBBY SEATED BABY TORSO + CURVED S-TAIL (Ultra-Smooth 36-seg Loft)
+  // 2. CHUBBY SEATED BABY TORSO + SILKY S-TAIL (Continuous Spline Parallel Transport)
   // =========================================================================
+  const spineWaypoints: Array<{ pos: THREE.Vector3; rx: number; ry: number; weights: Array<{ boneIndex: number; weight: number }> }> = [
+    { pos: new THREE.Vector3(0.398, 0.362, -0.405), rx: 0.026, ry: 0.026, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
+    { pos: new THREE.Vector3(0.374, 0.332, -0.401), rx: 0.048, ry: 0.048, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
+    { pos: new THREE.Vector3(0.325, 0.268, -0.422), rx: 0.062, ry: 0.060, weights: [{ boneIndex: byName.Tail_03, weight: 0.35 }, { boneIndex: byName.Tail_Tip, weight: 0.65 }] },
+    { pos: new THREE.Vector3(0.240, 0.215, -0.408), rx: 0.080, ry: 0.076, weights: [{ boneIndex: byName.Tail_02, weight: 0.35 }, { boneIndex: byName.Tail_03, weight: 0.65 }] },
+    { pos: new THREE.Vector3(0.135, 0.184, -0.355), rx: 0.104, ry: 0.098, weights: [{ boneIndex: byName.Tail_01, weight: 0.35 }, { boneIndex: byName.Tail_02, weight: 0.65 }] },
+    { pos: new THREE.Vector3(0.040, 0.186, -0.255), rx: 0.138, ry: 0.128, weights: [{ boneIndex: byName.Tail_01, weight: 0.72 }, { boneIndex: byName.Tail_02, weight: 0.28 }] },
+    { pos: new THREE.Vector3(0.000, 0.218, -0.145), rx: 0.195, ry: 0.172, weights: [{ boneIndex: byName.Pelvis, weight: 0.68 }, { boneIndex: byName.Tail_01, weight: 0.32 }] },
+    { pos: new THREE.Vector3(0.000, 0.265, -0.045), rx: 0.236, ry: 0.205, weights: [{ boneIndex: byName.Pelvis, weight: 0.65 }, { boneIndex: byName.Spine_01, weight: 0.35 }] },
+    { pos: new THREE.Vector3(0.000, 0.355, 0.032), rx: 0.242, ry: 0.215, weights: [{ boneIndex: byName.Pelvis, weight: 0.28 }, { boneIndex: byName.Spine_01, weight: 0.72 }] },
+    { pos: new THREE.Vector3(0.000, 0.465, 0.080), rx: 0.210, ry: 0.198, weights: [{ boneIndex: byName.Spine_01, weight: 0.34 }, { boneIndex: byName.Spine_02, weight: 0.66 }] },
+    { pos: new THREE.Vector3(0.000, 0.565, 0.102), rx: 0.165, ry: 0.158, weights: [{ boneIndex: byName.Spine_02, weight: 0.44 }, { boneIndex: byName.Neck, weight: 0.56 }] },
+    { pos: new THREE.Vector3(0.000, 0.648, 0.112), rx: 0.148, ry: 0.142, weights: [{ boneIndex: byName.Neck, weight: 0.62 }, { boneIndex: byName.Head, weight: 0.38 }] },
+    { pos: new THREE.Vector3(0.000, 0.725, 0.120), rx: 0.130, ry: 0.126, weights: [{ boneIndex: byName.Neck, weight: 0.32 }, { boneIndex: byName.Head, weight: 0.68 }] },
+  ];
   const spineLoft = buildLoftedMesh(
-    [
-      { center: new THREE.Vector3(0.36, 0.34, -0.42), rx: 0.044, ry: 0.044, forward: new THREE.Vector3(-0.48, 0.46, 0.75), weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
-      { center: new THREE.Vector3(0.29, 0.26, -0.42), rx: 0.058, ry: 0.056, forward: new THREE.Vector3(-0.42, 0.32, 0.85), weights: [{ boneIndex: byName.Tail_03, weight: 0.35 }, { boneIndex: byName.Tail_Tip, weight: 0.65 }] },
-      { center: new THREE.Vector3(0.20, 0.21, -0.40), rx: 0.076, ry: 0.074, forward: new THREE.Vector3(-0.34, 0.18, 0.92), weights: [{ boneIndex: byName.Tail_02, weight: 0.25 }, { boneIndex: byName.Tail_03, weight: 0.75 }] },
-      { center: new THREE.Vector3(0.10, 0.18, -0.34), rx: 0.102, ry: 0.096, forward: new THREE.Vector3(-0.22, 0.08, 0.97), weights: [{ boneIndex: byName.Tail_02, weight: 0.65 }, { boneIndex: byName.Tail_03, weight: 0.35 }] },
-      { center: new THREE.Vector3(0, 0.19, -0.23), rx: 0.138, ry: 0.128, forward: new THREE.Vector3(0, 0.04, 1.0), up: new THREE.Vector3(0, 1, 0), weights: [{ boneIndex: byName.Tail_01, weight: 0.65 }, { boneIndex: byName.Tail_02, weight: 0.35 }] },
-      { center: new THREE.Vector3(0, 0.24, -0.07), rx: 0.228, ry: 0.195, forward: new THREE.Vector3(0, 0.24, 0.97), up: new THREE.Vector3(0, 1, 0), weights: [{ boneIndex: byName.Pelvis, weight: 0.72 }, { boneIndex: byName.Tail_01, weight: 0.28 }] },
-      { center: new THREE.Vector3(0, 0.33, 0.03), rx: 0.242, ry: 0.215, forward: new THREE.Vector3(0, 0.46, 0.89), up: new THREE.Vector3(0, 1, 0), weights: [{ boneIndex: byName.Pelvis, weight: 0.34 }, { boneIndex: byName.Spine_01, weight: 0.66 }] },
-      { center: new THREE.Vector3(0, 0.46, 0.08), rx: 0.210, ry: 0.198, forward: new THREE.Vector3(0, 0.74, 0.67), up: new THREE.Vector3(0, 0.67, -0.74), weights: [{ boneIndex: byName.Spine_01, weight: 0.32 }, { boneIndex: byName.Spine_02, weight: 0.68 }] },
-      { center: new THREE.Vector3(0, 0.58, 0.105), rx: 0.155, ry: 0.150, forward: new THREE.Vector3(0, 0.90, 0.43), up: new THREE.Vector3(0, 0.43, -0.90), weights: [{ boneIndex: byName.Spine_02, weight: 0.36 }, { boneIndex: byName.Neck, weight: 0.64 }] },
-      { center: new THREE.Vector3(0, 0.69, 0.115), rx: 0.132, ry: 0.130, forward: new THREE.Vector3(0, 0.96, 0.28), up: new THREE.Vector3(0, 0.28, -0.96), weights: [{ boneIndex: byName.Neck, weight: 0.48 }, { boneIndex: byName.Head, weight: 0.52 }] },
-    ],
-    { radialSegments: 36, uvRepeatU: 2, uvRepeatV: 3 },
+    spineWaypoints.map((w) => ({
+      center: w.pos,
+      rx: w.rx,
+      ry: w.ry,
+      weights: w.weights,
+    })),
+    { radialSegments: 40, uvRepeatU: 2, uvRepeatV: 3 },
   );
 
   // =========================================================================
@@ -357,87 +371,135 @@ function buildNagaApiStarterCharacter(): { rootGroup: THREE.Group; clips: THREE.
     },
   );
 
-  // Swept-back, organic dragon ear/temple crests hugging cheeks smoothly (concept-matched)
+  // Swept-back, sculpted rounder dragon ear/temple horns with seamless cheek roots
   const earFins: THREE.BufferGeometry[] = [];
   for (const side of [-1, 1] as const) {
     earFins.push(
       buildConeHornOrClaw(
         [
-          { center: new THREE.Vector3(side * 0.135, 0.850, 0.065), rx: 0.052, ry: 0.026 },
-          { center: new THREE.Vector3(side * 0.235, 0.885, 0.000), rx: 0.044, ry: 0.022 },
-          { center: new THREE.Vector3(side * 0.305, 0.920, -0.075), rx: 0.028, ry: 0.015 },
-          { center: new THREE.Vector3(side * 0.350, 0.958, -0.140), rx: 0.010, ry: 0.007 },
+          { center: new THREE.Vector3(side * 0.110, 0.842, 0.072), rx: 0.045, ry: 0.032 },
+          { center: new THREE.Vector3(side * 0.182, 0.866, 0.036), rx: 0.038, ry: 0.026 },
+          { center: new THREE.Vector3(side * 0.250, 0.892, -0.015), rx: 0.029, ry: 0.020 },
+          { center: new THREE.Vector3(side * 0.310, 0.924, -0.076), rx: 0.018, ry: 0.013 },
+          { center: new THREE.Vector3(side * 0.352, 0.956, -0.138), rx: 0.005, ry: 0.004 },
         ],
         [{ boneIndex: byName.Head, weight: 1 }],
-        20,
+        22,
       ),
     );
     earFins.push(
       buildConeHornOrClaw(
         [
-          { center: new THREE.Vector3(side * 0.145, 0.782, 0.072), rx: 0.042, ry: 0.021 },
-          { center: new THREE.Vector3(side * 0.245, 0.798, 0.005), rx: 0.034, ry: 0.017 },
-          { center: new THREE.Vector3(side * 0.310, 0.818, -0.055), rx: 0.021, ry: 0.012 },
-          { center: new THREE.Vector3(side * 0.345, 0.834, -0.105), rx: 0.008, ry: 0.006 },
+          { center: new THREE.Vector3(side * 0.120, 0.778, 0.076), rx: 0.038, ry: 0.026 },
+          { center: new THREE.Vector3(side * 0.192, 0.790, 0.038), rx: 0.031, ry: 0.021 },
+          { center: new THREE.Vector3(side * 0.258, 0.804, -0.008), rx: 0.023, ry: 0.016 },
+          { center: new THREE.Vector3(side * 0.312, 0.820, -0.056), rx: 0.014, ry: 0.010 },
+          { center: new THREE.Vector3(side * 0.345, 0.834, -0.102), rx: 0.004, ry: 0.003 },
         ],
         [{ boneIndex: byName.Head, weight: 1 }],
-        18,
+        20,
+      ),
+    );
+  }
+
+  // Smoothly tapered wing scapula root that tucks inside wing arm (zero protruding collar edge)
+  const wingShoulderCollars: THREE.BufferGeometry[] = [];
+  for (const side of [-1, 1] as const) {
+    const bRoot = side < 0 ? byName.Wing_Root_L : byName.Wing_Root_R;
+    wingShoulderCollars.push(
+      buildLoftedMesh(
+        [
+          { center: new THREE.Vector3(side * 0.088, 0.478, 0.018), rx: 0.056, ry: 0.050, weights: [{ boneIndex: byName.Spine_02, weight: 0.76 }, { boneIndex: bRoot, weight: 0.24 }] },
+          { center: new THREE.Vector3(side * 0.132, 0.496, 0.022), rx: 0.036, ry: 0.034, weights: [{ boneIndex: byName.Spine_02, weight: 0.45 }, { boneIndex: bRoot, weight: 0.55 }] },
+          { center: new THREE.Vector3(side * 0.168, 0.518, 0.014), rx: 0.018, ry: 0.018, weights: [{ boneIndex: byName.Spine_02, weight: 0.20 }, { boneIndex: bRoot, weight: 0.80 }] },
+        ],
+        { radialSegments: 18 },
       ),
     );
   }
 
   // =========================================================================
-  // 4. CHUBBY GROUNDED BABY LEGS (Smooth Rounded Haunches + Zero Pinch!)
+  // 4. SEAMLESS BABY LEGS + CONTINUOUS ANKLE/PAW BLEND + 3 CHUBBY TOES
   // =========================================================================
   const legDefs = [
-    { side: -1, zHip: 0.08, zFoot: 0.14, xHip: -0.055, xFoot: -0.118, yHip: 0.32, bone: byName.Front_Leg_L, parent: byName.Spine_01, isFront: true },
-    { side: 1, zHip: 0.08, zFoot: 0.14, xHip: 0.055, xFoot: 0.118, yHip: 0.32, bone: byName.Front_Leg_R, parent: byName.Spine_01, isFront: true },
-    { side: -1, zHip: -0.06, zFoot: -0.08, xHip: -0.065, xFoot: -0.162, yHip: 0.27, bone: byName.Hind_Leg_L, parent: byName.Pelvis, isFront: false },
-    { side: 1, zHip: -0.06, zFoot: -0.08, xHip: 0.065, xFoot: 0.162, yHip: 0.27, bone: byName.Hind_Leg_R, parent: byName.Pelvis, isFront: false },
+    { side: -1, zHip: 0.062, zFoot: 0.140, xHip: -0.035, xFoot: -0.122, yHip: 0.345, bone: byName.Front_Leg_L, parent: byName.Spine_01, isFront: true },
+    { side: 1, zHip: 0.062, zFoot: 0.140, xHip: 0.035, xFoot: 0.122, yHip: 0.345, bone: byName.Front_Leg_R, parent: byName.Spine_01, isFront: true },
+    { side: -1, zHip: -0.048, zFoot: -0.068, xHip: -0.042, xFoot: -0.158, yHip: 0.278, bone: byName.Hind_Leg_L, parent: byName.Pelvis, isFront: false },
+    { side: 1, zHip: -0.048, zFoot: -0.068, xHip: 0.042, xFoot: 0.158, yHip: 0.278, bone: byName.Hind_Leg_R, parent: byName.Pelvis, isFront: false },
   ];
 
-  const legGeos = legDefs.map((l) =>
-    buildLoftedMesh(
-      [
-        { center: new THREE.Vector3(l.side * 0.055, l.yHip + 0.015, l.zHip), rx: l.isFront ? 0.080 : 0.092, ry: l.isFront ? 0.082 : 0.096, forward: new THREE.Vector3(l.side * 0.52, -0.84, 0.12), weights: [{ boneIndex: l.parent, weight: 0.90 }, { boneIndex: l.bone, weight: 0.10 }] },
-        { center: new THREE.Vector3(l.xFoot * 0.65, l.yHip * 0.88, l.zHip * 0.65 + l.zFoot * 0.35), rx: l.isFront ? 0.084 : 0.098, ry: l.isFront ? 0.086 : 0.102, forward: new THREE.Vector3(l.side * 0.36, -0.92, 0.10), weights: [{ boneIndex: l.parent, weight: 0.62 }, { boneIndex: l.bone, weight: 0.38 }] },
-        { center: new THREE.Vector3(l.xFoot * 0.92, l.yHip * 0.66, l.zHip * 0.3 + l.zFoot * 0.7), rx: l.isFront ? 0.082 : 0.098, ry: l.isFront ? 0.084 : 0.102, forward: new THREE.Vector3(l.side * 0.14, -0.98, 0.08), weights: [{ boneIndex: l.parent, weight: 0.30 }, { boneIndex: l.bone, weight: 0.70 }] },
-        { center: new THREE.Vector3(l.xFoot, 0.128, l.zFoot + 0.008), rx: 0.076, ry: 0.080, forward: new THREE.Vector3(0, -1, 0.08), weights: [{ boneIndex: l.parent, weight: 0.12 }, { boneIndex: l.bone, weight: 0.88 }] },
-        { center: new THREE.Vector3(l.xFoot, 0.056, l.zFoot + 0.025), rx: 0.080, ry: 0.066, forward: new THREE.Vector3(0, -0.94, 0.34), weights: [{ boneIndex: l.bone, weight: 1 }] },
-        { center: new THREE.Vector3(l.xFoot, 0.026, l.zFoot + 0.042), rx: 0.092, ry: 0.042, forward: new THREE.Vector3(0, -1, 0.15), weights: [{ boneIndex: l.bone, weight: 1 }] },
-        { center: new THREE.Vector3(l.xFoot, 0.002, l.zFoot + 0.045), rx: 0.082, ry: 0.018, forward: new THREE.Vector3(0, -1, 0), weights: [{ boneIndex: l.bone, weight: 1 }] },
-      ],
-      { radialSegments: 28, uvRepeatU: 1, uvRepeatV: 1 },
-    ),
-  );
+  const legGeos: THREE.BufferGeometry[] = [];
+  const toeGeos: THREE.BufferGeometry[] = [];
+  const toeAngles = [-0.22, 0, 0.22] as const;
 
-  const scaleBodyGeo = mergeSkinnedGeometries([spineLoft, headGeo, ...earFins, ...legGeos]);
+  for (const l of legDefs) {
+    // Seamless single-loft leg tapering gently from inside torso down through smooth ankle & paw
+    legGeos.push(
+      buildLoftedMesh(
+        [
+          { center: new THREE.Vector3(l.side * 0.028, l.yHip + 0.016, l.zHip), rx: l.isFront ? 0.070 : 0.088, ry: l.isFront ? 0.074 : 0.092, weights: [{ boneIndex: l.parent, weight: 0.94 }, { boneIndex: l.bone, weight: 0.06 }] },
+          { center: new THREE.Vector3(l.xFoot * 0.52, l.yHip * 0.90, l.zHip * 0.72 + l.zFoot * 0.28), rx: l.isFront ? 0.078 : 0.098, ry: l.isFront ? 0.082 : 0.104, weights: [{ boneIndex: l.parent, weight: 0.70 }, { boneIndex: l.bone, weight: 0.30 }] },
+          { center: new THREE.Vector3(l.xFoot * 0.80, l.yHip * 0.70, l.zHip * 0.36 + l.zFoot * 0.64), rx: l.isFront ? 0.076 : 0.094, ry: l.isFront ? 0.080 : 0.098, weights: [{ boneIndex: l.parent, weight: 0.38 }, { boneIndex: l.bone, weight: 0.62 }] },
+          { center: new THREE.Vector3(l.xFoot * 0.96, 0.155, l.zFoot), rx: l.isFront ? 0.072 : 0.084, ry: l.isFront ? 0.076 : 0.086, weights: [{ boneIndex: l.parent, weight: 0.14 }, { boneIndex: l.bone, weight: 0.86 }] },
+          { center: new THREE.Vector3(l.xFoot, 0.098, l.zFoot + 0.012), rx: 0.071, ry: 0.070, weights: [{ boneIndex: l.bone, weight: 1 }] },
+          { center: new THREE.Vector3(l.xFoot, 0.058, l.zFoot + 0.025), rx: 0.076, ry: 0.064, weights: [{ boneIndex: l.bone, weight: 1 }] },
+          { center: new THREE.Vector3(l.xFoot, 0.028, l.zFoot + 0.038), rx: 0.084, ry: 0.054, weights: [{ boneIndex: l.bone, weight: 1 }] },
+          { center: new THREE.Vector3(l.xFoot, 0.005, l.zFoot + 0.036), rx: 0.074, ry: 0.034, weights: [{ boneIndex: l.bone, weight: 1 }] },
+        ],
+        { radialSegments: 30, uvRepeatU: 1, uvRepeatV: 1 },
+      ),
+    );
+
+    // 3 plumper, closer sculpted toes emerging organically from the front paw pad
+    for (const ang of toeAngles) {
+      const dx = Math.sin(ang);
+      const dz = Math.cos(ang);
+      const reach = ang === 0 ? 0.050 : 0.044;
+      const basePos = new THREE.Vector3(l.xFoot + dx * 0.038, 0.026, l.zFoot + 0.036 + dz * 0.034);
+      const midPos = basePos.clone().add(new THREE.Vector3(dx * (reach * 0.52), -0.003, dz * (reach * 0.52)));
+      const tipPos = basePos.clone().add(new THREE.Vector3(dx * reach, -0.007, dz * reach));
+      toeGeos.push(
+        buildLoftedMesh(
+          [
+            { center: basePos, rx: 0.032, ry: 0.023, weights: [{ boneIndex: l.bone, weight: 1 }] },
+            { center: midPos, rx: 0.029, ry: 0.021, weights: [{ boneIndex: l.bone, weight: 1 }] },
+            { center: tipPos, rx: 0.020, ry: 0.016, weights: [{ boneIndex: l.bone, weight: 1 }] },
+          ],
+          { radialSegments: 16, capStart: true, capEnd: true },
+        ),
+      );
+    }
+  }
+
+  const scaleBodyGeo = mergeSkinnedGeometries([spineLoft, headGeo, ...earFins, ...wingShoulderCollars, ...legGeos, ...toeGeos]);
 
   // =========================================================================
   // 5. CREAMY APRICOT BELLY SCUTES & SMOOTH SMILING CHIN/JAW
   // =========================================================================
   const bellyLoft = buildLoftedMesh(
     [
-      { center: new THREE.Vector3(0, 0.175, 0.08), rx: 0.125, ry: 0.065, forward: new THREE.Vector3(0, 0.35, 0.94), weights: [{ boneIndex: byName.Pelvis, weight: 0.82 }, { boneIndex: byName.Spine_01, weight: 0.18 }] },
-      { center: new THREE.Vector3(0, 0.275, 0.20), rx: 0.165, ry: 0.068, forward: new THREE.Vector3(0, 0.62, 0.78), weights: [{ boneIndex: byName.Pelvis, weight: 0.3 }, { boneIndex: byName.Spine_01, weight: 0.7 }] },
-      { center: new THREE.Vector3(0, 0.415, 0.245), rx: 0.150, ry: 0.062, forward: new THREE.Vector3(0, 0.84, 0.54), weights: [{ boneIndex: byName.Spine_01, weight: 0.32 }, { boneIndex: byName.Spine_02, weight: 0.68 }] },
-      { center: new THREE.Vector3(0, 0.555, 0.232), rx: 0.108, ry: 0.048, forward: new THREE.Vector3(0, 0.93, 0.36), weights: [{ boneIndex: byName.Spine_02, weight: 0.34 }, { boneIndex: byName.Neck, weight: 0.66 }] },
-      { center: new THREE.Vector3(0, 0.665, 0.215), rx: 0.082, ry: 0.040, forward: new THREE.Vector3(0, 0.95, 0.30), weights: [{ boneIndex: byName.Neck, weight: 0.42 }, { boneIndex: byName.Head, weight: 0.58 }] },
+      { center: new THREE.Vector3(0, 0.162, 0.095), rx: 0.068, ry: 0.036, weights: [{ boneIndex: byName.Pelvis, weight: 0.90 }, { boneIndex: byName.Spine_01, weight: 0.10 }] },
+      { center: new THREE.Vector3(0, 0.202, 0.148), rx: 0.128, ry: 0.058, weights: [{ boneIndex: byName.Pelvis, weight: 0.68 }, { boneIndex: byName.Spine_01, weight: 0.32 }] },
+      { center: new THREE.Vector3(0, 0.285, 0.205), rx: 0.165, ry: 0.066, weights: [{ boneIndex: byName.Pelvis, weight: 0.28 }, { boneIndex: byName.Spine_01, weight: 0.72 }] },
+      { center: new THREE.Vector3(0, 0.415, 0.245), rx: 0.148, ry: 0.060, weights: [{ boneIndex: byName.Spine_01, weight: 0.34 }, { boneIndex: byName.Spine_02, weight: 0.66 }] },
+      { center: new THREE.Vector3(0, 0.535, 0.232), rx: 0.114, ry: 0.048, weights: [{ boneIndex: byName.Spine_02, weight: 0.36 }, { boneIndex: byName.Neck, weight: 0.64 }] },
+      { center: new THREE.Vector3(0, 0.635, 0.218), rx: 0.095, ry: 0.038, weights: [{ boneIndex: byName.Neck, weight: 0.55 }, { boneIndex: byName.Head, weight: 0.45 }] },
+      { center: new THREE.Vector3(0, 0.695, 0.204), rx: 0.072, ry: 0.022, weights: [{ boneIndex: byName.Neck, weight: 0.35 }, { boneIndex: byName.Head, weight: 0.65 }] },
     ],
-    { radialSegments: 28, uvRepeatU: 1, uvRepeatV: 1.4 },
+    { radialSegments: 32, uvRepeatU: 1, uvRepeatV: 1.4 },
   );
 
-  // Smooth tucked warm cream throat chin anchored continuously between Neck & Jaw (no floating lip patch)
+  // Smooth tucked warm cream throat chin anchored continuously between Neck & Jaw
   const jawGeo = buildSculptedEllipsoid(
-    0.090,
-    0.032,
-    0.098,
+    0.094,
+    0.034,
+    0.100,
     30,
     20,
     (p, _nx, ny, nz) => {
       if (ny > 0.10) p.y *= 0.40;
       if (nz > 0.20) p.x *= 0.84;
-      p.add(new THREE.Vector3(0, 0.678, 0.242));
+      p.add(new THREE.Vector3(0, 0.678, 0.240));
     },
     () => [
       { boneIndex: byName.Jaw, weight: 0.38 },
@@ -460,7 +522,6 @@ function buildNagaApiStarterCharacter(): { rootGroup: THREE.Group; clips: THREE.
     const eyeYaw = side * 0.08;
     const eyeRoll = side * -0.03;
     const rotateEyeLocal = (p: THREE.Vector3) => {
-      // Gentle cheerful upward outer-corner roll, then outward yaw
       const xr = p.x * Math.cos(eyeRoll) - p.y * Math.sin(eyeRoll);
       const yr = p.x * Math.sin(eyeRoll) + p.y * Math.cos(eyeRoll);
       const xy = xr * Math.cos(eyeYaw) + p.z * Math.sin(eyeYaw);
@@ -488,7 +549,6 @@ function buildNagaApiStarterCharacter(): { rootGroup: THREE.Group; clips: THREE.
       const rx0 = lx * Math.cos(-eyeYaw) + lz * Math.sin(-eyeYaw);
       const rx = rx0 * Math.cos(-eyeRoll) - ly * Math.sin(-eyeRoll);
       const ry = rx0 * Math.sin(-eyeRoll) + ly * Math.cos(-eyeRoll);
-      // Center iris smoothly in the visible outer eye socket + use glTF flipY=false vertical convention (v=0 top)
       const u = THREE.MathUtils.clamp(0.5 + ((rx / 0.098) - side * 0.16) * 0.45, 0.01, 0.99);
       const v = THREE.MathUtils.clamp(0.5 - ((ry - 0.020) / 0.112) * 0.50, 0.01, 0.99);
       uv.setXY(i, u, v);
@@ -496,7 +556,6 @@ function buildNagaApiStarterCharacter(): { rootGroup: THREE.Group; clips: THREE.
     uv.needsUpdate = true;
     eyeGeos.push(eyeSphere);
 
-    // Smooth joyful arched upper eyelash curve hugging top arc of eye
     const lashPoints: Array<[number, number]> = [];
     for (let k = 0; k <= 14; k++) {
       const ang = THREE.MathUtils.lerp(Math.PI * 0.14, Math.PI * 0.86, k / 14);
@@ -519,7 +578,6 @@ function buildNagaApiStarterCharacter(): { rootGroup: THREE.Group; clips: THREE.
       { radialSegments: 10 },
     );
 
-    // Full Blink eyelid cap shrunk safely inside skull at rest (zero visible brow protrusion!), expands forward on Blink=1
     const eyelidGeo = buildSculptedEllipsoid(
       0.105,
       0.118,
@@ -563,7 +621,6 @@ function buildNagaApiStarterCharacter(): { rootGroup: THREE.Group; clips: THREE.
     lidBlinkAttr.name = 'Blink';
     eyelidGeo.morphAttributes.position = [lidBlinkAttr];
 
-    // Cute visible sculpted nostrils sitting flush on snout front surface
     const nostrilGeo = buildSculptedEllipsoid(
       0.011,
       0.009,
@@ -574,7 +631,6 @@ function buildNagaApiStarterCharacter(): { rootGroup: THREE.Group; clips: THREE.
       () => [{ boneIndex: byName.Head, weight: 1 }],
     );
 
-    // Rosy warm baby cheek blush pads
     const cheekGeo = buildSculptedEllipsoid(
       0.044,
       0.022,
@@ -589,7 +645,6 @@ function buildNagaApiStarterCharacter(): { rootGroup: THREE.Group; clips: THREE.
     cheekGeos.push(cheekGeo);
   }
 
-  // Cheerful cat-dragon curved smile hugging exact snout contour (clearly visible in front & 3/4, flush in side!)
   const smileCurve = buildLoftedMesh(
     [
       { center: new THREE.Vector3(-0.132, 0.758, 0.402), rx: 0.0022, ry: 0.0022, weights: [{ boneIndex: byName.Head, weight: 1 }] },
@@ -615,7 +670,6 @@ function buildNagaApiStarterCharacter(): { rootGroup: THREE.Group; clips: THREE.
   const goldAccents: THREE.BufferGeometry[] = [];
 
   for (const side of [-1, 1] as const) {
-    // Chubby rounded golden-amber baby horns matching Starter Level 1-2 concept
     goldAccents.push(
       buildConeHornOrClaw(
         [
@@ -631,50 +685,75 @@ function buildNagaApiStarterCharacter(): { rootGroup: THREE.Group; clips: THREE.
   }
 
   for (const l of legDefs) {
-    for (const cOffset of [-0.036, 0, 0.036]) {
-      const cx = l.xFoot + cOffset;
-      const cz = l.zFoot + 0.095;
+    for (const ang of toeAngles) {
+      const dx = Math.sin(ang);
+      const dz = Math.cos(ang);
+      const reach = ang === 0 ? 0.050 : 0.044;
+      const basePos = new THREE.Vector3(l.xFoot + dx * 0.038, 0.026, l.zFoot + 0.036 + dz * 0.034);
+      const toeEnd = basePos.clone().add(new THREE.Vector3(dx * (reach * 0.80), -0.005, dz * (reach * 0.80)));
       hornParts.push(
         buildConeHornOrClaw(
           [
-            { center: new THREE.Vector3(cx, 0.030, cz - 0.006), rx: 0.018, ry: 0.017 },
-            { center: new THREE.Vector3(cx, 0.020, cz + 0.020), rx: 0.012, ry: 0.011 },
-            { center: new THREE.Vector3(cx, 0.011, cz + 0.036), rx: 0.006, ry: 0.006 },
+            { center: toeEnd.clone(), rx: 0.016, ry: 0.015 },
+            { center: toeEnd.clone().add(new THREE.Vector3(dx * 0.012, 0.001, dz * 0.012)), rx: 0.013, ry: 0.013 },
+            { center: toeEnd.clone().add(new THREE.Vector3(dx * 0.023, -0.004, dz * 0.023)), rx: 0.008, ry: 0.008 },
+            { center: toeEnd.clone().add(new THREE.Vector3(dx * 0.031, -0.011, dz * 0.031)), rx: 0.003, ry: 0.003 },
           ],
           [{ boneIndex: l.bone, weight: 1 }],
-          12,
+          14,
         ),
       );
     }
   }
   const hornClawMergedGeo = mergeSkinnedGeometries(hornParts);
 
-  // Softly rounded golden baby dorsal ridge crests (no sharp needles poking out behind skull)
+  // Clean, evenly spaced golden dorsal ridge crests seated squarely along back spine surface
   const goldenSpikes: Array<{ pos: [number, number, number]; tip: [number, number, number]; r: number; bone: BoneName }> = [
-    { pos: [0, 1.032, 0.140], tip: [0, 1.075, 0.068], r: 0.030, bone: 'Head' },
-    { pos: [0, 0.935, -0.035], tip: [0, 0.985, -0.095], r: 0.028, bone: 'Head' },
-    { pos: [0, 0.775, -0.045], tip: [0, 0.825, -0.105], r: 0.026, bone: 'Neck' },
-    { pos: [0, 0.595, -0.055], tip: [0, 0.650, -0.118], r: 0.028, bone: 'Spine_02' },
-    { pos: [0, 0.445, -0.085], tip: [0, 0.502, -0.145], r: 0.025, bone: 'Spine_01' },
-    { pos: [0, 0.340, -0.175], tip: [0, 0.395, -0.230], r: 0.022, bone: 'Pelvis' },
+    { pos: [0, 1.032, 0.145], tip: [0, 1.080, 0.078], r: 0.028, bone: 'Head' },
+    { pos: [0, 0.945, -0.065], tip: [0, 0.992, -0.142], r: 0.026, bone: 'Head' },
+    { pos: [0, 0.695, -0.005], tip: [0, 0.742, -0.082], r: 0.026, bone: 'Neck' },
+    { pos: [0, 0.545, -0.048], tip: [0, 0.598, -0.136], r: 0.028, bone: 'Spine_02' },
+    { pos: [0, 0.412, -0.118], tip: [0, 0.460, -0.208], r: 0.026, bone: 'Spine_01' },
+    { pos: [0.014, 0.295, -0.210], tip: [0.024, 0.348, -0.295], r: 0.023, bone: 'Pelvis' },
+    { pos: [0.132, 0.250, -0.345], tip: [0.152, 0.310, -0.375], r: 0.018, bone: 'Tail_02' },
   ];
   for (const sp of goldenSpikes) {
     goldAccents.push(
       buildConeHornOrClaw(
         [
           { center: new THREE.Vector3(...sp.pos), rx: sp.r * 0.65, ry: sp.r },
-          { center: new THREE.Vector3(...sp.tip), rx: 0.011, ry: 0.014 },
+          { center: new THREE.Vector3(...sp.tip), rx: 0.010, ry: 0.013 },
         ],
         [{ boneIndex: byName[sp.bone], weight: 1 }],
         16,
       ),
     );
   }
-  // Subtle forehead amber diamond crest plates tucked flush onto crown (no floating spheres on legs)
 
   // =========================================================================
-  // 8. COMPACT 3D ARTICULATED STARTER WINGS (Ruby-Crimson + Golden Claw)
+  // 8. COMPACT 3D ARTICULATED STARTER WINGS (Synced Membrane & Spar Skinning)
   // =========================================================================
+  const wingSpanWeights = (u: number, bRoot: number, bMid: number, bTip: number) => {
+    let wRoot = 0;
+    let wMid = 0;
+    let wTip = 0;
+    if (u < 0.42) {
+      const t = u / 0.42;
+      wRoot = 1 - t * 0.72;
+      wMid = t * 0.72;
+    } else {
+      const t = (u - 0.42) / 0.58;
+      wRoot = Math.max(0, 0.28 * (1 - t));
+      wMid = 0.72 * (1 - t) + 0.18 * t;
+      wTip = 1 - wRoot - wMid;
+    }
+    return [
+      { boneIndex: bRoot, weight: wRoot },
+      { boneIndex: bMid, weight: wMid },
+      { boneIndex: bTip, weight: wTip },
+    ];
+  };
+
   const sparParts: THREE.BufferGeometry[] = [];
   const membraneParts: THREE.BufferGeometry[] = [];
 
@@ -694,35 +773,40 @@ function buildNagaApiStarterCharacter(): { rootGroup: THREE.Group; clips: THREE.
     sparParts.push(
       buildLoftedMesh(
         [
-          { center: shoulder, rx: 0.026, ry: 0.026, weights: [{ boneIndex: byName.Spine_02, weight: 0.25 }, { boneIndex: bRoot, weight: 0.75 }] },
-          { center: elbow, rx: 0.021, ry: 0.021, weights: [{ boneIndex: bRoot, weight: 0.45 }, { boneIndex: bMid, weight: 0.55 }] },
-          { center: wrist, rx: 0.018, ry: 0.018, weights: [{ boneIndex: bMid, weight: 0.45 }, { boneIndex: bTip, weight: 0.55 }] },
+          { center: shoulder, rx: 0.025, ry: 0.025, weights: wingSpanWeights(0.0, bRoot, bMid, bTip) },
+          { center: elbow, rx: 0.020, ry: 0.020, weights: wingSpanWeights(1 / 3, bRoot, bMid, bTip) },
+          { center: wrist, rx: 0.017, ry: 0.017, weights: wingSpanWeights(2 / 3, bRoot, bMid, bTip) },
         ],
         { radialSegments: 14 },
       ),
     );
 
-    // Cute wing-wrist claw spur (warm gold accent)
+    // Cute wing-wrist claw spur matched to wrist membrane weights
     goldAccents.push(
       buildConeHornOrClaw(
         [
-          { center: wrist, rx: 0.016, ry: 0.016 },
-          { center: wrist.clone().add(new THREE.Vector3(side * 0.015, 0.055, 0.018)), rx: 0.005, ry: 0.005 },
+          { center: wrist, rx: 0.015, ry: 0.015 },
+          { center: wrist.clone().add(new THREE.Vector3(side * 0.014, 0.052, 0.016)), rx: 0.005, ry: 0.005 },
         ],
-        [{ boneIndex: bTip, weight: 1 }],
+        wingSpanWeights(2 / 3, bRoot, bMid, bTip),
         12,
       ),
     );
 
-    for (const tip of [tip0, tip1, tip2]) {
+    const fingerSpecs: Array<{ tip: THREE.Vector3; uTip: number }> = [
+      { tip: tip0, uTip: 1.0 },
+      { tip: tip1, uTip: 2 / 3 },
+      { tip: tip2, uTip: 1 / 3 },
+    ];
+    for (const { tip, uTip } of fingerSpecs) {
       const tuckedTip = wrist.clone().lerp(tip, 0.88);
-      const midPt = wrist.clone().lerp(tuckedTip, 0.5).add(new THREE.Vector3(0, 0.014, 0.008));
+      const midPt = wrist.clone().lerp(tuckedTip, 0.5).add(new THREE.Vector3(0, 0.012, 0.006));
       sparParts.push(
         buildLoftedMesh(
           [
-            { center: wrist, rx: 0.015, ry: 0.015, weights: [{ boneIndex: bMid, weight: 0.35 }, { boneIndex: bTip, weight: 0.65 }] },
-            { center: midPt, rx: 0.011, ry: 0.011, weights: [{ boneIndex: bMid, weight: 0.18 }, { boneIndex: bTip, weight: 0.82 }] },
-            { center: tuckedTip, rx: 0.006, ry: 0.006, weights: [{ boneIndex: bMid, weight: 0.18 }, { boneIndex: bTip, weight: 0.82 }] },
+            { center: wrist, rx: 0.014, ry: 0.014, weights: wingSpanWeights(2 / 3, bRoot, bMid, bTip) },
+            { center: midPt, rx: 0.010, ry: 0.010, weights: wingSpanWeights((2 / 3 + uTip) * 0.5, bRoot, bMid, bTip) },
+            { center: tuckedTip, rx: 0.006, ry: 0.006, weights: wingSpanWeights(uTip, bRoot, bMid, bTip) },
           ],
           { radialSegments: 12 },
         ),
@@ -750,51 +834,71 @@ function buildNagaApiStarterCharacter(): { rootGroup: THREE.Group; clips: THREE.
   const wingMembraneMergedGeo = mergeSkinnedGeometries(membraneParts);
 
   // =========================================================================
-  // 9. VOLUMETRIC 3-TONGUE TAIL FLAME (Vibrant Amber-Crimson + Bright Core)
+  // 9. SEAMLESS MULTI-LAYERED TAIL FLAME (Seamless Tail Join + Cohesive 360° Flame Gradient)
   // =========================================================================
-  const tailTipBase = new THREE.Vector3(0.36, 0.34, -0.42);
-  const flameOuterMain = buildLoftedMesh(
+  // Outer base calyx begins slightly inside crimson tail tip (rx 0.042 < tail 0.048) so ZERO seam/ring gap
+  const flameOuterCalyx = buildLoftedMesh(
     [
-      { center: tailTipBase, rx: 0.044, ry: 0.044, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
-      { center: new THREE.Vector3(0.390, 0.382, -0.436), rx: 0.068, ry: 0.066, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
-      { center: new THREE.Vector3(0.410, 0.435, -0.440), rx: 0.072, ry: 0.070, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
-      { center: new THREE.Vector3(0.420, 0.495, -0.438), rx: 0.056, ry: 0.054, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
-      { center: new THREE.Vector3(0.428, 0.555, -0.434), rx: 0.035, ry: 0.033, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
-      { center: new THREE.Vector3(0.434, 0.608, -0.430), rx: 0.015, ry: 0.015, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
-      { center: new THREE.Vector3(0.438, 0.648, -0.426), rx: 0.004, ry: 0.004, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
+      { center: new THREE.Vector3(0.372, 0.328, -0.400), rx: 0.042, ry: 0.042, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
+      { center: new THREE.Vector3(0.394, 0.356, -0.403), rx: 0.066, ry: 0.064, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
+      { center: new THREE.Vector3(0.408, 0.402, -0.408), rx: 0.072, ry: 0.068, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
+      { center: new THREE.Vector3(0.422, 0.464, -0.415), rx: 0.050, ry: 0.046, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
+      { center: new THREE.Vector3(0.432, 0.540, -0.418), rx: 0.028, ry: 0.026, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
+      { center: new THREE.Vector3(0.425, 0.614, -0.410), rx: 0.012, ry: 0.011, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
+      { center: new THREE.Vector3(0.412, 0.662, -0.402), rx: 0.002, ry: 0.002, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
     ],
-    { radialSegments: 24 },
+    { radialSegments: 26 },
   );
-  const flameSideL = buildConeHornOrClaw(
-    [
-      { center: new THREE.Vector3(0.375, 0.395, -0.432), rx: 0.030, ry: 0.030 },
-      { center: new THREE.Vector3(0.352, 0.465, -0.440), rx: 0.020, ry: 0.020 },
-      { center: new THREE.Vector3(0.335, 0.525, -0.442), rx: 0.006, ry: 0.006 },
-    ],
-    [{ boneIndex: byName.Tail_Tip, weight: 1 }],
-    16,
-  );
-  const flameSideR = buildConeHornOrClaw(
-    [
-      { center: new THREE.Vector3(0.425, 0.405, -0.434), rx: 0.030, ry: 0.030 },
-      { center: new THREE.Vector3(0.456, 0.475, -0.436), rx: 0.020, ry: 0.020 },
-      { center: new THREE.Vector3(0.480, 0.535, -0.434), rx: 0.006, ry: 0.006 },
-    ],
-    [{ boneIndex: byName.Tail_Tip, weight: 1 }],
-    16,
-  );
-  const flameOuterGeo = mergeSkinnedGeometries([flameOuterMain, flameSideL, flameSideR]);
 
-  const flameCoreGeo = buildLoftedMesh(
+  // 3 graceful swirling outer orange-red flame tongues framing the glowing center from all angles
+  const flameLickL = buildConeHornOrClaw(
     [
-      { center: tailTipBase.clone().add(new THREE.Vector3(0.015, 0.02, -0.008)), rx: 0.026, ry: 0.026, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
-      { center: new THREE.Vector3(0.402, 0.410, -0.436), rx: 0.048, ry: 0.046, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
-      { center: new THREE.Vector3(0.416, 0.475, -0.438), rx: 0.042, ry: 0.040, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
-      { center: new THREE.Vector3(0.425, 0.535, -0.434), rx: 0.022, ry: 0.020, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
-      { center: new THREE.Vector3(0.430, 0.585, -0.430), rx: 0.005, ry: 0.005, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
+      { center: new THREE.Vector3(0.374, 0.378, -0.388), rx: 0.032, ry: 0.032 },
+      { center: new THREE.Vector3(0.348, 0.442, -0.378), rx: 0.024, ry: 0.024 },
+      { center: new THREE.Vector3(0.346, 0.508, -0.386), rx: 0.014, ry: 0.014 },
+      { center: new THREE.Vector3(0.362, 0.562, -0.394), rx: 0.003, ry: 0.003 },
     ],
-    { radialSegments: 18 },
+    [{ boneIndex: byName.Tail_Tip, weight: 1 }],
+    16,
   );
+
+  const flameLickR = buildConeHornOrClaw(
+    [
+      { center: new THREE.Vector3(0.440, 0.388, -0.412), rx: 0.032, ry: 0.032 },
+      { center: new THREE.Vector3(0.474, 0.456, -0.408), rx: 0.023, ry: 0.023 },
+      { center: new THREE.Vector3(0.480, 0.526, -0.400), rx: 0.013, ry: 0.013 },
+      { center: new THREE.Vector3(0.466, 0.580, -0.394), rx: 0.003, ry: 0.003 },
+    ],
+    [{ boneIndex: byName.Tail_Tip, weight: 1 }],
+    16,
+  );
+
+  const flameLickBack = buildConeHornOrClaw(
+    [
+      { center: new THREE.Vector3(0.414, 0.396, -0.446), rx: 0.030, ry: 0.030 },
+      { center: new THREE.Vector3(0.422, 0.468, -0.462), rx: 0.020, ry: 0.020 },
+      { center: new THREE.Vector3(0.428, 0.538, -0.450), rx: 0.010, ry: 0.010 },
+      { center: new THREE.Vector3(0.432, 0.592, -0.434), rx: 0.003, ry: 0.003 },
+    ],
+    [{ boneIndex: byName.Tail_Tip, weight: 1 }],
+    16,
+  );
+
+  const flameOuterGeo = mergeSkinnedGeometries([flameOuterCalyx, flameLickL, flameLickR, flameLickBack]);
+
+  // Centered golden-yellow inner flame heart rising smoothly within swirling orange flame tongues
+  const flameCoreMain = buildLoftedMesh(
+    [
+      { center: new THREE.Vector3(0.406, 0.392, -0.402), rx: 0.040, ry: 0.038, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
+      { center: new THREE.Vector3(0.414, 0.446, -0.404), rx: 0.046, ry: 0.044, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
+      { center: new THREE.Vector3(0.418, 0.508, -0.406), rx: 0.032, ry: 0.030, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
+      { center: new THREE.Vector3(0.415, 0.574, -0.404), rx: 0.016, ry: 0.015, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
+      { center: new THREE.Vector3(0.408, 0.626, -0.400), rx: 0.003, ry: 0.003, weights: [{ boneIndex: byName.Tail_Tip, weight: 1 }] },
+    ],
+    { radialSegments: 22 },
+  );
+
+  const flameCoreGeo = mergeSkinnedGeometries([flameCoreMain]);
 
   // =========================================================================
   // 10. ASSEMBLE SKINNED MESHES & BIND SHARED 21-BONE SKELETON

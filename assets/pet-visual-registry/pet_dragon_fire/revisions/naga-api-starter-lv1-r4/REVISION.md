@@ -2,15 +2,20 @@
 
 - **Pet ID:** `pet_dragon_fire`
 - **Evolution Stage:** `Level 1-2 (Starter · Petualang Kecil)`
-- **Status:** Siap Review Pemilik (Starter Milestone Gate sebelum Level 3–15)
+- **Status:** Poles Final Siap Review Pemilik (Starter Milestone Gate sebelum Level 3–15)
 - **Pipeline:** `tools/pet-asset-authoring/v3/author_naga_api_starter.ts` (`Three.js r187`)
 - **Primary GLB:** `naga-api-starter-lv1.glb`
-  - **Size:** `5,186,396` bytes (`4.95 MB`)
-  - **SHA-256:** `2ea412bc1e2e94a6bb37d08bfeb0639a4f10e4c04615c4da84be909a4ba6c713`
-  - **Topology:** `11` skinned meshes, `11` PBR materials, `16` embedded textures (`512px`), `64,561` vertices, `21,668` triangles
-  - **Rig & Skinning:** `21` joints, `29.14%` multi-bone blend ratio, smooth morph blink (`0.1805 m` max displacement)
-  - **Bounds (m):** `1.3013 W x 1.1742 H x 1.0327 D` (grounded `minY = 0.002 m`)
+  - **Size:** `5,935,476` bytes (`5.66 MB`)
+  - **SHA-256:** `78636dc3a87a1156c94618907cb32f7cb16a116f44d1d8ef5323e3de15e26de5`
+  - **Topology:** `11` skinned meshes, `11` PBR materials, `20` embedded textures, `74,193` vertices, `24,912` triangles
+  - **Rig & Skinning:** `21` joints, `28.27%` multi-bone blend ratio, smooth morph blink (`0.1805 m` max displacement)
+  - **Bounds (m):** `1.3013 W x 1.1773 H x 1.0049 D` (grounded `minY = -0.001 m`)
   - **Animations (10 Smooth Cubic Clips):** `Idle_Grounded`, `Blink`, `Head_Look`, `Tail_Sway`, `Wing_Flap_Grounded`, `Wing_Fold`, `Happy_Reaction`, `Feeding_Reaction`, `Walk`, `Evolution_Flourish`
+- **Refinements Applied (Body Seams, Tail Flame, Paws & Claws):**
+  - Eliminated diagonal tail twist crease and hollow cap-winding artifact at tail-to-flame junction (`organicMeshKit.ts` outward end-cap winding + smooth inner overlap).
+  - Added cohesive procedural fire gradient & emissive maps (`bakeFlameTextures`) with 360° swirling outer flame licks cradling a centered golden flame core.
+  - Smoothed limb-to-torso, belly-to-pelvis, dorsal spike ridge, and scapula wing-root joins, plus synchronized wing finger spar skin weights with `buildVolumetricWingMembrane`.
+  - Sculpted 3 plumper rounded toes per paw with curved glossy ivory claws cleanly grounded.
 - **Verified Renders (`Three.js r187 GLTFLoader + RoomEnvironment + ACESFilmicToneMapping`):**
   - `naga-api-starter-front.png` (`960x960`)
   - `naga-api-starter-three-quarter.png` (`960x960`)

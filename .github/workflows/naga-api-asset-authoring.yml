@@ -30,7 +30,7 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender python3-numpy
+          sudo apt-get install -y blender python3-numpy libegl1 libgl1-mesa-dri libgbm1 xvfb
 
       - name: Verify Blender runtime
         run: blender --version
@@ -39,7 +39,7 @@ jobs:
         env:
           PET_ASSET_OUT: assets/pet-visual-registry/pet_dragon_fire/revisions/naga-api-production-r1
         run: |
-          blender --background --python tools/pet-asset-authoring/build_naga_api.py
+          xvfb-run -a blender --background --python tools/pet-asset-authoring/build_naga_api.py
 
       - name: Validate generated deliverables
         run: |

@@ -42,6 +42,7 @@ interface RobloxAvatar3DProps {
   heightClass?: string;
   label?: string;
   preserveDrawingBuffer?: boolean;
+  staticRender?: boolean;
   onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
   orbitBadges?: string[];
   levelBadge?: {
@@ -77,6 +78,7 @@ export function RobloxAvatar3D({
   heightClass = 'h-64 sm:h-72',
   label,
   preserveDrawingBuffer = false,
+  staticRender = false,
   onCanvasReady,
   orbitBadges,
   levelBadge = null,
@@ -357,18 +359,22 @@ export function RobloxAvatar3D({
       const reactStrength = reactTimerRef.current > 0 ? reactTimerRef.current / 0.85 : 0;
 
       if (rigRef.current) {
-        if (autoTurntableRef.current && !draggingRef.current) {
+        if (staticRender) {
+          yawRef.current = 0.14;
+        } else if (autoTurntableRef.current && !draggingRef.current) {
           yawRef.current += dt * 0.88;
         } else if (!draggingRef.current && !manualYawActiveRef.current) {
           yawRef.current = 0.14 + Math.sin(elapsed * 0.85) * 0.14;
         }
         rigRef.current.root.rotation.y = yawRef.current;
         rigRef.current.root.rotation.x = pitchRef.current * 0.35;
-        animateRobloxRig(rigRef.current, emoteRef.current, elapsed, dt, 0, {
-          lookX: look.currentX,
-          lookY: look.currentY,
-          reactStrength,
-        });
+        if (!staticRender) {
+          animateRobloxRig(rigRef.current, emoteRef.current, elapsed, dt, 0, {
+            lookX: look.currentX,
+            lookY: look.currentY,
+            reactStrength,
+          });
+        }
       }
 
       renderer.render(scene, camera);
@@ -424,7 +430,7 @@ export function RobloxAvatar3D({
       onCanvasReady?.(null);
       sceneRef.current = null;
     };
-  }, [preserveDrawingBuffer, transparentStage]);
+  }, [preserveDrawingBuffer, transparentStage, staticRender]);
 
   // Swap character rig seamlessly whenever Avatar3DConfig, frame, rankBadge, or orbitBadges changes
   const configKey = `${serializeAvatarKey(config)}|pet-level:${petEvolutionLevel}`;

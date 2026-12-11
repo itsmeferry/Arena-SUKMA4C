@@ -6,6 +6,7 @@ import {
   PET_ULTIMATE_XP,
   PET_XP_PER_LEVEL,
   getPetEvolutionStage,
+  getPetFeedXpGain,
 } from './engagementCatalog';
 
 test('pet level boundaries are deterministic from cumulative XP', () => {
@@ -53,4 +54,13 @@ test('the unchanged feeding grant reaches Ultimate in 28 feeds', () => {
   const totalXp = 28 * 35;
   assert.equal(totalXp, PET_ULTIMATE_XP);
   assert.equal(getPetEvolutionStage(totalXp).level, PET_MAX_LEVEL);
+});
+
+
+test('feed XP is capped exactly at Ultimate and stops after the cap', () => {
+  assert.equal(getPetFeedXpGain(0), 35);
+  assert.equal(getPetFeedXpGain(945), 35);
+  assert.equal(getPetFeedXpGain(960), 20);
+  assert.equal(getPetFeedXpGain(980), 0);
+  assert.equal(getPetFeedXpGain(1200), 0);
 });

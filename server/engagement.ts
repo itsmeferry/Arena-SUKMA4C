@@ -7,6 +7,7 @@ import {
   DYNAMIC_TITLES,
   PET_FEED_COST_COINS,
   PET_FEED_XP_GAIN,
+  PET_ULTIMATE_XP,
   PET_SEASON_POINTS_PER_FEED,
   SEASON_PASS_TIERS,
   getCheckinCycleKeyWib,
@@ -321,6 +322,8 @@ export function performPetFeed(
   costCoins: number;
   petRecord: PetCareRecord;
   evolvedToLevel?: number;
+  xpGained: number;
+  atMaxLevel: boolean;
   engagement: StudentEngagementState;
 } {
   let eng = getStudentEngagement(rootDir, studentId);
@@ -333,8 +336,11 @@ export function performPetFeed(
     feedCount: 0,
   };
 
-  const prevLevel = getPetEvolutionStage(existing.xp).level;
-  const nextXp = existing.xp + PET_FEED_XP_GAIN;
+  const previousStage = getPetEvolutionStage(existing.xp);
+  const xpGained = previousStage.isUltimate
+    ? 0
+    : Math.min(PET_ULTIMATE_XP, existing.xp + PET_FEED_XP_GAIN) - existing.xp;
+  const nextXp = existing.xp + xpGained;
   const nextStage = getPetEvolutionStage(nextXp);
 
   const updatedPet: PetCareRecord = {
@@ -364,7 +370,9 @@ export function performPetFeed(
   return {
     costCoins: PET_FEED_COST_COINS,
     petRecord: updatedPet,
-    evolvedToLevel: nextStage.level > prevLevel ? nextStage.level : undefined,
+    evolvedToLevel: nextStage.level > previousStage.level ? nextStage.level : undefined,
+    xpGained,
+    atMaxLevel: nextStage.isUltimate,
     engagement: saved,
   };
 }

@@ -32,8 +32,11 @@ The correct full rewrite is to extract responsibilities behind stable contracts,
 - [x] Add SkeletonUtils cloning for independently animated skinned instances.
 - [x] Add immutable manifest/stage contract and animation aliases.
 - [x] Add evolution-stage resolver tests and run them in CI.
-- [ ] Add asset manifest schema validation and glTF validation to CI.
+- [x] Add runtime manifest validation for all six authored milestone models, optional LOD paths and animation aliases.
+- [ ] Add glTF Validator to CI.
 - [ ] Add loading/error/fallback state to the shared pet runtime.
+- [x] Add explicit model forward-axis normalization and required morph-target validation.
+- [x] Track active skinned instances and dispose their mixers before shared cached resources.
 
 ### Phase B — Naga Api production asset
 - [ ] Create and commit editable Blender source project.

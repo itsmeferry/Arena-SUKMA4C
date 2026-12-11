@@ -1,0 +1,73 @@
+{
+  "petId": "pet_dragon_fire",
+  "displayName": "Naga Api Legendaris",
+  "captureType": "production-component-threejs-canvas",
+  "approvalStatus": "pending-owner-visual-review",
+  "sourceCommit": "317b5741a5659458eb481c939c032e509ccc71bc",
+  "githubRunNumber": "5",
+  "capturedAt": "2026-12-11T06:21:02.478Z",
+  "route": "/pet-render-review",
+  "renderer": "RobloxAvatar3D / Three.js",
+  "browser": "Playwright Chromium with SwiftShader",
+  "levels": [
+    {
+      "level": 1,
+      "stage": "starter",
+      "file": "level-01-starter.png",
+      "canvas": {
+        "width": 1022,
+        "height": 560
+      }
+    },
+    {
+      "level": 3,
+      "stage": "youngling",
+      "file": "level-03-youngling.png",
+      "canvas": {
+        "width": 1022,
+        "height": 560
+      }
+    },
+    {
+      "level": 5,
+      "stage": "awakened",
+      "file": "level-05-awakened.png",
+      "canvas": {
+        "width": 1022,
+        "height": 560
+      }
+    },
+    {
+      "level": 8,
+      "stage": "ascendant",
+      "file": "level-08-ascendant.png",
+      "canvas": {
+        "width": 1022,
+        "height": 560
+      }
+    },
+    {
+      "level": 11,
+      "stage": "mythic",
+      "file": "level-11-mythic.png",
+      "canvas": {
+        "width": 1022,
+        "height": 560
+      }
+    },
+    {
+      "level": 15,
+      "stage": "ultimate",
+      "file": "level-15-ultimate.png",
+      "canvas": {
+        "width": 1022,
+        "height": 560
+      }
+    }
+  ],
+  "notes": [
+    "Images are captured directly from the application WebGL canvas.",
+    "This automated capture is not an owner approval.",
+    "Review on a physical Android device is still required."
+  ]
+}

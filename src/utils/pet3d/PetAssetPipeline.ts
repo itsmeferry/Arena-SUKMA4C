@@ -85,12 +85,15 @@ export function validatePetAssetManifest(manifest: unknown, source = 'unknown'):
       throw new Error(`Invalid morph target for ${value.petId} at stage ${stage}`);
     }
   }
-  const aliases = { ...value.animations, ...Object.values(value.stages).flatMap((stage) => stage?.animations ? [stage.animations] : []) };
-  for (const [alias, clipName] of Object.entries(aliases)) {
-    if (!alias.trim() || typeof clipName !== 'string' || !clipName.trim()) {
-      throw new Error(`Invalid animation alias in pet manifest: ${value.petId}`);
+  const validateAliases = (aliases?: Record<string, string>) => {
+    for (const [alias, clipName] of Object.entries(aliases ?? {})) {
+      if (!alias.trim() || typeof clipName !== 'string' || !clipName.trim()) {
+        throw new Error(`Invalid animation alias in pet manifest: ${value.petId}`);
+      }
     }
-  }
+  };
+  validateAliases(value.animations);
+  for (const stage of Object.values(value.stages)) validateAliases(stage?.animations);
 }
 
 function resolveAssetUrl(manifestUrl: string, assetPath: string): string {

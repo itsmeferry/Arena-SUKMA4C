@@ -13,8 +13,8 @@ permissions:
   contents: write
 
 concurrency:
-  group: naga-api-asset-authoring-fast-${{ github.ref }}
-  cancel-in-progress: true
+  group: naga-api-asset-authoring-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   author-and-render:
@@ -66,12 +66,32 @@ jobs:
 
       - name: Commit production assets and exact GLB renders
         run: |
+          set -euo pipefail
+          BRANCH="${{ github.ref_name }}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add assets/pet-visual-registry/pet_dragon_fire/revisions/naga-api-production-r2
           if git diff --cached --quiet; then
             echo "No asset changes to commit."
-          else
-            git commit -m "Add Naga Api production GLB revision R1 and exact renders"
-            git push origin "HEAD:${{ github.ref_name }}"
+            exit 0
           fi
+
+          git commit -m "Add Naga Api production GLB revision R2 and exact renders"
+
+          # Other CI/documentation jobs may update this branch while Blender renders.
+          # Rebase our asset commit onto the newest branch tip and retry a rejected
+          # push instead of losing the generated GLB/PNG deliverables.
+          for attempt in 1 2 3 4 5; do
+            git fetch origin "$BRANCH"
+            git rebase "origin/$BRANCH"
+            if git push origin "HEAD:$BRANCH"; then
+              echo "R2 production assets pushed successfully."
+              exit 0
+            fi
+            echo "Push raced with another branch update (attempt $attempt/5); retrying."
+            sleep $((attempt * 2))
+          done
+
+          echo "Unable to push R2 assets after five synchronized attempts."
+          exit 1

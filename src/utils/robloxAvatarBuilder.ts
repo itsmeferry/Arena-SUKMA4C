@@ -92,6 +92,7 @@ export interface BuildRobloxCharacterOptions {
   rankBadge?: number | null;
   flightMode?: 'viewport' | 'podium';
   hideSukmaBranding?: boolean;
+  petEvolutionLevel?: number;
 }
 
 const SKIN_HEX_MAP: Record<string, string> = {
@@ -1743,7 +1744,7 @@ function createOverheadRankBadgeTexture(rank: number): THREE.CanvasTexture {
   return tex;
 }
 
-function createCompositePetRig(petId: string, isSnapshot = false): {
+function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = false): {
   petOrbitPivot: THREE.Group;
   petBody: THREE.Group;
   petJaw?: THREE.Object3D;
@@ -1922,11 +1923,86 @@ function createCompositePetRig(petId: string, isSnapshot = false): {
       });
     }
 
+    const safeEvolutionLevel = Math.max(1, Math.min(15, Math.round(evolutionLevel)));
+    const evolutionGold = new THREE.MeshStandardMaterial({
+      color: '#FDE68A',
+      roughness: 0.2,
+      metalness: 0.78,
+      emissive: '#F59E0B',
+      emissiveIntensity: 0.22,
+    });
+    const evolutionPrism = new THREE.MeshStandardMaterial({
+      color: '#67E8F9',
+      roughness: 0.18,
+      metalness: 0.55,
+      emissive: '#0891B2',
+      emissiveIntensity: 0.5,
+    });
+
+    // Milestone 1 · Lv.3 Youngling: a more defined solar crest.
+    if (safeEvolutionLevel >= 3) {
+      const crest = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 1), evolutionGold);
+      crest.position.set(0, 0.39, 0.37);
+      crest.scale.set(0.72, 1.35, 0.72);
+      petBody.add(crest);
+    }
+    // Milestone 2 · Lv.5 Awakened: a protective chest plate.
+    if (safeEvolutionLevel >= 5) {
+      const chestPlate = new THREE.Mesh(
+        new RoundedBoxGeometry(0.27, 0.17, 0.055, 3, 0.035),
+        evolutionGold,
+      );
+      chestPlate.position.set(0, -0.025, 0.265);
+      petBody.add(chestPlate);
+      for (const side of [-1, 1]) {
+        const shoulderGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), evolutionPrism);
+        shoulderGem.position.set(side * 0.19, 0.12, 0.13);
+        petBody.add(shoulderGem);
+      }
+    }
+    // Milestone 3 · Lv.8 Ascendant: prism wing-tip ornaments.
+    if (safeEvolutionLevel >= 8) {
+      for (const side of [-1, 1]) {
+        const wingGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 1), evolutionPrism);
+        wingGem.position.set(side * 0.92, 0.08, 0.08);
+        (side < 0 ? leftWing : rightWing).add(wingGem);
+      }
+    }
+    // Milestone 4 · Lv.11 Elite: the first solar halo.
+    if (safeEvolutionLevel >= 11) {
+      const halo = new THREE.Mesh(new THREE.TorusGeometry(0.31, 0.018, 8, 36), evolutionGold);
+      halo.position.set(0, 0.47, 0.18);
+      halo.rotation.x = Math.PI / 2.8;
+      petBody.add(halo);
+      for (let i = 0; i < 4; i++) {
+        const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.035, 0), evolutionPrism);
+        const angle = (i / 4) * Math.PI * 2;
+        star.position.set(Math.cos(angle) * 0.31, 0.47 + Math.sin(angle) * 0.31, 0.18);
+        petBody.add(star);
+      }
+    }
+    // Milestone 5 · Lv.15 Ultimate: a radiant crown and a second prism halo.
+    if (safeEvolutionLevel >= 15) {
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(0.105, 0.2, 6), evolutionGold);
+      crown.position.set(0, 0.43, 0.29);
+      crown.rotation.x = -0.18;
+      petBody.add(crown);
+      const ultimateHalo = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.022, 8, 48), evolutionPrism);
+      ultimateHalo.position.set(0, 0.46, -0.02);
+      ultimateHalo.rotation.x = Math.PI / 2.35;
+      petBody.add(ultimateHalo);
+    }
+
     return {
       petOrbitPivot,
       petBody,
       petJaw,
-      petWings: { left: leftWing, right: rightWing, flapSpeed: 10.5, flapAmp: 0.65 },
+      petWings: {
+        left: leftWing,
+        right: rightWing,
+        flapSpeed: 10.5 + Math.min(2, safeEvolutionLevel * 0.08),
+        flapAmp: 0.65 + (safeEvolutionLevel >= 8 ? 0.08 : 0),
+      },
       petFloatBaseY: isSnapshot ? 1.98 : 2.28,
       dragonFlames,
     };
@@ -4147,7 +4223,11 @@ export function buildRobloxCharacter(
 
   // ==================== 3D PET COMPANION (ONLY WHEN PURCHASED & EQUIPPED) ====================
   const petParts = config.pet && config.pet !== 'pet_none'
-    ? createCompositePetRig(config.pet, Boolean(options?.isSnapshot))
+    ? createCompositePetRig(
+        config.pet,
+        Math.max(1, Math.min(15, Math.round(options?.petEvolutionLevel ?? 1))),
+        Boolean(options?.isSnapshot),
+      )
     : null;
   if (petParts) {
     root.add(petParts.petOrbitPivot);

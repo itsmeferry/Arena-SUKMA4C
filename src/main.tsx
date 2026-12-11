@@ -6,7 +6,7 @@ import './index.css';
 
 const isPetRenderReview =
   typeof window !== 'undefined' &&
-  window.location.pathname.replace(/^\\/+|\\/+$/g, '').toLowerCase() === 'pet-render-review';
+  window.location.pathname.split('/').filter(Boolean).join('/').toLowerCase() === 'pet-render-review';
 
 createRoot(document.getElementById('root')!).render(
   <FirebaseErrorBoundary>

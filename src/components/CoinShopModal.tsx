@@ -84,6 +84,7 @@ interface CoinShopModalProps {
   studentLockToken?: string | null;
   activeGradeId?: string;
   isParentPortal?: boolean;
+  petLevelByPetId?: Record<string, 1 | 2 | 3 | 4 | 5>;
   onClose: () => void;
   onStudentUpdated: (updated: StudentProfile) => void;
 }
@@ -135,6 +136,7 @@ export function CoinShopModal({
   studentLockToken,
   activeGradeId,
   isParentPortal = false,
+  petLevelByPetId,
   onClose,
   onStudentUpdated,
 }: CoinShopModalProps) {
@@ -910,6 +912,7 @@ export function CoinShopModal({
                 showStudioControls
                 heightClass="h-64 sm:h-72"
                 hideSukmaBranding={isSmp}
+                petLevel={effectiveAvatar3d.pet ? petLevelByPetId?.[effectiveAvatar3d.pet] || 1 : 1}
                 label={
                   selectedPreviewItems.length > 0
                     ? `Pratinjau Kombinasi (${selectedPreviewItems.length} Item)`

@@ -474,7 +474,14 @@ export default function App() {
           hasUnsyncedLocalResults ||
           hasUnsyncedLearning ||
           hasUnsyncedStudentExtras ||
-          Boolean(cachedEngagement?.lastCheckinDate || cachedEngagement?.raidClears)
+          Boolean(
+            cachedEngagement?.lastCheckinDate ||
+              cachedEngagement?.raidClears ||
+              cachedEngagement?.seasonPoints ||
+              (cachedEngagement?.claimedSeasonTiers && cachedEngagement.claimedSeasonTiers.length > 0) ||
+              (cachedEngagement?.petCareByPetId &&
+                Object.keys(cachedEngagement.petCareByPetId).length > 0),
+          )
         ) {
           passportSyncInFlightRef.current = true;
           try {

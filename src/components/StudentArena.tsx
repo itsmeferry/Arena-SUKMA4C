@@ -45,8 +45,13 @@ import {
   isSmpGrade,
 } from '../data/subjects';
 import {
+  CURRENT_SEASON_NAME,
+  DAILY_STREAK_REWARDS,
+  PET_MAX_XP,
+  SEASON_PASS_TIERS,
   getCheckinCycleKeyWib,
   getDynamicTitleById,
+  getPetEvolutionStage,
 } from '../data/engagementCatalog';
 import {
   ACADEMIC_GRADES,
@@ -54,7 +59,7 @@ import {
   getGradeById,
 } from '../data/worldConfig';
 import { DEFAULT_SCHOOL_ID, SCHOOL_TENANTS, getSchoolById } from '../data/schools';
-import type { CmsStore, StudentEngagementState } from '../types/platform';
+import type { CmsStore, PetCareRecord, StudentEngagementState } from '../types/platform';
 import type {
   AddStudentResult,
   Avatar3DConfig,
@@ -88,7 +93,7 @@ import { computeWeakTopicPriorities } from '../utils/spacedRepetition';
 import { sfx } from '../utils/sound';
 import { AchievementBadges } from './AchievementBadges';
 import { CoinShopModal, type ShopModalMode, type ShopModalTab } from './CoinShopModal';
-import { EngagementHubModal } from './EngagementHubModal';
+import { EngagementHubModal, type EngagementTab } from './EngagementHubModal';
 import {
   FeatureAnnouncementTicker,
   type TickerTargetAction,
@@ -237,6 +242,9 @@ export function StudentArena({
     return DEFAULT_SCHOOL_ID;
   });
   const [showEngagementHub, setShowEngagementHub] = useState(false);
+  const [engagementInitialTab, setEngagementInitialTab] = useState<EngagementTab>('streak');
+  const [claimingRewardKey, setClaimingRewardKey] = useState<string | null>(null);
+  const [homeRewardFeedback, setHomeRewardFeedback] = useState<string | null>(null);
   const [engagementData, setEngagementData] = useState<StudentEngagementState | null>(null);
   const [studentClasses, setStudentClasses] = useState<
     Array<{
@@ -368,32 +376,116 @@ export function StudentArena({
         if (engJson?.engagement) {
           let resolvedEng = engJson.engagement as StudentEngagementState;
           const cycleNow = getCheckinCycleKeyWib();
+
+          // Defensively merge local petCare, season points & claimed tiers so a refresh never resets Pet XP to 0
+          const mergedPetCare: Record<string, PetCareRecord> = {
+            ...(resolvedEng.petCareByPetId || {}),
+          };
+          let petLocalAhead = false;
+          if (cachedEng?.petCareByPetId) {
+            for (const [petId, localPet] of Object.entries(cachedEng.petCareByPetId)) {
+              if (!localPet) continue;
+              const remotePet = mergedPetCare[petId];
+              if (
+                !remotePet ||
+                (localPet.xp || 0) > (remotePet.xp || 0) ||
+                (localPet.feedCount || 0) > (remotePet.feedCount || 0) ||
+                (localPet.lastPatCycle === cycleNow && remotePet.lastPatCycle !== cycleNow) ||
+                (localPet.dailyFeedDate === cycleNow &&
+                  (localPet.dailyFeedCount || 0) >
+                    (remotePet.dailyFeedDate === cycleNow ? remotePet.dailyFeedCount || 0 : 0))
+              ) {
+                petLocalAhead = true;
+              }
+              const maxXp = Math.min(PET_MAX_XP, Math.max(remotePet?.xp || 0, localPet.xp || 0));
+              const maxFeeds = Math.max(remotePet?.feedCount || 0, localPet.feedCount || 0);
+              const sameCycleDailyCount = Math.max(
+                remotePet?.dailyFeedDate === cycleNow ? remotePet.dailyFeedCount || 0 : 0,
+                localPet.dailyFeedDate === cycleNow ? localPet.dailyFeedCount || 0 : 0,
+              );
+              mergedPetCare[petId] = {
+                petId,
+                level: getPetEvolutionStage(maxXp).level,
+                xp: maxXp,
+                fullness: Math.min(100, Math.max(remotePet?.fullness || 65, localPet.fullness || 65)),
+                happiness: Math.min(100, Math.max(remotePet?.happiness || 70, localPet.happiness || 70)),
+                lastFedAt:
+                  (localPet.xp || 0) >= (remotePet?.xp || 0)
+                    ? localPet.lastFedAt || remotePet?.lastFedAt
+                    : remotePet?.lastFedAt || localPet.lastFedAt,
+                feedCount: maxFeeds,
+                dailyFeedDate:
+                  sameCycleDailyCount > 0 ? cycleNow : remotePet?.dailyFeedDate || localPet.dailyFeedDate,
+                dailyFeedCount: sameCycleDailyCount,
+                lastPatCycle:
+                  localPet.lastPatCycle === cycleNow || remotePet?.lastPatCycle === cycleNow
+                    ? cycleNow
+                    : remotePet?.lastPatCycle || localPet.lastPatCycle,
+              };
+            }
+          }
+
+          const mergedSeasonTiers = Array.from(
+            new Set([
+              ...(resolvedEng.claimedSeasonTiers || []),
+              ...(cachedEng?.claimedSeasonTiers || []),
+            ]),
+          ).sort((a, b) => a - b);
+
+          const mergedSeasonPoints = Math.max(
+            resolvedEng.seasonPoints || 0,
+            cachedEng?.seasonPoints || 0,
+          );
+
           const localAhead = Boolean(
             cachedEng &&
               ((cachedEng.lastCheckinDate === cycleNow && resolvedEng.lastCheckinDate !== cycleNow) ||
                 (cachedEng.streakDays || 0) > (resolvedEng.streakDays || 0) ||
                 (cachedEng.highestRaidBossLevel || 0) > (resolvedEng.highestRaidBossLevel || 0) ||
-                (cachedEng.raidClears || 0) > (resolvedEng.raidClears || 0)),
+                (cachedEng.raidClears || 0) > (resolvedEng.raidClears || 0) ||
+                mergedSeasonPoints > (resolvedEng.seasonPoints || 0) ||
+                mergedSeasonTiers.length > (resolvedEng.claimedSeasonTiers?.length || 0) ||
+                petLocalAhead),
           );
-          if (localAhead && cachedEng && studentLockToken) {
-            const syncRes = await apiFetch(
-              `/api/students/${encodeURIComponent(stuId)}/engagement/sync-backup`,
-              {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'x-student-token': studentLockToken,
+
+          if (localAhead && cachedEng) {
+            resolvedEng = {
+              ...resolvedEng,
+              streakDays: Math.max(resolvedEng.streakDays || 0, cachedEng.streakDays || 0),
+              lastCheckinDate:
+                cachedEng.lastCheckinDate === cycleNow
+                  ? cycleNow
+                  : resolvedEng.lastCheckinDate || cachedEng.lastCheckinDate,
+              highestRaidBossLevel: Math.max(
+                resolvedEng.highestRaidBossLevel || 0,
+                cachedEng.highestRaidBossLevel || 0,
+              ),
+              raidClears: Math.max(resolvedEng.raidClears || 0, cachedEng.raidClears || 0),
+              seasonPoints: mergedSeasonPoints,
+              claimedSeasonTiers: mergedSeasonTiers,
+              petCareByPetId: mergedPetCare,
+            };
+
+            if (studentLockToken) {
+              const syncRes = await apiFetch(
+                `/api/students/${encodeURIComponent(stuId)}/engagement/sync-backup`,
+                {
+                  method: 'POST',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    'x-student-token': studentLockToken,
+                  },
+                  body: JSON.stringify({ engagement: resolvedEng }),
                 },
-                body: JSON.stringify({ engagement: cachedEng }),
-              },
-            ).catch(() => null);
-            if (syncRes && syncRes.ok) {
-              const syncJson = await syncRes.json().catch(() => null);
-              if (syncJson?.engagement) {
-                resolvedEng = syncJson.engagement as StudentEngagementState;
-              }
-              if (syncJson?.student) {
-                onStudentUpdated(syncJson.student as StudentProfile);
+              ).catch(() => null);
+              if (syncRes && syncRes.ok) {
+                const syncJson = await syncRes.json().catch(() => null);
+                if (syncJson?.engagement) {
+                  resolvedEng = syncJson.engagement as StudentEngagementState;
+                }
+                if (syncJson?.student) {
+                  onStudentUpdated(syncJson.student as StudentProfile);
+                }
               }
             }
           }
@@ -1186,6 +1278,13 @@ export function StudentArena({
         return;
       }
     }
+    if (sectionId === 'home-unclaimed-rewards') {
+      if (activeTab !== 'beranda') setActiveTab('beranda');
+      window.setTimeout(() => {
+        document.getElementById('home-unclaimed-rewards')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 90);
+      return;
+    }
     if (activeTab !== fallbackTab && activeTab !== 'beranda') {
       setActiveTab(fallbackTab);
     }
@@ -1223,6 +1322,208 @@ export function StudentArena({
   );
   const fridayStatus = useMemo(() => getFridayDropStatus(), []);
   const sundayStatus = useMemo(() => getSundayEventStatus(), []);
+
+  const petLevelByPetId = useMemo<Record<string, 1 | 2 | 3 | 4 | 5>>(() => {
+    const out: Record<string, 1 | 2 | 3 | 4 | 5> = {};
+    if (engagementData?.petCareByPetId) {
+      for (const [petId, rec] of Object.entries(engagementData.petCareByPetId)) {
+        if (rec) out[petId] = getPetEvolutionStage(rec.xp || 0).level;
+      }
+    }
+    return out;
+  }, [engagementData?.petCareByPetId]);
+
+  const equippedPetId = selectedStudent
+    ? resolveStudentAvatar3d(selectedStudent).pet || 'pet_none'
+    : 'pet_none';
+  const equippedPetLevel: 1 | 2 | 3 | 4 | 5 =
+    equippedPetId !== 'pet_none' ? petLevelByPetId[equippedPetId] || 1 : 1;
+
+  const claimableDailyReward = useMemo(() => {
+    if (!selectedStudent || hasCheckedInCurrentCycle) return null;
+    const nextStreakDays = (engagementData?.streakDays || 0) + 1;
+    const cycleDay = ((nextStreakDays - 1) % 7) + 1;
+    const def = DAILY_STREAK_REWARDS.find((r) => r.day === cycleDay) || DAILY_STREAK_REWARDS[0];
+    return {
+      day: cycleDay,
+      coins: def.coins,
+      bonusLabel: def.bonusLabel,
+    };
+  }, [selectedStudent, hasCheckedInCurrentCycle, engagementData?.streakDays]);
+
+  const claimableSeasonTiers = useMemo(() => {
+    if (!selectedStudent || !engagementData) return [];
+    const pts = engagementData.seasonPoints || 0;
+    const claimed = engagementData.claimedSeasonTiers || [];
+    return SEASON_PASS_TIERS.filter((t) => pts >= t.requiredPoints && !claimed.includes(t.tier));
+  }, [selectedStudent, engagementData]);
+
+  const claimableHomeQuests = useMemo(
+    () => (selectedStudent ? quests.filter((q) => q.completed && !q.claimed) : []),
+    [selectedStudent, quests],
+  );
+
+  const totalUnclaimedRewardsCount =
+    (claimableDailyReward ? 1 : 0) + claimableSeasonTiers.length + claimableHomeQuests.length;
+
+  const totalUnclaimedRewardsCoins =
+    (claimableDailyReward?.coins || 0) +
+    claimableSeasonTiers.reduce((sum, t) => sum + t.rewardCoins, 0) +
+    claimableHomeQuests.reduce((sum, q) => sum + q.rewardCoins, 0);
+
+  const openEngagementAt = useCallback((tab: EngagementTab = 'streak') => {
+    setEngagementInitialTab(tab);
+    setShowEngagementHub(true);
+  }, []);
+
+  const handleClaimDailyCheckinFromHome = useCallback(async () => {
+    if (!selectedStudent) return;
+    setClaimingRewardKey('daily-checkin');
+    setHomeRewardFeedback(null);
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (studentLockToken) headers['x-student-token'] = studentLockToken;
+      const res = await apiFetch(
+        `/api/students/${encodeURIComponent(selectedStudent.id)}/streak/checkin`,
+        { method: 'POST', headers, body: '{}' },
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        sfx.playWrong();
+        setHomeRewardFeedback(data?.error || 'Check-in harian belum dapat diklaim.');
+        return;
+      }
+      if (data?.engagement) {
+        setEngagementData(data.engagement as StudentEngagementState);
+        persistEngagementLocally(selectedStudent.id, data.engagement as StudentEngagementState);
+      }
+      if (data?.student) onStudentUpdated(data.student as StudentProfile);
+      sfx.playVictory();
+      fireNewBadgeConfetti();
+      const gained = data?.rewardCoins || claimableDailyReward?.coins || 0;
+      setHomeRewardFeedback(`Check-In Hari ke-${claimableDailyReward?.day || 1} berhasil! +${gained} Koin masuk ke saldomu.`);
+    } catch {
+      sfx.playWrong();
+      setHomeRewardFeedback('Gagal terhubung ke server saat mengklaim check-in.');
+    } finally {
+      setClaimingRewardKey(null);
+    }
+  }, [selectedStudent, studentLockToken, persistEngagementLocally, onStudentUpdated, claimableDailyReward]);
+
+  const handleClaimSeasonTierFromHome = useCallback(
+    async (tierNumber: number, rewardCoins: number, title: string) => {
+      if (!selectedStudent) return;
+      setClaimingRewardKey(`season-${tierNumber}`);
+      setHomeRewardFeedback(null);
+      try {
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (studentLockToken) headers['x-student-token'] = studentLockToken;
+        const res = await apiFetch(
+          `/api/students/${encodeURIComponent(selectedStudent.id)}/season/claim`,
+          { method: 'POST', headers, body: JSON.stringify({ tier: tierNumber }) },
+        );
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          sfx.playWrong();
+          setHomeRewardFeedback(data?.error || 'Tier Season Pass belum dapat diklaim.');
+          return;
+        }
+        if (data?.engagement) {
+          setEngagementData(data.engagement as StudentEngagementState);
+          persistEngagementLocally(selectedStudent.id, data.engagement as StudentEngagementState);
+        }
+        if (data?.student) onStudentUpdated(data.student as StudentProfile);
+        sfx.playVictory();
+        fireNewBadgeConfetti();
+        setHomeRewardFeedback(`Hadiah Season Pass Tier ${tierNumber} (${title}) diklaim! +${rewardCoins} Koin masuk.`);
+      } catch {
+        sfx.playWrong();
+        setHomeRewardFeedback('Gagal terhubung ke server saat mengklaim Season Pass.');
+      } finally {
+        setClaimingRewardKey(null);
+      }
+    },
+    [selectedStudent, studentLockToken, persistEngagementLocally, onStudentUpdated],
+  );
+
+  const handleClaimAllHomeRewards = useCallback(async () => {
+    if (!selectedStudent || totalUnclaimedRewardsCount === 0) return;
+    setClaimingRewardKey('all');
+    setHomeRewardFeedback(null);
+    let claimedCoins = 0;
+    let claimedItems = 0;
+
+    try {
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (studentLockToken) headers['x-student-token'] = studentLockToken;
+
+      if (claimableDailyReward) {
+        const res = await apiFetch(
+          `/api/students/${encodeURIComponent(selectedStudent.id)}/streak/checkin`,
+          { method: 'POST', headers, body: '{}' },
+        );
+        const data = await res.json().catch(() => null);
+        if (res.ok && data) {
+          if (data.engagement) {
+            setEngagementData(data.engagement as StudentEngagementState);
+            persistEngagementLocally(selectedStudent.id, data.engagement as StudentEngagementState);
+          }
+          if (data.student) onStudentUpdated(data.student as StudentProfile);
+          claimedCoins += data.rewardCoins || claimableDailyReward.coins;
+          claimedItems += 1;
+        }
+      }
+
+      for (const tier of claimableSeasonTiers) {
+        const res = await apiFetch(
+          `/api/students/${encodeURIComponent(selectedStudent.id)}/season/claim`,
+          { method: 'POST', headers, body: JSON.stringify({ tier: tier.tier }) },
+        );
+        const data = await res.json().catch(() => null);
+        if (res.ok && data) {
+          if (data.engagement) {
+            setEngagementData(data.engagement as StudentEngagementState);
+            persistEngagementLocally(selectedStudent.id, data.engagement as StudentEngagementState);
+          }
+          if (data.student) onStudentUpdated(data.student as StudentProfile);
+          claimedCoins += tier.rewardCoins;
+          claimedItems += 1;
+        }
+      }
+
+      if (onClaimQuest) {
+        for (const q of claimableHomeQuests) {
+          try {
+            await onClaimQuest(q.id);
+            claimedCoins += q.rewardCoins;
+            claimedItems += 1;
+          } catch {
+            // continue claiming remaining quests
+          }
+        }
+      }
+
+      if (claimedItems > 0) {
+        sfx.playVictory();
+        fireNewBadgeConfetti();
+        setHomeRewardFeedback(
+          `${claimedItems} hadiah koin (+${claimedCoins.toLocaleString('id-ID')} Koin) berhasil diklaim sekaligus!`,
+        );
+      }
+    } finally {
+      setClaimingRewardKey(null);
+    }
+  }, [
+    selectedStudent,
+    totalUnclaimedRewardsCount,
+    studentLockToken,
+    claimableDailyReward,
+    claimableSeasonTiers,
+    claimableHomeQuests,
+    onClaimQuest,
+    persistEngagementLocally,
+    onStudentUpdated,
+  ]);
 
   const openMiniGameAt = useCallback((tab: MiniTab = 'speed') => {
     setMiniGameInitialTab(tab);
@@ -1319,6 +1620,19 @@ export function StudentArena({
       url: '/?action=duel',
       dedupeKey: `duel:${selectedStudent.id}:${currentCheckinCycleKey}`,
     });
+
+    // 7. Unclaimed Coin Rewards alert
+    if (totalUnclaimedRewardsCount > 0) {
+      void pushPhoneNotification({
+        tag: 'pintarverse-unclaimed-rewards',
+        title: `${totalUnclaimedRewardsCount} Hadiah Koin Belum Diklaim (+${totalUnclaimedRewardsCoins} Koin)!`,
+        body: 'Segera klaim hadiah Check-In, Season Pass & Misi langsung di Beranda!',
+        url: '/?action=rewards',
+        dedupeKey: `rewards:${selectedStudent.id}:${currentCheckinCycleKey}:${totalUnclaimedRewardsCount}`,
+      });
+    } else {
+      void clearPhoneNotificationTag('pintarverse-unclaimed-rewards');
+    }
   }, [
     notifPermission,
     selectedStudent,
@@ -1329,6 +1643,8 @@ export function StudentArena({
     fridayStatus.isActive,
     todayIso,
     quests,
+    totalUnclaimedRewardsCount,
+    totalUnclaimedRewardsCoins,
   ]);
 
   // Handle /?action=... notification deep links
@@ -1341,7 +1657,14 @@ export function StudentArena({
     if (action === 'create-pin' && selectedStudent && !selectedStudent.hasRecoveryPin) {
       setShowPinPromptModal(true);
     } else if (action === 'checkin' && selectedStudent) {
-      setShowEngagementHub(true);
+      openEngagementAt('streak');
+    } else if (action === 'pet' && selectedStudent) {
+      openEngagementAt('pet');
+    } else if (action === 'rewards') {
+      setActiveTab('beranda');
+      window.setTimeout(() => {
+        document.getElementById('home-unclaimed-rewards')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 150);
     } else if (action === 'raid') {
       setShowLiveRaid(true);
     } else if (action === 'duel') {
@@ -1358,7 +1681,7 @@ export function StudentArena({
     const nextSearch = params.toString();
     const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
     window.history.replaceState({}, '', cleanUrl);
-  }, [selectedStudent, openMiniGameAt]);
+  }, [selectedStudent, openMiniGameAt, openEngagementAt]);
 
   // Show celebratory 1v1 Mabar Duel popup once per cycle when no other onboarding/promo popup is blocking
   useEffect(() => {
@@ -1408,7 +1731,7 @@ export function StudentArena({
       } else if (action === 'raid') {
         setShowLiveRaid(true);
       } else if (action === 'checkin') {
-        if (selectedStudent) setShowEngagementHub(true);
+        if (selectedStudent) openEngagementAt('streak');
       } else if (action === 'badges') {
         openRewardsAt('badges');
       } else if (action === 'create-pin') {
@@ -1417,7 +1740,7 @@ export function StudentArena({
         }
       }
     },
-    [selectedStudent, openMiniGameAt],
+    [selectedStudent, openMiniGameAt, openEngagementAt],
   );
   const fridayUnlockedAlready = Boolean(
     selectedStudent &&
@@ -2172,11 +2495,14 @@ export function StudentArena({
             onOpenWalkthrough={() => setShowWalkthrough(true)}
             onOpenParentPortal={onOpenParentPortal}
             onOpenSundayEvent={() => onStartSundayEvent?.()}
-            onOpenEngagement={selectedStudent ? () => setShowEngagementHub(true) : undefined}
+            onOpenEngagement={selectedStudent ? () => openEngagementAt('streak') : undefined}
             onLogoutStudent={selectedStudent && onLogoutStudent ? handleRequestLogout : undefined}
             streakDays={engagementData?.streakDays || 0}
             hasCheckedInCurrentCycle={hasCheckedInCurrentCycle}
             highestRaidBossLevel={engagementData?.highestRaidBossLevel || 0}
+            unclaimedRewardsCount={totalUnclaimedRewardsCount}
+            unclaimedRewardsCoins={totalUnclaimedRewardsCoins}
+            onOpenUnclaimedRewards={() => scrollToSection('home-unclaimed-rewards', 'beranda')}
             notificationPermission={notifPermission}
             onRequestPhoneNotifications={handleRequestPhoneNotifications}
             onOpenCreatePin={() => {
@@ -2484,7 +2810,7 @@ export function StudentArena({
                       engagement={engagementData}
                       completedTopicsCount={completedTopicsCount}
                       studentClasses={studentClasses}
-                      onOpenEngagement={() => setShowEngagementHub(true)}
+                      onOpenEngagement={() => openEngagementAt('pet')}
                       onRefreshClasses={refreshEngagementAndClasses}
                       showSingleWebGL={
                         canUseWebGL &&
@@ -2548,6 +2874,167 @@ export function StudentArena({
                   </div>
                 ) : (
                   <div className="space-y-4">
+                    {/* Prominent Unclaimed Coin Rewards Claim Hub on Beranda */}
+                    {selectedStudent && (totalUnclaimedRewardsCount > 0 || homeRewardFeedback) && (
+                      <section
+                        id="home-unclaimed-rewards"
+                        aria-label="Hadiah Koin Siap Diklaim"
+                        className="scroll-mt-20 rounded-3xl border-2 border-amber-300 bg-gradient-to-br from-amber-50 via-yellow-50 to-orange-50 p-4 sm:p-5 shadow-md space-y-3"
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="flex items-start sm:items-center gap-3 min-w-0">
+                            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-sm">
+                              <Gift className="h-6 w-6" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="rounded-lg bg-rose-600 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
+                                  {totalUnclaimedRewardsCount > 0
+                                    ? `${totalUnclaimedRewardsCount} Hadiah Menunggu`
+                                    : 'Berhasil Diklaim'}
+                                </span>
+                                {totalUnclaimedRewardsCoins > 0 && (
+                                  <span className="inline-flex items-center gap-1 rounded-lg bg-white border border-amber-300 px-2 py-0.5 font-mono text-xs font-extrabold text-amber-800">
+                                    <Coins className="h-3.5 w-3.5 text-amber-500" />
+                                    Total +{totalUnclaimedRewardsCoins.toLocaleString('id-ID')} Koin
+                                  </span>
+                                )}
+                              </div>
+                              <h2 className="mt-1 font-display text-base sm:text-lg font-extrabold text-slate-900">
+                                {totalUnclaimedRewardsCount > 0
+                                  ? 'Hadiah Koin & Bonus Siap Diklaim!'
+                                  : 'Semua Hadiah Aktif Sudah Masuk Saldomu!'}
+                              </h2>
+                            </div>
+                          </div>
+
+                          {totalUnclaimedRewardsCount > 1 && (
+                            <button
+                              type="button"
+                              disabled={claimingRewardKey !== null}
+                              onClick={() => void handleClaimAllHomeRewards()}
+                              className="min-h-[42px] shrink-0 rounded-2xl arena-gold-cta px-4 py-2 font-display text-xs sm:text-sm font-extrabold text-[#3E1F00] shadow-sm hover:brightness-105 disabled:opacity-60 inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                            >
+                              <Sparkles className="h-4 w-4" />
+                              <span>
+                                {claimingRewardKey === 'all'
+                                  ? 'Mengklaim Semua...'
+                                  : `Klaim Semua (+${totalUnclaimedRewardsCoins.toLocaleString('id-ID')} Koin)`}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+
+                        {homeRewardFeedback && (
+                          <div className="rounded-2xl border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-extrabold text-emerald-900 flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5">
+                              <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                              <span>{homeRewardFeedback}</span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => setHomeRewardFeedback(null)}
+                              className="text-emerald-700 underline shrink-0"
+                            >
+                              Tutup
+                            </button>
+                          </div>
+                        )}
+
+                        {totalUnclaimedRewardsCount > 0 && (
+                          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                            {claimableDailyReward && (
+                              <div className="rounded-2xl border border-amber-300 bg-white p-3.5 flex items-center justify-between gap-3 shadow-2xs">
+                                <div className="min-w-0">
+                                  <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-rose-600">
+                                    <CalendarCheck2 className="h-3.5 w-3.5" />
+                                    <span>Check-In Harian (07.00 WIB)</span>
+                                  </div>
+                                  <p className="font-display text-sm font-extrabold text-slate-900 truncate">
+                                    Absen Hari ke-{claimableDailyReward.day}
+                                  </p>
+                                  <p className="font-mono text-xs font-extrabold text-amber-700">
+                                    +{claimableDailyReward.coins} Koin · {claimableDailyReward.bonusLabel}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={claimingRewardKey !== null}
+                                  onClick={() => void handleClaimDailyCheckinFromHome()}
+                                  className="shrink-0 min-h-[38px] rounded-xl bg-amber-500 hover:bg-amber-400 px-3.5 py-1.5 font-display text-xs font-extrabold text-slate-950 shadow-2xs disabled:opacity-50"
+                                >
+                                  {claimingRewardKey === 'daily-checkin' ? '...' : 'Klaim'}
+                                </button>
+                              </div>
+                            )}
+
+                            {claimableSeasonTiers.map((tier) => (
+                              <div
+                                key={`home-season-${tier.tier}`}
+                                className="rounded-2xl border border-indigo-200 bg-white p-3.5 flex items-center justify-between gap-3 shadow-2xs"
+                              >
+                                <div className="min-w-0">
+                                  <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-indigo-700">
+                                    <Award className="h-3.5 w-3.5" />
+                                    <span>{CURRENT_SEASON_NAME} · Tier {tier.tier}</span>
+                                  </div>
+                                  <p className="font-display text-sm font-extrabold text-slate-900 truncate">
+                                    {tier.title}
+                                  </p>
+                                  <p className="font-mono text-xs font-extrabold text-amber-700">
+                                    +{tier.rewardCoins} Koin
+                                    {tier.unlockTitleId ? ' + Gelar Khusus' : ''}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={claimingRewardKey !== null}
+                                  onClick={() =>
+                                    void handleClaimSeasonTierFromHome(
+                                      tier.tier,
+                                      tier.rewardCoins,
+                                      tier.title,
+                                    )
+                                  }
+                                  className="shrink-0 min-h-[38px] rounded-xl bg-indigo-600 hover:bg-indigo-500 px-3.5 py-1.5 font-display text-xs font-extrabold text-white shadow-2xs disabled:opacity-50"
+                                >
+                                  {claimingRewardKey === `season-${tier.tier}` ? '...' : 'Klaim'}
+                                </button>
+                              </div>
+                            ))}
+
+                            {claimableHomeQuests.map((q) => (
+                              <div
+                                key={`home-quest-${q.id}`}
+                                className="rounded-2xl border border-emerald-200 bg-white p-3.5 flex items-center justify-between gap-3 shadow-2xs"
+                              >
+                                <div className="min-w-0">
+                                  <div className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase text-emerald-700">
+                                    <Target className="h-3.5 w-3.5" />
+                                    <span>{q.cycle === 'daily' ? 'Misi Harian' : 'Misi Mingguan'}</span>
+                                  </div>
+                                  <p className="font-display text-sm font-extrabold text-slate-900 truncate">
+                                    {q.title}
+                                  </p>
+                                  <p className="font-mono text-xs font-extrabold text-amber-700">
+                                    +{q.rewardCoins} Koin
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={claimingQuestId === q.id || claimingRewardKey !== null}
+                                  onClick={() => void handleClaimQuestWithBusy(q.id)}
+                                  className="shrink-0 min-h-[38px] rounded-xl bg-emerald-600 hover:bg-emerald-500 px-3.5 py-1.5 font-display text-xs font-extrabold text-white shadow-2xs disabled:opacity-50"
+                                >
+                                  {claimingQuestId === q.id ? '...' : 'Klaim'}
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </section>
+                    )}
+
                     {/* PintarVerse Bento Learning HUD: Multi-Sekolah, Misi Penyelamatan & Live Raid */}
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                       {/* 1. Kampus / Sekolah Saya */}
@@ -2736,6 +3223,7 @@ export function StudentArena({
                       totalSubjectCount={gradeSubjects.length}
                       earnedMedalCount={earnedMedalCount}
                       totalMedalCount={allAchievementBadges.length}
+                      petLevel={equippedPetLevel}
                       showSingleWebGL={
                         canUseWebGL &&
                         !showShopModal &&
@@ -2743,7 +3231,8 @@ export function StudentArena({
                         !showMiniGameHub &&
                         !showLiveRaid &&
                         !showEngagementHub &&
-                        !shareRankEntry
+                        !shareRankEntry &&
+                        !showLogoutConfirmModal
                       }
                       onEmoteChange={handleEquipProfileEmote}
                       onOpenWorld3D={() => onOpenWorld3D?.()}
@@ -2913,7 +3402,7 @@ export function StudentArena({
           {/* Desktop & Tablet Bottom Glossy 5-Menu Game Dock */}
           <GameBottomDock
             activeTab={activeTab}
-            claimableCount={claimableQuestCount}
+            claimableCount={totalUnclaimedRewardsCount}
             onHome={() => handleSidebarOrDockNav('beranda')}
             onMiniGames={() => {
               sfx.playTap();
@@ -2929,7 +3418,7 @@ export function StudentArena({
       {/* Mobile Fixed 5-Menu Bottom Navigation */}
       <MobileBottomTabBar
         activeTab={activeTab}
-        claimableCount={claimableQuestCount}
+        claimableCount={totalUnclaimedRewardsCount}
         onHome={() => handleSidebarOrDockNav('beranda')}
         onMiniGames={() => {
           sfx.playTap();
@@ -2949,6 +3438,7 @@ export function StudentArena({
           initialMode={shopInitialMode}
           studentLockToken={studentLockToken}
           activeGradeId={effectiveGradeId}
+          petLevelByPetId={petLevelByPetId}
           onClose={() => setShowShopModal(false)}
           onStudentUpdated={onStudentUpdated}
         />
@@ -3070,6 +3560,15 @@ export function StudentArena({
           student={selectedStudent}
           studentLockToken={studentLockToken || undefined}
           engagement={engagementData}
+          initialTab={engagementInitialTab}
+          showWebGL={
+            canUseWebGL &&
+            !showShopModal &&
+            !showRewardsModal &&
+            !showMiniGameHub &&
+            !showLiveRaid &&
+            !showLogoutConfirmModal
+          }
           onEngagementUpdated={(eng, updatedStudent) => {
             setEngagementData(eng);
             persistEngagementLocally(selectedStudent.id, eng);

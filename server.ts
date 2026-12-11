@@ -81,6 +81,7 @@ import {
   performClaimSeasonTier,
   performDailyStreakCheckin,
   performPetFeed,
+  performPetPat,
   recordDuelParticipation,
   recordRaidVictory,
   saveStudentEngagement,
@@ -4096,8 +4097,16 @@ async function createServer() {
       return;
     }
 
-    stu.coins -= PET_FEED_COST_COINS;
     const fed = performPetFeed(__dirname, stu.id, petId);
+    if (!fed.ok) {
+      res.status(400).json({
+        error: fed.error || 'Pet sudah mencapai batas perawatan saat ini.',
+        engagement: fed.engagement,
+      });
+      return;
+    }
+
+    stu.coins -= fed.costCoins;
     const stuKey = getUsernameKey(stu.name);
     const stuResults = readResults().filter(
       (r) => r.studentId === stu.id || getUsernameKey(r.studentName) === stuKey,
@@ -4119,8 +4128,62 @@ async function createServer() {
     writeStudents(students);
 
     res.json({
-      ok: true,
       ...fed,
+      student: stripSecretStudentFields(stu),
+    });
+  });
+
+  app.post('/api/students/:id/pet/pat', async (req, res) => {
+    const studentId = String(req.params.id || '').trim();
+    const students = readStudents();
+    const idx = students.findIndex((s) => s.id === studentId);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Profil siswa tidak ditemukan.' });
+      return;
+    }
+    const stu = { ...students[idx] };
+    if (!(await isAuthorizedForStudentAsync(req, stu))) {
+      res.status(403).json({ error: 'Autentikasi profil diperlukan untuk mengelus Pet.' });
+      return;
+    }
+
+    const petId = String(req.body?.petId || stu.avatar3d?.pet || '').trim();
+    if (!petId || petId === 'pet_none') {
+      res.status(400).json({ error: 'Pasang atau miliki Pet 3D terlebih dahulu di Toko Koin.' });
+      return;
+    }
+
+    const pat = performPetPat(__dirname, stu.id, petId);
+    if (!pat.ok) {
+      res.status(400).json({
+        error: pat.error || 'Pet sudah dielus gratis hari ini.',
+        engagement: pat.engagement,
+      });
+      return;
+    }
+
+    const stuKey = getUsernameKey(stu.name);
+    const stuResults = readResults().filter(
+      (r) => r.studentId === stu.id || getUsernameKey(r.studentName) === stuKey,
+    );
+    const topicsCount = (readLearningStore().byStudentId[stu.id]?.completedTopics || []).length;
+    stu.totalXp = Math.max(
+      stu.totalXp || 0,
+      computeTotalFairArenaXp(stuResults, pat.engagement, topicsCount),
+    );
+    stu.achievements = detectEarnedAchievementIds(
+      stuResults as unknown as QuizResultRecord[],
+      readConfig().targetScore,
+      stu as unknown as StudentProfile,
+      null,
+      pat.engagement,
+      topicsCount,
+    );
+    students[idx] = stu;
+    writeStudents(students);
+
+    res.json({
+      ...pat,
       student: stripSecretStudentFields(stu),
     });
   });

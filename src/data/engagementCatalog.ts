@@ -14,35 +14,103 @@ export const DAILY_STREAK_REWARDS: Array<{
 
 export const PET_FEED_COST_COINS = 40;
 export const PET_FEED_XP_GAIN = 35;
+export const PET_FREE_PAT_XP_GAIN = 15;
 export const PET_SEASON_POINTS_PER_FEED = 25;
+export const PET_MAX_XP = 700;
+export const PET_MAX_FEEDS_PER_DAY = 10;
+
+export interface PetEvolutionTierSpec {
+  level: 1 | 2 | 3 | 4 | 5;
+  minXp: number;
+  label: string;
+  stageName: string;
+  auraLabel: string;
+  visualChangeSummary: string;
+  badgeColorClass: string;
+}
+
+export const PET_EVOLUTION_TIERS: PetEvolutionTierSpec[] = [
+  {
+    level: 1,
+    minXp: 0,
+    label: 'Lv.1 · Tunas',
+    stageName: 'Tunas Sahabat',
+    auraLabel: 'Aura Sahabat Baru',
+    visualChangeSummary: 'Ukuran standar, bentuk awal pendamping setiamu.',
+    badgeColorClass: 'bg-slate-600 text-white',
+  },
+  {
+    level: 2,
+    minXp: 90,
+    label: 'Lv.2 · Bangkit',
+    stageName: 'Bangkit Berkalung',
+    auraLabel: 'Kalung Permata Emas',
+    visualChangeSummary: 'Tubuh lebih besar +10% & terpasang Kalung Permata Emas.',
+    badgeColorClass: 'bg-sky-600 text-white',
+  },
+  {
+    level: 3,
+    minXp: 200,
+    label: 'Lv.3 · Sayap Kristal',
+    stageName: 'Penjaga Bersayap',
+    auraLabel: 'Sayap Kristal & Cincin Aura',
+    visualChangeSummary: 'Tumbuh Sayap Energi 3D + Cincin Aura Emas berputar!',
+    badgeColorClass: 'bg-emerald-600 text-white',
+  },
+  {
+    level: 4,
+    minXp: 350,
+    label: 'Lv.4 · Raja Penjaga',
+    stageName: 'Penjaga Kerajaan',
+    auraLabel: 'Mahkota Raja & 4 Permata Orbit',
+    visualChangeSummary: 'Berubah gagah +26%, bermahkota Raja & dikelilingi 4 Bintang Orbit!',
+    badgeColorClass: 'bg-violet-600 text-white',
+  },
+  {
+    level: 5,
+    minXp: 550,
+    label: 'Lv.5 · Mythic Apex (MAX)',
+    stageName: 'Mythic Apex MAX',
+    auraLabel: 'Mahkota Maharaja + Halo Ganda + 6 Permata',
+    visualChangeSummary: 'Wujud Maksimal (+35% ukuran, sayap puncak, Halo Ganda & 6 Bintang Orbit)!',
+    badgeColorClass: 'bg-gradient-to-r from-amber-500 to-rose-600 text-white',
+  },
+];
 
 export function getPetEvolutionStage(xp: number): {
-  level: 1 | 2 | 3;
+  level: 1 | 2 | 3 | 4 | 5;
   label: string;
+  stageName: string;
   auraLabel: string;
+  visualChangeSummary: string;
+  minXp: number;
   nextLevelXp: number | null;
 } {
-  if (xp >= 220) {
-    return {
-      level: 3,
-      label: 'Lv.3 · Legendaris',
-      auraLabel: 'Aura Kristal Bintang',
-      nextLevelXp: null,
-    };
+  const safeXp = Math.max(0, Math.min(PET_MAX_XP, Number(xp) || 0));
+  for (let i = PET_EVOLUTION_TIERS.length - 1; i >= 0; i--) {
+    const tier = PET_EVOLUTION_TIERS[i];
+    if (safeXp >= tier.minXp) {
+      const nextTier = PET_EVOLUTION_TIERS[i + 1];
+      return {
+        level: tier.level,
+        label: tier.label,
+        stageName: tier.stageName,
+        auraLabel: tier.auraLabel,
+        visualChangeSummary: tier.visualChangeSummary,
+        minXp: tier.minXp,
+        nextLevelXp: nextTier ? nextTier.minXp : null,
+      };
+    }
   }
-  if (xp >= 90) {
-    return {
-      level: 2,
-      label: 'Lv.2 · Tangguh',
-      auraLabel: 'Aura Sinar Emas',
-      nextLevelXp: 220,
-    };
-  }
+  const first = PET_EVOLUTION_TIERS[0];
   return {
-    level: 1,
-    label: 'Lv.1 · Tunas',
-    auraLabel: 'Aura Sahabat Baru',
-    nextLevelXp: 90,
+    level: first.level,
+    label: first.label,
+    stageName: first.stageName,
+    auraLabel: first.auraLabel,
+    visualChangeSummary: first.visualChangeSummary,
+    minXp: first.minXp,
+    nextLevelXp: PET_EVOLUTION_TIERS[1].minXp,
   };
 }
 

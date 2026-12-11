@@ -21,40 +21,56 @@ import {
   getCheckinCycleKeyWib,
   getDynamicTitleById,
   getPetEvolutionStage,
+  PET_EVOLUTION_TIERS,
   PET_FEED_COST_COINS,
   PET_FEED_XP_GAIN,
+  PET_FREE_PAT_XP_GAIN,
+  PET_MAX_FEEDS_PER_DAY,
+  PET_MAX_XP,
   SEASON_PASS_TIERS,
 } from '../data/engagementCatalog';
 import { PET_META, resolveStudentAvatar3d } from '../data/shopCatalog';
 import type { StudentEngagementState } from '../types/platform';
 import type { StudentProfile } from '../types/quiz';
 import { apiFetch } from '../utils/apiBase';
+import { RobloxAvatar3D, RobloxAvatarSnapshot } from './RobloxAvatar3D';
+
+export type EngagementTab = 'streak' | 'pet' | 'season';
 
 interface EngagementHubModalProps {
   isOpen: boolean;
   student: StudentProfile;
   studentLockToken?: string;
   engagement: StudentEngagementState | null;
+  initialTab?: EngagementTab;
+  showWebGL?: boolean;
   onEngagementUpdated: (eng: StudentEngagementState, updatedStudent?: StudentProfile) => void;
   onOpenShop: () => void;
   onClose: () => void;
 }
-
-type EngagementTab = 'streak' | 'pet' | 'season';
 
 export function EngagementHubModal({
   isOpen,
   student,
   studentLockToken,
   engagement,
+  initialTab = 'streak',
+  showWebGL = true,
   onEngagementUpdated,
   onOpenShop,
   onClose,
 }: EngagementHubModalProps) {
-  const [activeTab, setActiveTab] = useState<EngagementTab>('streak');
+  const [activeTab, setActiveTab] = useState<EngagementTab>(initialTab);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [nowTick, setNowTick] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+      setNotice(null);
+    }
+  }, [isOpen, initialTab]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -104,6 +120,28 @@ export function EngagementHubModal({
         }
       : null;
   const petEvo = petCare ? getPetEvolutionStage(petCare.xp) : null;
+  const nextEvoTier = petEvo
+    ? PET_EVOLUTION_TIERS.find((t) => t.level === petEvo.level + 1)
+    : undefined;
+  const dailyFeedsUsed =
+    petCare && petCare.dailyFeedDate === currentCycleWib ? petCare.dailyFeedCount || 0 : 0;
+  const dailyFeedsRemaining = Math.max(0, PET_MAX_FEEDS_PER_DAY - dailyFeedsUsed);
+  const hasPattedToday = Boolean(petCare && petCare.lastPatCycle === currentCycleWib);
+  const isPetMaxXp = Boolean(petCare && petCare.xp >= PET_MAX_XP);
+  const petEvoProgressPct =
+    petCare && petEvo
+      ? petEvo.nextLevelXp !== null
+        ? Math.min(
+            100,
+            Math.max(
+              4,
+              Math.round(
+                ((petCare.xp - petEvo.minXp) / Math.max(1, petEvo.nextLevelXp - petEvo.minXp)) * 100,
+              ),
+            ),
+          )
+        : 100
+      : 0;
   const activeTitleDef = getDynamicTitleById(eng.equippedTitle);
 
   const callAction = async (path: string, body?: Record<string, unknown>, okFallback?: string) => {
@@ -302,7 +340,7 @@ export function EngagementHubModal({
                   </h3>
                   <p className="mx-auto max-w-md text-xs text-slate-600">
                     Kunjungi Studio &amp; Toko Koin untuk membuka atau memasang Pet pendamping
-                    belajarmu, lalu rawat dan naikkan level evolusinya di sini!
+                    belajarmu, lalu rawat dan naikkan level evolusinya hingga Lv.5 Mythic Apex!
                   </p>
                   <button
                     type="button"
@@ -317,81 +355,259 @@ export function EngagementHubModal({
                   </button>
                 </div>
               ) : (
-                <div className="rounded-3xl border border-orange-200 bg-gradient-to-br from-orange-50 via-amber-50 to-white p-5 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <span
-                        className="inline-block rounded-lg px-2.5 py-0.5 text-[11px] font-extrabold text-white"
-                        style={{ backgroundColor: petMeta.badgeHex }}
-                      >
-                        {petEvo.label}
-                      </span>
-                      <h3 className="mt-1.5 font-display text-xl font-extrabold text-slate-900">
-                        {petMeta.name}
-                      </h3>
-                      <p className="text-xs font-semibold text-slate-600">
-                        {petMeta.effectLabel} · {petEvo.auraLabel}
-                      </p>
-                    </div>
-                    <div className="rounded-2xl border border-amber-200 bg-white px-4 py-2.5 text-right">
-                      <p className="text-[11px] font-bold text-slate-500">Total Pet XP</p>
-                      <p className="font-mono text-xl font-extrabold tabular-nums text-amber-700">
-                        {petCare.xp} XP
-                      </p>
+                <div className="space-y-4">
+                  <div className="rounded-3xl border border-orange-200 bg-gradient-to-br from-orange-50 via-amber-50 to-white p-4 sm:p-5 space-y-4">
+                    {/* Interactive 3D Showcase + Stats */}
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+                      <div className="md:col-span-5">
+                        {showWebGL ? (
+                          <RobloxAvatar3D
+                            config={avatarCfg}
+                            frame={student.equippedFrame}
+                            emote={(avatarCfg.equippedEmote as 'idle') || 'idle'}
+                            petLevel={petEvo.level}
+                            showStudioControls
+                            enableZoom
+                            showEmoteControls={false}
+                            heightClass="h-56 sm:h-64"
+                          />
+                        ) : (
+                          <div className="flex h-56 sm:h-64 items-center justify-center rounded-3xl border border-amber-200 bg-white">
+                            <RobloxAvatarSnapshot
+                              config={avatarCfg}
+                              frame={student.equippedFrame}
+                              size="lg"
+                              level={petEvo.level}
+                              alt={petMeta.name}
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="md:col-span-7 space-y-3">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className="inline-block rounded-lg px-2.5 py-0.5 text-[11px] font-extrabold text-white"
+                                style={{ backgroundColor: petMeta.badgeHex }}
+                              >
+                                {petEvo.label}
+                              </span>
+                              {isPetMaxXp && (
+                                <span className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-amber-500 to-rose-600 px-2 py-0.5 text-[10px] font-extrabold text-white">
+                                  <Crown className="h-3 w-3" /> MAX UPGRADE
+                                </span>
+                              )}
+                            </div>
+                            <h3 className="mt-1.5 font-display text-xl font-extrabold text-slate-900">
+                              {petMeta.name}
+                            </h3>
+                            <p className="text-xs font-semibold text-slate-700">
+                              {petEvo.auraLabel} · {petEvo.visualChangeSummary}
+                            </p>
+                          </div>
+
+                          <div className="rounded-2xl border border-amber-200 bg-white px-3.5 py-2 text-right shrink-0">
+                            <p className="text-[10px] font-bold uppercase text-slate-500">XP Pet</p>
+                            <p className="font-mono text-lg font-extrabold tabular-nums text-amber-700">
+                              {petCare.xp} <span className="text-xs text-slate-400">/ {PET_MAX_XP}</span>
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* XP Progress Toward Next Evolution */}
+                        <div className="rounded-2xl border border-amber-200/80 bg-white p-3 space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px] font-extrabold text-slate-700">
+                            <span>
+                              {petEvo.nextLevelXp !== null && nextEvoTier
+                                ? `Menuju Lv.${nextEvoTier.level} (${nextEvoTier.stageName})`
+                                : 'Evolusi Maksimal Lv.5 · Mythic Apex Tercapai!'}
+                            </span>
+                            <span className="font-mono text-amber-700 tabular-nums">
+                              {petEvo.nextLevelXp !== null
+                                ? `${petCare.xp} / ${petEvo.nextLevelXp} XP`
+                                : `${PET_MAX_XP} / ${PET_MAX_XP} XP`}
+                            </span>
+                          </div>
+                          <div className="h-2.5 overflow-hidden rounded-full bg-amber-100">
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 transition-all duration-500"
+                              style={{ width: `${petEvoProgressPct}%` }}
+                            />
+                          </div>
+                          <p className="text-[10px] font-semibold text-slate-500">
+                            {petEvo.nextLevelXp !== null
+                              ? `Butuh ${Math.max(0, petEvo.nextLevelXp - petCare.xp)} XP lagi untuk transformasi visual berikutnya!`
+                              : 'Semua mahkota Maharaja, Sayap Puncak & 6 Bintang Orbit sudah aktif di 3D!'}
+                          </p>
+                        </div>
+
+                        {/* Care Bars */}
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                            <div className="flex justify-between text-xs font-extrabold text-slate-700">
+                              <span>Kenyang</span>
+                              <span className="tabular-nums">{petCare.fullness}%</span>
+                            </div>
+                            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
+                              <div
+                                className="h-full rounded-full bg-emerald-500 transition-all"
+                                style={{ width: `${Math.min(100, petCare.fullness)}%` }}
+                              />
+                            </div>
+                          </div>
+                          <div className="rounded-2xl border border-slate-200 bg-white p-3">
+                            <div className="flex justify-between text-xs font-extrabold text-slate-700">
+                              <span>Keceriaan</span>
+                              <span className="tabular-nums">{petCare.happiness}%</span>
+                            </div>
+                            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
+                              <div
+                                className="h-full rounded-full bg-rose-500 transition-all"
+                                style={{ width: `${Math.min(100, petCare.happiness)}%` }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Action Buttons & Daily Limit Rule */}
+                        <div className="space-y-2 pt-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-600">
+                            <span>
+                              Jatah Camilan Hari Ini:{' '}
+                              <strong className="font-mono text-orange-700">
+                                {dailyFeedsUsed}/{PET_MAX_FEEDS_PER_DAY}
+                              </strong>
+                            </span>
+                            <span className="text-slate-500">
+                              Batas Maks: Lv.5 ({PET_MAX_XP} XP) · Reset 07.00 WIB
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={
+                                busy ||
+                                isPetMaxXp ||
+                                dailyFeedsRemaining <= 0 ||
+                                student.coins < PET_FEED_COST_COINS
+                              }
+                              onClick={() =>
+                                void callAction(
+                                  `/api/students/${encodeURIComponent(student.id)}/pet/feed`,
+                                  { petId: equippedPetId },
+                                  `${petMeta.shortLabel} makin bertenaga! +${PET_FEED_XP_GAIN} Pet XP tersimpan permanen.`,
+                                )
+                              }
+                              className="inline-flex flex-1 sm:flex-initial items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-orange-600 px-4 py-2.5 text-xs font-extrabold text-white shadow hover:bg-orange-700 disabled:opacity-50 min-h-[42px]"
+                            >
+                              <Heart className="h-4 w-4 fill-current" />
+                              <span>
+                                {isPetMaxXp
+                                  ? 'XP Pet Sudah Maksimal'
+                                  : dailyFeedsRemaining <= 0
+                                    ? `Batas Harian (${PET_MAX_FEEDS_PER_DAY}/${PET_MAX_FEEDS_PER_DAY})`
+                                    : `Beri Camilan (-${PET_FEED_COST_COINS} Koin · +${PET_FEED_XP_GAIN} XP)`}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={busy || hasPattedToday}
+                              onClick={() =>
+                                void callAction(
+                                  `/api/students/${encodeURIComponent(student.id)}/pet/pat`,
+                                  { petId: equippedPetId },
+                                  `${petMeta.shortLabel} senang dielus! +${PET_FREE_PAT_XP_GAIN} XP Gratis tersimpan.`,
+                                )
+                              }
+                              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl border-2 border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-extrabold text-emerald-800 hover:bg-emerald-100 disabled:opacity-55 min-h-[42px]"
+                            >
+                              <Sparkles className="h-3.5 w-3.5" />
+                              <span>
+                                {hasPattedToday
+                                  ? 'Sudah Dielus Hari Ini'
+                                  : `Elus Gratis (+${PET_FREE_PAT_XP_GAIN} XP)`}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                onOpenShop();
+                              }}
+                              className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-2xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 min-h-[42px]"
+                            >
+                              <ShoppingBag className="h-3.5 w-3.5 text-sky-600" />
+                              <span>Ganti Pet</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
                     </div>
                   </div>
 
-                  {/* Care Bars */}
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
-                      <div className="flex justify-between text-xs font-extrabold text-slate-700">
-                        <span>Kenyang</span>
-                        <span className="tabular-nums">{petCare.fullness}%</span>
-                      </div>
-                      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className="h-full rounded-full bg-emerald-500 transition-all"
-                          style={{ width: `${Math.min(100, petCare.fullness)}%` }}
-                        />
-                      </div>
-                    </div>
-                    <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
-                      <div className="flex justify-between text-xs font-extrabold text-slate-700">
-                        <span>Keceriaan</span>
-                        <span className="tabular-nums">{petCare.happiness}%</span>
-                      </div>
-                      <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-slate-100">
-                        <div
-                          className="h-full rounded-full bg-rose-500 transition-all"
-                          style={{ width: `${Math.min(100, petCare.happiness)}%` }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                    <p className="text-xs font-semibold text-slate-600">
-                      {petEvo.nextLevelXp
-                        ? `Butuh ${Math.max(0, petEvo.nextLevelXp - petCare.xp)} XP lagi menuju evolusi berikutnya!`
-                        : 'Pet telah mencapai Evolusi Puncak Lv.3 Legendaris!'}
-                    </p>
-                    <button
-                      type="button"
-                      disabled={busy || student.coins < PET_FEED_COST_COINS}
-                      onClick={() =>
-                        void callAction(
-                          `/api/students/${encodeURIComponent(student.id)}/pet/feed`,
-                          { petId: equippedPetId },
-                          `${petMeta.shortLabel} senang! +${PET_FEED_XP_GAIN} Pet XP & Poin Musim bertambah.`,
-                        )
-                      }
-                      className="inline-flex items-center gap-2 whitespace-nowrap rounded-2xl bg-orange-600 px-5 py-2.5 text-xs font-extrabold text-white shadow hover:bg-orange-700 disabled:opacity-50"
-                    >
-                      <Heart className="h-4 w-4 fill-current" />
-                      <span>
-                        Beri Camilan (-{PET_FEED_COST_COINS} Koin · +{PET_FEED_XP_GAIN} XP)
+                  {/* 5-Stage Evolution Roadmap */}
+                  <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="font-display text-sm font-extrabold text-slate-900">
+                        Tahapan Evolusi &amp; Perubahan Wujud 3D (Lv.1 – Lv.5 MAX)
+                      </h4>
+                      <span className="text-[11px] font-bold text-slate-500">
+                        Total {petCare.feedCount}x camilan diberikan
                       </span>
-                    </button>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                      {PET_EVOLUTION_TIERS.map((tier) => {
+                        const unlocked = petEvo.level >= tier.level;
+                        const current = petEvo.level === tier.level;
+                        return (
+                          <div
+                            key={tier.level}
+                            className={`rounded-xl border p-2.5 flex flex-col justify-between gap-1.5 ${
+                              current
+                                ? 'border-orange-400 bg-orange-50 ring-2 ring-orange-200'
+                                : unlocked
+                                  ? 'border-emerald-300 bg-emerald-50/70'
+                                  : 'border-slate-200 bg-slate-50 opacity-75'
+                            }`}
+                          >
+                            <div>
+                              <div className="flex items-center justify-between gap-1">
+                                <span
+                                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${tier.badgeColorClass}`}
+                                >
+                                  Lv.{tier.level}
+                                </span>
+                                <span className="font-mono text-[10px] font-bold text-slate-500">
+                                  {tier.minXp} XP
+                                </span>
+                              </div>
+                              <div className="mt-1 text-xs font-extrabold text-slate-900">
+                                {tier.stageName}
+                              </div>
+                              <p className="mt-0.5 text-[10px] leading-snug text-slate-600">
+                                {tier.visualChangeSummary}
+                              </p>
+                            </div>
+                            <span
+                              className={`text-[10px] font-extrabold ${
+                                current
+                                  ? 'text-orange-700'
+                                  : unlocked
+                                    ? 'text-emerald-700'
+                                    : 'text-slate-400'
+                              }`}
+                            >
+                              {current ? '● Wujud Aktif' : unlocked ? '✓ Terbuka' : 'Terkunci'}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               )}

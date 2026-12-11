@@ -50,6 +50,7 @@ interface RobloxAvatar3DProps {
   } | null;
   transparentStage?: boolean;
   hideSukmaBranding?: boolean;
+  petLevel?: 1 | 2 | 3 | 4 | 5;
 }
 
 const EMOTE_BUTTONS: { id: AvatarEmote; label: string }[] = [
@@ -79,9 +80,12 @@ export function RobloxAvatar3D({
   levelBadge = null,
   transparentStage = false,
   hideSukmaBranding = false,
+  petLevel = 1,
 }: RobloxAvatar3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const rigRef = useRef<RobloxRig | null>(null);
   const rimMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
 
@@ -277,6 +281,8 @@ export function RobloxAvatar3D({
       baseDist / zoomCurrentRef.current,
     );
     camera.lookAt(cameraCenterXCurrentRef.current, initialTargets.lookY, 0);
+    rendererRef.current = renderer;
+    cameraRef.current = camera;
 
     const handleContextLost = (e: Event) => {
       e.preventDefault();
@@ -397,10 +403,11 @@ export function RobloxAvatar3D({
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
-    startLoop();
+    const initialStartRaf = requestAnimationFrame(() => startLoop());
 
     return () => {
       disposed = true;
+      cancelAnimationFrame(initialStartRaf);
       stopLoop();
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
@@ -422,6 +429,8 @@ export function RobloxAvatar3D({
         container.removeChild(renderer.domElement);
       }
       onCanvasReady?.(null);
+      rendererRef.current = null;
+      cameraRef.current = null;
       sceneRef.current = null;
     };
   }, [preserveDrawingBuffer, transparentStage]);
@@ -477,14 +486,43 @@ export function RobloxAvatar3D({
       rankBadge,
       flightMode,
       hideSukmaBranding,
+      petLevel,
     });
     nextRig.root.rotation.y = yawRef.current;
     scene.add(nextRig.root);
     rigRef.current = nextRig;
+    animateRobloxRig(nextRig, emoteRef.current, 0.02, 0.016, 0, {
+      lookX: 0,
+      lookY: 0,
+      reactStrength: 0,
+    });
+    if (rendererRef.current && cameraRef.current) {
+      framingDistMulCurrentRef.current = framingDistMulTargetRef.current;
+      cameraCenterXCurrentRef.current = cameraCenterXTargetRef.current;
+      const dist =
+        (transparentStage
+          ? (aspectRef.current < 1.08 ? 5.35 / Math.max(0.76, aspectRef.current) : 5.05) *
+            Math.min(framingDistMulCurrentRef.current, 1.18)
+          : (aspectRef.current < 1 ? 8.05 / Math.max(0.76, aspectRef.current) : 7.85) *
+            framingDistMulCurrentRef.current) / Math.max(0.7, zoomCurrentRef.current);
+      baseDistanceRef.current = dist * Math.max(0.7, zoomCurrentRef.current);
+      cameraRef.current.position.x = cameraCenterXCurrentRef.current;
+      cameraRef.current.position.z = dist;
+      rendererRef.current.render(scene, cameraRef.current);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [configKey, orbitKey, frame, rankKey, flightMode, hideSukmaBranding, webglError]);
+  }, [configKey, orbitKey, frame, rankKey, flightMode, hideSukmaBranding, petLevel, webglError]);
 
   const frameStyle = FRAME_STYLES[frame] || FRAME_STYLES.frame_default;
+  const hasTopHud =
+    !transparentStage &&
+    Boolean(
+      label ||
+        levelBadge ||
+        (typeof rankBadge === 'number' && rankBadge > 0) ||
+        frame !== 'frame_default' ||
+        hasSukmaEmblem,
+    );
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!interactive) return;
@@ -809,7 +847,9 @@ export function RobloxAvatar3D({
         </div>
 
         {(showStudioControls || enableZoom) && !webglError && (
-          <div className="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-1 rounded-xl border border-white/75 bg-white/92 px-1.5 py-1 shadow-sm backdrop-blur-xs">
+          <div
+            className={`absolute ${hasTopHud ? 'top-11' : 'top-3'} left-3 z-10 flex flex-wrap items-center gap-1 rounded-xl border border-white/75 bg-white/92 px-1.5 py-1 shadow-sm backdrop-blur-xs`}
+          >
             <button
               type="button"
               onClick={() => applyZoom(zoomLevel - 0.14)}
@@ -862,7 +902,11 @@ export function RobloxAvatar3D({
         )}
 
         {tapPopMsg && (
-          <div className="pointer-events-none absolute top-11 left-1/2 -translate-x-1/2 z-10 rounded-2xl border-2 border-amber-300 bg-white px-3 py-1 font-display text-xs font-bold text-slate-900 shadow-md">
+          <div
+            className={`pointer-events-none absolute ${
+              hasTopHud && (showStudioControls || enableZoom) ? 'top-20' : 'top-11'
+            } left-1/2 -translate-x-1/2 z-10 rounded-2xl border-2 border-amber-300 bg-white px-3 py-1 font-display text-xs font-bold text-slate-900 shadow-md`}
+          >
             {tapPopMsg}
           </div>
         )}
@@ -889,6 +933,11 @@ export function RobloxAvatar3D({
                   <PawPrint className="h-3 w-3 shrink-0" style={{ color: activePetMeta.badgeHex }} />
                 )}
                 <span className="truncate max-w-[155px]">{activePetMeta.shortLabel}</span>
+                {petLevel > 1 && (
+                  <span className="rounded bg-amber-300/90 px-1 py-0.2 font-mono text-[10px] font-extrabold text-slate-950">
+                    Lv.{petLevel}
+                  </span>
+                )}
               </div>
             )}
           </div>

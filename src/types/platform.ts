@@ -386,11 +386,14 @@ export interface PortalImportPreviewResponse {
 
 export interface PetCareRecord {
   petId: string;
-  level: 1 | 2 | 3;
+  level: 1 | 2 | 3 | 4 | 5;
   xp: number;
   fullness: number; // 0..100
   happiness: number; // 0..100
   feedCount: number;
+  dailyFeedDate?: string; // 07:00 WIB cycle key
+  dailyFeedCount?: number; // feeds performed in dailyFeedDate (max PET_MAX_FEEDS_PER_DAY)
+  lastPatCycle?: string; // 07:00 WIB cycle key for free daily pat
   lastFedAt?: string;
 }
 

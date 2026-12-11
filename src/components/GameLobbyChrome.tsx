@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   Award,
   Bell,
@@ -17,6 +17,7 @@ import {
   Map as MapIcon,
   Moon,
   Plus,
+  RotateCcw,
   Settings,
   ShieldCheck,
   ShoppingBag,
@@ -25,10 +26,12 @@ import {
   Store,
   Sun,
   Swords,
+  Trash2,
   Trophy,
   User,
   X,
 } from 'lucide-react';
+import { getCheckinCycleKeyWib } from '../data/engagementCatalog';
 import { SUNDAY_EVENT_ID, formatCountdownWib, getSundayEventStatus } from '../data/sundayEvent';
 import { isSmpGrade } from '../data/subjects';
 import { getBrandIdentityForGrade, ACADEMIC_GRADES, getGradeById } from '../data/worldConfig';
@@ -124,6 +127,146 @@ export function ArenaHeroBanner({ gradeId }: ArenaHeroBannerProps) {
   );
 }
 
+interface NotifItemEntry {
+  id: string;
+  cardClassName: string;
+  onClick?: () => void;
+  content: ReactNode;
+}
+
+interface SwipeableNotifCardProps {
+  id: string;
+  cardClassName: string;
+  onClick?: () => void;
+  onDismiss: (id: string) => void;
+  children: ReactNode;
+}
+
+function SwipeableNotifCard({
+  id,
+  cardClassName,
+  onClick,
+  onDismiss,
+  children,
+}: SwipeableNotifCardProps) {
+  const [dragX, setDragX] = useState(0);
+  const [swipingOut, setSwipingOut] = useState(false);
+  const startPosRef = useRef<{ x: number; y: number } | null>(null);
+  const axisLockRef = useRef<'x' | 'y' | null>(null);
+  const didDragRef = useRef(false);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('[data-notif-dismiss="true"]')) return;
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    startPosRef.current = { x: e.clientX, y: e.clientY };
+    axisLockRef.current = null;
+    didDragRef.current = false;
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!startPosRef.current || swipingOut) return;
+    const dx = e.clientX - startPosRef.current.x;
+    const dy = e.clientY - startPosRef.current.y;
+
+    if (!axisLockRef.current) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dx) >= Math.abs(dy)) {
+        axisLockRef.current = 'x';
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore pointer capture issues in synthetic tests
+        }
+      } else {
+        axisLockRef.current = 'y';
+        return;
+      }
+    }
+
+    if (axisLockRef.current === 'x') {
+      if (Math.abs(dx) > 10) didDragRef.current = true;
+      setDragX(dx);
+    }
+  };
+
+  const finishDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!startPosRef.current || swipingOut) return;
+    startPosRef.current = null;
+    const wasHorizontal = axisLockRef.current === 'x';
+    axisLockRef.current = null;
+    try {
+      if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // ignore
+    }
+
+    if (wasHorizontal && Math.abs(dragX) >= 62) {
+      setSwipingOut(true);
+      setDragX(dragX >= 0 ? 320 : -320);
+      sfx.playTap();
+      window.setTimeout(() => onDismiss(id), 160);
+      return;
+    }
+
+    setDragX(0);
+    window.setTimeout(() => {
+      didDragRef.current = false;
+    }, 50);
+  };
+
+  const opacity = swipingOut ? 0 : Math.max(0.2, 1 - Math.abs(dragX) / 190);
+
+  return (
+    <div
+      data-notif-id={id}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={finishDrag}
+      onPointerCancel={finishDrag}
+      style={{
+        transform: `translateX(${dragX}px)`,
+        opacity,
+        touchAction: 'pan-y',
+        transition: startPosRef.current && !swipingOut ? 'none' : 'transform 160ms ease, opacity 160ms ease',
+      }}
+      className={`relative select-none rounded-xl border p-2.5 pr-8 text-xs ${cardClassName}`}
+    >
+      {onClick ? (
+        <button
+          type="button"
+          onClick={() => {
+            if (didDragRef.current) return;
+            onClick();
+          }}
+          className="w-full text-left focus:outline-none"
+        >
+          {children}
+        </button>
+      ) : (
+        <div className="w-full text-left">{children}</div>
+      )}
+
+      <button
+        type="button"
+        data-notif-dismiss="true"
+        aria-label="Hapus notifikasi ini"
+        title="Hapus notifikasi ini"
+        onClick={(e) => {
+          e.stopPropagation();
+          sfx.playTap();
+          onDismiss(id);
+        }}
+        className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-lg text-slate-500 hover:bg-black/10 hover:text-slate-900 transition"
+      >
+        <X className="h-3.5 w-3.5" />
+      </button>
+    </div>
+  );
+}
+
 interface GameTopHudProps {
   student: StudentProfile | null;
   activeGrade: AcademicGrade;
@@ -147,6 +290,9 @@ interface GameTopHudProps {
   streakDays?: number;
   hasCheckedInCurrentCycle?: boolean;
   highestRaidBossLevel?: number;
+  unclaimedRewardsCount?: number;
+  unclaimedRewardsCoins?: number;
+  onOpenUnclaimedRewards?: () => void;
   notificationPermission?: PhoneNotificationPermission;
   onRequestPhoneNotifications?: () => void;
   onOpenCreatePin?: () => void;
@@ -182,6 +328,9 @@ export function GameTopHud({
   streakDays = 0,
   hasCheckedInCurrentCycle = false,
   highestRaidBossLevel = 0,
+  unclaimedRewardsCount = 0,
+  unclaimedRewardsCoins = 0,
+  onOpenUnclaimedRewards,
   notificationPermission = 'default',
   onRequestPhoneNotifications,
   onOpenCreatePin,
@@ -199,18 +348,294 @@ export function GameTopHud({
   const isSmp = isSmpGrade(activeGrade.id);
   const brand = getBrandIdentityForGrade(activeGrade.id);
 
+  const cycleKey = getCheckinCycleKeyWib();
+  const notifStorageKey = `pintarverse_dismissed_notifs_v1_${student?.id || 'guest'}_${cycleKey}`;
+  const [dismissedNotifIds, setDismissedNotifIds] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = localStorage.getItem(notifStorageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = localStorage.getItem(notifStorageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      setDismissedNotifIds(
+        Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [],
+      );
+    } catch {
+      setDismissedNotifIds([]);
+    }
+  }, [notifStorageKey]);
+
+  const prevUnclaimedCountRef = useRef(unclaimedRewardsCount);
+  useEffect(() => {
+    if (unclaimedRewardsCount > prevUnclaimedCountRef.current) {
+      setDismissedNotifIds((prev) => {
+        if (!prev.includes('unclaimed-rewards')) return prev;
+        const next = prev.filter((id) => id !== 'unclaimed-rewards');
+        try {
+          localStorage.setItem(notifStorageKey, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+    }
+    prevUnclaimedCountRef.current = unclaimedRewardsCount;
+  }, [unclaimedRewardsCount, notifStorageKey]);
+
+  const updateDismissedNotifIds = (updater: (prev: string[]) => string[]) => {
+    setDismissedNotifIds((prev) => {
+      const next = updater(prev);
+      try {
+        localStorage.setItem(notifStorageKey, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+  };
+
+  const dismissSingleNotif = (id: string) => {
+    updateDismissedNotifIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+  };
+
   const claimableQuests = quests.filter((q) => q.completed && !q.claimed);
   const pendingDailyQuests = quests.filter((q) => !q.completed);
   const sundayStatus = getSundayEventStatus();
   const missingPinAlert = Boolean(student && !isDev && !student.hasRecoveryPin);
   const checkinDueAlert = Boolean(student && !hasCheckedInCurrentCycle);
   const nextRaidBossLevel = Math.max(1, highestRaidBossLevel + 1);
-  const notifCount =
-    (missingPinAlert ? 1 : 0) +
-    (checkinDueAlert ? 1 : 0) +
-    claimableQuests.length +
-    (!isSmp && sundayStatus.isActive ? 1 : 0) +
-    1; // Active 1v1 Mabar & Raid challenge update
+
+  const allNotifItems: NotifItemEntry[] = [];
+
+  if (unclaimedRewardsCount > 0) {
+    allNotifItems.push({
+      id: 'unclaimed-rewards',
+      cardClassName:
+        'border-2 border-amber-400 bg-gradient-to-r from-amber-50 via-yellow-50 to-orange-50 text-amber-950 hover:brightness-98',
+      onClick: () => {
+        sfx.playTap();
+        setOpenMenu(null);
+        onOpenUnclaimedRewards?.();
+      },
+      content: (
+        <>
+          <div className="flex items-center gap-1.5 font-extrabold text-amber-900">
+            <Gift className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+            <span>
+              {unclaimedRewardsCount} Hadiah Koin Belum Diklaim (+
+              {unclaimedRewardsCoins.toLocaleString('id-ID')} Koin)!
+            </span>
+          </div>
+          <div className="mt-0.5 text-amber-900/90">
+            Ketuk untuk langsung klaim semua hadiah Check-In, Season Pass &amp; Misi di Beranda!
+          </div>
+        </>
+      ),
+    });
+  }
+
+  if (missingPinAlert) {
+    allNotifItems.push({
+      id: 'missing-pin',
+      cardClassName: 'border-2 border-rose-300 bg-rose-50 text-rose-950 hover:bg-rose-100',
+      onClick: () => {
+        sfx.playTap();
+        setOpenMenu(null);
+        onOpenCreatePin?.();
+      },
+      content: (
+        <>
+          <div className="flex items-center gap-1.5 font-extrabold text-rose-800">
+            <KeyRound className="h-3.5 w-3.5 shrink-0" />
+            <span>Belum Buat PIN Login!</span>
+          </div>
+          <div className="mt-0.5 text-rose-800">
+            Buat PIN 4–6 digit sekarang agar akunmu aman &amp; mudah pindah HP.
+          </div>
+        </>
+      ),
+    });
+  }
+
+  if (student) {
+    allNotifItems.push({
+      id: 'daily-checkin',
+      cardClassName: checkinDueAlert
+        ? 'border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100'
+        : 'border-emerald-200 bg-emerald-50 text-emerald-950 hover:bg-emerald-100',
+      onClick: () => {
+        sfx.playTap();
+        setOpenMenu(null);
+        onOpenEngagement?.();
+      },
+      content: (
+        <>
+          <div className="flex items-center justify-between gap-1 font-bold">
+            <span className="inline-flex items-center gap-1.5">
+              <Flame className="h-3.5 w-3.5 text-rose-500 shrink-0" />
+              <span>
+                {checkinDueAlert
+                  ? 'Check-In Harian Tersedia!'
+                  : `Check-In Selesai (${streakDays} Hari)`}
+              </span>
+            </span>
+            <span className="text-[10px] font-extrabold uppercase opacity-80 shrink-0">
+              07:00 WIB
+            </span>
+          </div>
+          <div className="mt-0.5 opacity-90">
+            {checkinDueAlert
+              ? 'Ambil koin & streak hari ini sebelum reset jam 07.00 WIB besok.'
+              : 'Streak tercatat aman! Reset siklus berikutnya jam 07.00 WIB.'}
+          </div>
+        </>
+      ),
+    });
+  }
+
+  if (onOpenLiveRaid) {
+    allNotifItems.push({
+      id: 'coop-raid',
+      cardClassName: 'border-violet-200 bg-violet-50 text-violet-950 hover:bg-violet-100',
+      onClick: () => {
+        sfx.playTap();
+        setOpenMenu(null);
+        onOpenLiveRaid();
+      },
+      content: (
+        <>
+          <div className="flex items-center gap-1.5 font-bold text-violet-800">
+            <Swords className="h-3.5 w-3.5 shrink-0" />
+            <span>Co-Op Raid Boss Lv.{nextRaidBossLevel} Menanti!</span>
+          </div>
+          <div className="mt-0.5 text-violet-800">
+            Soal &amp; tantangan baru setiap sesi. Tumbangkan boss berurutan!
+          </div>
+        </>
+      ),
+    });
+  }
+
+  if (onOpenMabarDuel) {
+    allNotifItems.push({
+      id: 'mabar-duel',
+      cardClassName:
+        'border-fuchsia-200 bg-gradient-to-r from-fuchsia-50 to-sky-50 text-slate-900 hover:brightness-95',
+      onClick: () => {
+        sfx.playTap();
+        setOpenMenu(null);
+        onOpenMabarDuel();
+      },
+      content: (
+        <>
+          <div className="flex items-center gap-1.5 font-extrabold text-fuchsia-800">
+            <Gamepad2 className="h-3.5 w-3.5 shrink-0" />
+            <span>Ayo Mabar Duel 1v1 vs Teman!</span>
+          </div>
+          <div className="mt-0.5 text-slate-700">
+            Buat kode room atau lawan Bot Kiko untuk panen koin &amp; badge Duel!
+          </div>
+        </>
+      ),
+    });
+  }
+
+  if (claimableQuests.length > 0 || pendingDailyQuests.length > 0) {
+    allNotifItems.push({
+      id: 'quests',
+      cardClassName: 'border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100',
+      onClick: () => {
+        sfx.playTap();
+        setOpenMenu(null);
+        onOpenMissions?.();
+      },
+      content: (
+        <>
+          <div className="font-bold">
+            {claimableQuests.length > 0
+              ? `${claimableQuests.length} Misi Siap Diklaim!`
+              : `${pendingDailyQuests.length} Misi Harian Menunggu`}
+          </div>
+          <div className="mt-0.5 text-amber-800">
+            {claimableQuests.length > 0
+              ? 'Ketuk untuk klaim hadiah koin misimu sekarang.'
+              : 'Selesaikan misi harian untuk tambah koin & buka prestasi baru.'}
+          </div>
+        </>
+      ),
+    });
+  }
+
+  if (!isSmp) {
+    allNotifItems.push({
+      id: 'sunday-event',
+      cardClassName: 'border-indigo-200 bg-indigo-50 text-indigo-950 hover:bg-indigo-100',
+      onClick: () => {
+        setOpenMenu(null);
+        onOpenSundayEvent?.();
+      },
+      content: (
+        <>
+          <div className="font-bold">
+            {sundayStatus.isActive ? 'Event Minggu Aktif Sekarang!' : sundayStatus.countdownTitle}
+          </div>
+          <div className="mt-0.5 font-mono font-bold text-indigo-700 tabular-nums">
+            {formatCountdownWib(sundayStatus.secondsUntilChange)} · Cek /{SUNDAY_EVENT_ID}
+          </div>
+        </>
+      ),
+    });
+  }
+
+  if (parentConfig.encouragementNote && !isSmp) {
+    allNotifItems.push({
+      id: 'parent-note',
+      cardClassName: 'border-sky-200 bg-sky-50 text-sky-900',
+      content: (
+        <>
+          <div className="font-bold">Pesan {parentConfig.parentName}</div>
+          <div className="mt-0.5 italic">“{parentConfig.encouragementNote}”</div>
+        </>
+      ),
+    });
+  }
+
+  if (isSmp && claimableQuests.length === 0) {
+    allNotifItems.push({
+      id: 'smp-osn',
+      cardClassName: 'border-cyan-200 bg-cyan-50 text-cyan-900',
+      content: (
+        <>
+          <div className="font-bold">Misi OSN IPA SMP Aktif!</div>
+          <div className="mt-0.5">
+            Selesaikan Modul 1–4 secara berurutan + tonton Video Pembahasan 3D!
+          </div>
+        </>
+      ),
+    });
+  }
+
+  const visibleNotifItems = allNotifItems.filter((item) => !dismissedNotifIds.includes(item.id));
+  const notifCount = visibleNotifItems.length;
+
+  const clearAllNotifs = () => {
+    sfx.playTap();
+    updateDismissedNotifIds(() => allNotifItems.map((item) => item.id));
+  };
+
+  const restoreAllNotifs = () => {
+    sfx.playTap();
+    updateDismissedNotifIds(() => []);
+  };
 
   const avatarCfg = student
     ? resolveStudentAvatar3d(student)
@@ -592,19 +1017,40 @@ export function GameTopHud({
 
           {/* Notifications Popover */}
           {openMenu === 'notifications' && (
-            <div className="absolute right-0 top-14 z-50 w-80 max-w-[calc(100vw-24px)] max-h-[75dvh] overflow-y-auto rounded-2xl border-2 border-sky-200 bg-white p-3.5 text-slate-900 shadow-2xl space-y-2.5">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <span className="font-display text-sm font-bold text-slate-900">
-                  Notifikasi &amp; Update HP
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setOpenMenu(null)}
-                  aria-label="Tutup notifikasi"
-                  className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+            <div
+              role="dialog"
+              aria-label="Notifikasi & Update HP"
+              className="absolute right-0 top-14 z-50 w-80 max-w-[calc(100vw-24px)] max-h-[75dvh] overflow-y-auto overflow-x-hidden rounded-2xl border-2 border-sky-200 bg-white p-3.5 text-slate-900 shadow-2xl space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                <div>
+                  <span className="font-display text-sm font-bold text-slate-900 block leading-tight">
+                    Notifikasi &amp; Update HP
+                  </span>
+                  <span className="text-[10px] font-semibold text-slate-500">
+                    Geser / tekan × untuk hapus
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  {visibleNotifItems.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearAllNotifs}
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-2 py-1 text-[10px] font-extrabold text-rose-700 transition whitespace-nowrap"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      <span>Hapus Semua</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setOpenMenu(null)}
+                    aria-label="Tutup notifikasi"
+                    className="rounded-lg p-1 text-slate-500 hover:bg-slate-100"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
               {onRequestPhoneNotifications && notificationPermission !== 'unsupported' && (
@@ -639,156 +1085,41 @@ export function GameTopHud({
                 </div>
               )}
 
-              {/* Strict PIN Alert: ONLY shown when logged-in student has NOT created a PIN */}
-              {missingPinAlert && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sfx.playTap();
-                    setOpenMenu(null);
-                    onOpenCreatePin?.();
-                  }}
-                  className="w-full rounded-xl border-2 border-rose-300 bg-rose-50 p-2.5 text-left text-xs text-rose-950 hover:bg-rose-100 transition"
-                >
-                  <div className="flex items-center gap-1.5 font-extrabold text-rose-800">
-                    <KeyRound className="h-3.5 w-3.5 shrink-0" />
-                    <span>Belum Buat PIN Login!</span>
-                  </div>
-                  <div className="mt-0.5 text-rose-800">
-                    Buat PIN 4–6 digit sekarang agar akunmu aman &amp; mudah pindah HP.
-                  </div>
-                </button>
-              )}
-
-              {student && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sfx.playTap();
-                    setOpenMenu(null);
-                    onOpenEngagement?.();
-                  }}
-                  className={`w-full rounded-xl border p-2.5 text-left text-xs transition ${
-                    checkinDueAlert
-                      ? 'border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100'
-                      : 'border-emerald-200 bg-emerald-50 text-emerald-950 hover:bg-emerald-100'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1 font-bold">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Flame className="h-3.5 w-3.5 text-rose-500" />
-                      <span>
-                        {checkinDueAlert
-                          ? 'Check-In Harian Tersedia!'
-                          : `Check-In Selesai (${streakDays} Hari)`}
-                      </span>
-                    </span>
-                    <span className="text-[10px] font-extrabold uppercase opacity-80">
-                      07:00 WIB
-                    </span>
-                  </div>
-                  <div className="mt-0.5 opacity-90">
-                    {checkinDueAlert
-                      ? 'Ambil koin & streak hari ini sebelum reset jam 07.00 WIB besok.'
-                      : 'Streak tercatat aman! Reset siklus berikutnya jam 07.00 WIB.'}
-                  </div>
-                </button>
-              )}
-
-              {onOpenLiveRaid && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sfx.playTap();
-                    setOpenMenu(null);
-                    onOpenLiveRaid();
-                  }}
-                  className="w-full rounded-xl border border-violet-200 bg-violet-50 p-2.5 text-left text-xs text-violet-950 hover:bg-violet-100 transition"
-                >
-                  <div className="flex items-center gap-1.5 font-bold text-violet-800">
-                    <Swords className="h-3.5 w-3.5" />
-                    <span>Co-Op Raid Boss Lv.{nextRaidBossLevel} Menanti!</span>
-                  </div>
-                  <div className="mt-0.5 text-violet-800">
-                    Soal &amp; tantangan baru setiap sesi. Tumbangkan boss berurutan!
-                  </div>
-                </button>
-              )}
-
-              {onOpenMabarDuel && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sfx.playTap();
-                    setOpenMenu(null);
-                    onOpenMabarDuel();
-                  }}
-                  className="w-full rounded-xl border border-fuchsia-200 bg-gradient-to-r from-fuchsia-50 to-sky-50 p-2.5 text-left text-xs text-slate-900 hover:brightness-95 transition"
-                >
-                  <div className="flex items-center gap-1.5 font-extrabold text-fuchsia-800">
-                    <Gamepad2 className="h-3.5 w-3.5" />
-                    <span>Ayo Mabar Duel 1v1 vs Teman!</span>
-                  </div>
-                  <div className="mt-0.5 text-slate-700">
-                    Buat kode room atau lawan Bot Kiko untuk panen koin &amp; badge Duel!
-                  </div>
-                </button>
-              )}
-
-              {(claimableQuests.length > 0 || pendingDailyQuests.length > 0) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sfx.playTap();
-                    setOpenMenu(null);
-                    onOpenMissions?.();
-                  }}
-                  className="w-full rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-left text-xs text-amber-950 hover:bg-amber-100 transition"
-                >
-                  <div className="font-bold">
-                    {claimableQuests.length > 0
-                      ? `${claimableQuests.length} Misi Siap Diklaim!`
-                      : `${pendingDailyQuests.length} Misi Harian Menunggu`}
-                  </div>
-                  <div className="mt-0.5 text-amber-800">
-                    {claimableQuests.length > 0
-                      ? 'Ketuk untuk klaim hadiah koin misimu sekarang.'
-                      : 'Selesaikan misi harian untuk tambah koin & buka prestasi baru.'}
-                  </div>
-                </button>
-              )}
-
-              {!isSmp && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpenMenu(null);
-                    onOpenSundayEvent?.();
-                  }}
-                  className="w-full rounded-xl border border-indigo-200 bg-indigo-50 p-2.5 text-left text-xs text-indigo-950 hover:bg-indigo-100 transition"
-                >
-                  <div className="font-bold">
-                    {sundayStatus.isActive ? 'Event Minggu Aktif Sekarang!' : sundayStatus.countdownTitle}
-                  </div>
-                  <div className="mt-0.5 font-mono font-bold text-indigo-700 tabular-nums">
-                    {formatCountdownWib(sundayStatus.secondsUntilChange)} · Cek /{SUNDAY_EVENT_ID}
-                  </div>
-                </button>
-              )}
-
-              {parentConfig.encouragementNote && !isSmp && (
-                <div className="rounded-xl border border-sky-200 bg-sky-50 p-2.5 text-xs text-sky-900">
-                  <div className="font-bold">Pesan {parentConfig.parentName}</div>
-                  <div className="mt-0.5 italic">“{parentConfig.encouragementNote}”</div>
+              {visibleNotifItems.length > 0 ? (
+                <div className="space-y-2">
+                  {visibleNotifItems.map((item) => (
+                    <SwipeableNotifCard
+                      key={item.id}
+                      id={item.id}
+                      cardClassName={item.cardClassName}
+                      onClick={item.onClick}
+                      onDismiss={dismissSingleNotif}
+                    >
+                      {item.content}
+                    </SwipeableNotifCard>
+                  ))}
                 </div>
-              )}
-
-              {isSmp && claimableQuests.length === 0 && (
-                <div className="rounded-xl border border-cyan-200 bg-cyan-50 p-2.5 text-xs text-cyan-900">
-                  <div className="font-bold">Misi OSN IPA SMP Aktif!</div>
-                  <div className="mt-0.5">
-                    Selesaikan Modul 1–4 secara berurutan + tonton Video Pembahasan 3D!
+              ) : (
+                <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-3 py-5 text-center space-y-2.5">
+                  <Bell className="mx-auto h-7 w-7 text-slate-400" />
+                  <div>
+                    <p className="font-display text-xs font-extrabold text-slate-800">
+                      Semua notifikasi sudah dibersihkan
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      Kamu bisa menampilkan ulang pemberitahuan aktif kapan saja.
+                    </p>
                   </div>
+                  {allNotifItems.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={restoreAllNotifs}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-3 py-1.5 text-[11px] font-extrabold text-white transition"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>Tampilkan Ulang</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>

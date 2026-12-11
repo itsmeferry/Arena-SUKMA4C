@@ -76,6 +76,8 @@ export interface RobloxRig {
   petFloatBaseY?: number;
   dragonFlames?: DragonFlameParticle[];
   waterWaves?: WaterWaveParticle[];
+  petEvolutionRings?: THREE.Object3D[];
+  petOrbitGems?: THREE.Object3D[];
   badgeOrbitItems?: BadgeOrbitItem[];
 }
 
@@ -92,6 +94,7 @@ export interface BuildRobloxCharacterOptions {
   rankBadge?: number | null;
   flightMode?: 'viewport' | 'podium';
   hideSukmaBranding?: boolean;
+  petLevel?: 1 | 2 | 3 | 4 | 5;
 }
 
 const SKIN_HEX_MAP: Record<string, string> = {
@@ -2593,6 +2596,180 @@ function createCompositePetRig(petId: string, isSnapshot = false): {
   return { petOrbitPivot, petBody, petFloatBaseY: camelBaseY };
 }
 
+function applyPetEvolutionVisuals(
+  petBody: THREE.Group,
+  level: 1 | 2 | 3 | 4 | 5,
+): { rings: THREE.Object3D[]; orbitGems: THREE.Object3D[] } {
+  const rings: THREE.Object3D[] = [];
+  const orbitGems: THREE.Object3D[] = [];
+  if (level <= 1) return { rings, orbitGems };
+
+  // Measure core bounding box without particle groups (flames/water ripples) so accessories align tightly
+  const coreBox = new THREE.Box3();
+  petBody.updateMatrixWorld(true);
+  petBody.traverse((child) => {
+    if (child === petBody) return;
+    if ((child as THREE.Mesh).isMesh) {
+      const mesh = child as THREE.Mesh;
+      const geoType = mesh.geometry?.type || '';
+      if (geoType === 'TorusGeometry' || geoType === 'OctahedronGeometry') {
+        return;
+      }
+      coreBox.expandByObject(mesh);
+    }
+  });
+  const size = new THREE.Vector3(0.45, 0.45, 0.45);
+  const center = new THREE.Vector3(0, 0.1, 0);
+  if (!coreBox.isEmpty()) {
+    coreBox.getSize(size);
+    coreBox.getCenter(center);
+    petBody.worldToLocal(center);
+  }
+  const topY = center.y + size.y * 0.46;
+  const maxSpan = Math.max(size.x, size.y, size.z, 0.42);
+
+  // Significant progressive body scale growth per level (Lv.2: +8.5%, Lv.3: +17%, Lv.4: +25.5%, Lv.5: +34%)
+  const currentScale = petBody.scale.x || 1;
+  petBody.scale.setScalar(currentScale * (1 + (level - 1) * 0.085));
+
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: '#FACC15',
+    emissive: '#D97706',
+    emissiveIntensity: level >= 4 ? 0.42 : 0.24,
+    roughness: 0.18,
+    metalness: 0.72,
+  });
+
+  const gemColor =
+    level >= 5 ? '#F43F5E' : level >= 4 ? '#A855F7' : level >= 3 ? '#10B981' : '#38BDF8';
+  const gemMat = new THREE.MeshStandardMaterial({
+    color: gemColor,
+    emissive: gemColor,
+    emissiveIntensity: level >= 4 ? 1.15 : 0.85,
+    roughness: 0.08,
+    metalness: 0.35,
+  });
+
+  // Lv.2+: Golden Champion Chest Collar & Glowing Core Gem
+  const collar = new THREE.Mesh(
+    new THREE.TorusGeometry(Math.max(0.11, size.x * 0.32), 0.022, 8, 24),
+    goldMat,
+  );
+  collar.rotation.x = Math.PI / 2 - 0.35;
+  collar.position.set(center.x, center.y + size.y * 0.06, center.z + size.z * 0.22);
+  const chestGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.052, 0), gemMat);
+  chestGem.position.set(center.x, center.y + size.y * 0.02, center.z + size.z * 0.34);
+  petBody.add(collar, chestGem);
+
+  // Lv.3+: Swept Crystal Energy Wings + Rotating Golden Aura Ring
+  if (level >= 3) {
+    const wingSpan = level >= 5 ? 0.56 : level >= 4 ? 0.48 : 0.4;
+    const wingMat = new THREE.MeshStandardMaterial({
+      color: level >= 5 ? '#FDE047' : level >= 4 ? '#C084FC' : '#38BDF8',
+      emissive: level >= 5 ? '#F97316' : level >= 4 ? '#9333EA' : '#0284C7',
+      emissiveIntensity: level >= 5 ? 0.95 : 0.7,
+      roughness: 0.15,
+      metalness: 0.45,
+      transparent: true,
+      opacity: 0.9,
+      side: THREE.DoubleSide,
+    });
+    for (const side of [-1, 1]) {
+      const wingBlade = new THREE.Mesh(
+        new RoundedBoxGeometry(wingSpan, 0.026, level >= 5 ? 0.2 : 0.15, 2, 0.01),
+        wingMat,
+      );
+      wingBlade.position.set(
+        center.x + side * (size.x * 0.36 + wingSpan * 0.45),
+        center.y + size.y * 0.16,
+        center.z - size.z * 0.05,
+      );
+      wingBlade.rotation.z = side * 0.36;
+      wingBlade.rotation.y = side * -0.28;
+      petBody.add(wingBlade);
+
+      if (level >= 5) {
+        const upperBlade = new THREE.Mesh(
+          new RoundedBoxGeometry(wingSpan * 0.72, 0.022, 0.12, 2, 0.01),
+          goldMat,
+        );
+        upperBlade.position.set(
+          center.x + side * (size.x * 0.34 + wingSpan * 0.36),
+          center.y + size.y * 0.3,
+          center.z - size.z * 0.08,
+        );
+        upperBlade.rotation.z = side * 0.58;
+        upperBlade.rotation.y = side * -0.24;
+        petBody.add(upperBlade);
+      }
+    }
+
+    const auraRing = new THREE.Mesh(
+      new THREE.TorusGeometry(maxSpan * 0.72, 0.024, 10, 36),
+      goldMat,
+    );
+    auraRing.rotation.x = Math.PI / 2 - 0.14;
+    auraRing.position.set(center.x, center.y - size.y * 0.08, center.z);
+    petBody.add(auraRing);
+    rings.push(auraRing);
+  }
+
+  // Lv.4+: Royal Crown + 4 Orbiting Star Gems (Lv.5: Maharaja 5-Spiked Crown + Dual Orthogonal Halo + 6 Gems)
+  if (level >= 4) {
+    const crownGroup = new THREE.Group();
+    crownGroup.position.set(center.x, topY + 0.05, center.z + size.z * 0.08);
+    const crownBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.088, 0.078, 0.048, 12),
+      goldMat,
+    );
+    crownGroup.add(crownBand);
+    const spikeCount = level >= 5 ? 5 : 3;
+    for (let s = 0; s < spikeCount; s++) {
+      const ang = (s / spikeCount) * Math.PI * 2;
+      const spike = new THREE.Mesh(
+        new THREE.ConeGeometry(0.024, level >= 5 ? 0.095 : 0.07, 5),
+        goldMat,
+      );
+      spike.position.set(Math.cos(ang) * 0.07, 0.055, Math.sin(ang) * 0.07);
+      crownGroup.add(spike);
+    }
+    const crownJewel = new THREE.Mesh(new THREE.OctahedronGeometry(0.036, 0), gemMat);
+    crownJewel.position.set(0, 0.052, 0);
+    crownGroup.add(crownJewel);
+
+    if (level >= 5) {
+      const angelHalo = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.018, 8, 28), gemMat);
+      angelHalo.rotation.x = Math.PI / 2;
+      angelHalo.position.set(0, 0.14, 0);
+      crownGroup.add(angelHalo);
+      rings.push(angelHalo);
+
+      const mythicHalo = new THREE.Mesh(new THREE.TorusGeometry(maxSpan * 0.85, 0.022, 10, 36), gemMat);
+      mythicHalo.rotation.x = 0.55;
+      mythicHalo.rotation.y = 0.45;
+      mythicHalo.position.set(center.x, center.y + size.y * 0.05, center.z);
+      petBody.add(mythicHalo);
+      rings.push(mythicHalo);
+    }
+    petBody.add(crownGroup);
+
+    const gemCount = level >= 5 ? 6 : 4;
+    const orbitRadius = maxSpan * (level >= 5 ? 0.82 : 0.72);
+    for (let g = 0; g < gemCount; g++) {
+      const starGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), g % 2 === 0 ? goldMat : gemMat);
+      const ang = (g / gemCount) * Math.PI * 2;
+      starGem.userData.baseAngle = ang;
+      starGem.userData.orbitRadius = orbitRadius;
+      starGem.userData.baseY = center.y + ((g % 2) * 0.12 - 0.04);
+      starGem.position.set(Math.cos(ang) * orbitRadius, starGem.userData.baseY, Math.sin(ang) * orbitRadius);
+      petBody.add(starGem);
+      orbitGems.push(starGem);
+    }
+  }
+
+  return { rings, orbitGems };
+}
+
 export function buildRobloxCharacter(
   config: Avatar3DConfig,
   options?: BuildRobloxCharacterOptions,
@@ -4108,7 +4285,15 @@ export function buildRobloxCharacter(
   const petParts = config.pet && config.pet !== 'pet_none'
     ? createCompositePetRig(config.pet, Boolean(options?.isSnapshot))
     : null;
+  let petEvolutionRings: THREE.Object3D[] | undefined;
+  let petOrbitGems: THREE.Object3D[] | undefined;
   if (petParts) {
+    const petLvl = Math.max(1, Math.min(5, Number(options?.petLevel) || 1)) as 1 | 2 | 3 | 4 | 5;
+    if (petLvl >= 2) {
+      const evoFx = applyPetEvolutionVisuals(petParts.petBody, petLvl);
+      petEvolutionRings = evoFx.rings;
+      petOrbitGems = evoFx.orbitGems;
+    }
     root.add(petParts.petOrbitPivot);
   }
 
@@ -4228,6 +4413,8 @@ export function buildRobloxCharacter(
     petFloatBaseY: petParts?.petFloatBaseY,
     dragonFlames: petParts?.dragonFlames,
     waterWaves: petParts?.waterWaves,
+    petEvolutionRings,
+    petOrbitGems,
     badgeOrbitItems,
   };
 }
@@ -4619,6 +4806,29 @@ export function animateRobloxRig(
         w.mesh.rotation.y = t * 3 + w.phase;
       }
     }
+  }
+
+  if (rig.petEvolutionRings) {
+    rig.petEvolutionRings.forEach((ring, idx) => {
+      ring.rotation.z = (idx % 2 === 0 ? 1 : -1) * t * (1.2 + idx * 0.5);
+      const pulse = 1 + Math.sin(t * 3.1 + idx) * 0.04;
+      ring.scale.set(pulse, pulse, 1);
+    });
+  }
+
+  if (rig.petOrbitGems) {
+    rig.petOrbitGems.forEach((gem, idx) => {
+      const baseAngle = Number(gem.userData.baseAngle || 0);
+      const radius = Number(gem.userData.orbitRadius || 0.48);
+      const baseY = Number(gem.userData.baseY || 0.14);
+      const ang = baseAngle + t * 2.1;
+      gem.position.set(
+        Math.cos(ang) * radius,
+        baseY + Math.sin(t * 3.2 + idx * 1.1) * 0.06,
+        Math.sin(ang) * radius,
+      );
+      gem.rotation.y = t * 3.4 + idx;
+    });
   }
 
   // Keep overhead rank badge hovering neatly above head & facing camera

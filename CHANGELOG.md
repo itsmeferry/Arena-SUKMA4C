@@ -4,6 +4,23 @@ Seluruh catatan pembaruan, perbaikan bug, dan penambahan fitur pada aplikasi **P
 
 ---
 
+## [v.1.2.1-PintarVerse] — 2026-12-11
+
+### Added & Fixed
+- **Notifikasi Swipe-to-Dismiss 1-per-1 & Hapus Semua (`GameLobbyChrome.tsx`, `LiveActivityTicker.tsx`)**:
+  - Menambahkan gestur geser kanan/kiri (*horizontal swipe* `>= 62px`) dan tombol `×` untuk menghapus notifikasi satu per satu, tombol **`Hapus Semua`**, tombol **`Tampilkan Ulang`**, serta persistensi status notifikasi terhapus per siswa dan siklus `07.00 WIB`.
+  - Menambahkan kartu notifikasi prioritas **Hadiah Koin Belum Diklaim** serta memindahkan floating toast `LiveActivityTicker` ke kanan bawah agar tidak menutupi popover notifikasi.
+- **Perbaikan Bug Reset-ke-0 & Sistem Evolusi 5 Tingkat Nyata Rawat 3D PET (`engagementCatalog.ts`, `server/engagement.ts`, `server.ts`, `robloxAvatarBuilder.ts`, `EngagementHubModal.tsx`, `RobloxAvatar3D.tsx`, `StudentArena.tsx`, `GameLobbyStage.tsx`, `StudentPersonalProfile.tsx`, `CoinShopModal.tsx`)**:
+  - Memperbaiki sinkronisasi server & *defensive merge* klien `petCareByPetId` agar level dan XP PET tetap persisten setelah halaman di-refresh.
+  - Menerapkan **5 Tahap Evolusi Visual 3D Signifikan**: `Lv.1 Tunas Sahabat` → `Lv.2 Bangkit Berkalung` → `Lv.3 Penjaga Bersayap` → `Lv.4 Penjaga Kerajaan` → `Lv.5 Mythic Apex MAX` (pertumbuhan ukuran hingga +34%, kalung & permata dada, sayap kristal & cincin aura emas, mahkota Maharaja 5 paku, halo ganda, dan 6 permata orbit).
+  - Menetapkan batas maksimal upgrade (`700 XP`), batas makan harian (`10/10` reset pukul `07.00 WIB`), aksi **`Elus Gratis (+15 XP)`**, serta merapikan kontrol Zoom/360° `RobloxAvatar3D` agar tidak bertabrakan dengan badge bingkai.
+- **Hub Klaim Hadiah Koin Jelas di Beranda (`StudentArena.tsx`, `GameLobbyChrome.tsx`)**:
+  - Menghadirkan kartu **`Hadiah Koin & Bonus Siap Diklaim!`** (`#home-unclaimed-rewards`) langsung di Beranda untuk Check-In Harian, Tier Season Pass yang sudah terbuka, dan Misi Harian selesai dengan tombol **`Klaim`** per item, **`Klaim Semua`**, lencana angka pada tab **`Hadiah`**, serta notifikasi push HP (`pintarverse-unclaimed-rewards`).
+- **Verifikasi Lintas 6 Platform & Pembaruan Galeri README (`docs/screenshots/`, `README.md`)**:
+  - Memverifikasi *layout* `0px horizontal overflow` dan memperbarui tangkapan layar pada **Laptop/PC (`1440×900`)**, **iPad Landscape (`1024×768`)**, **iPad Portrait (`768×1024`)**, **Foldable Unfolded (`840×674`)**, **Foldable Cover (`344×882`)**, dan **HP Mobile (`390×844`)** beserta layar fitur Notifikasi Swipe dan Rawat 3D PET Lv.5.
+
+---
+
 ## [v.1.2.0-PintarVerse] — 2026-12-10
 
 ### Added & Changed

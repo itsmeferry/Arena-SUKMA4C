@@ -203,6 +203,11 @@ export function StudentPersonalProfile({
   const activeBgTheme =
     BACKGROUND_THEMES[avatar3d.background || 'bg_sky_arena'] || BACKGROUND_THEMES.bg_sky_arena;
   const activePetMeta = avatar3d.pet && avatar3d.pet !== 'pet_none' ? PET_META[avatar3d.pet] : undefined;
+  const activePetCare =
+    avatar3d.pet && avatar3d.pet !== 'pet_none'
+      ? engagement?.petCareByPetId?.[avatar3d.pet]
+      : undefined;
+  const activePetStage = activePetMeta ? getPetEvolutionStage(activePetCare?.xp || 0) : null;
   const activeViralEmoteMeta =
     emote && emote.startsWith('emote_') ? EMOTE_META[emote] : undefined;
   const hasSukmaEmblem = hasEquippedSukmaItem(avatar3d, student.equippedFrame);
@@ -291,6 +296,7 @@ export function StudentPersonalProfile({
               onEmoteChange={handleSelectEmote}
               unlockedEmotes={unlockedEmotes}
               hideSukmaBranding={isSmp}
+              petLevel={activePetStage?.level || 1}
               rankBadge={currentRankEntry?.rank ?? null}
               levelBadge={{
                 level: levelInfo.level,
@@ -347,7 +353,10 @@ export function StudentPersonalProfile({
                     ) : (
                       <PawPrint className="h-3 w-3" />
                     )}
-                    <span>{activePetMeta.name}</span>
+                    <span>
+                      {activePetMeta.name}
+                      {activePetStage ? ` · Lv.${activePetStage.level}` : ''}
+                    </span>
                   </span>
                 </>
               )}

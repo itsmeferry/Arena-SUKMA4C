@@ -4,6 +4,16 @@ Seluruh catatan pembaruan, perbaikan bug, dan penambahan fitur pada aplikasi **P
 
 ---
 
+## [v.1.2.1-PintarVerse] — 2026-12-11
+
+### Added & Fixed
+- **Notifikasi Swipe 1-per-1 & Hapus Semua (`GameLobbyChrome.tsx`, `LiveActivityTicker.tsx`)**: Gestur geser kiri/kanan (`>= 62px`), tombol `×`, **Hapus Semua**, **Tampilkan Ulang**, persistensi per siswa & siklus `07.00 WIB`, kartu prioritas hadiah koin belum diklaim, dan penempatan ulang toast `LiveActivityTicker` ke kanan bawah.
+- **Rawat 3D PET Evolusi 5 Tingkat & Persistensi Anti-Reset (`engagementCatalog.ts`, `server/engagement.ts`, `robloxAvatarBuilder.ts`, `EngagementHubModal.tsx`, `RobloxAvatar3D.tsx`)**: Perbaikan bug reset-ke-0 pasca-refresh, 5 tahap transformasi visual 3D (`Lv.1 Tunas` → `Lv.5 Mythic Apex MAX`), batas maks `700 XP` & `10/10` camilan per hari, aksi `Elus Gratis (+15 XP)`, serta perenderan rig 3D pada frame pertama tanpa tabrakan HUD Zoom/Bingkai.
+- **Hub Klaim Hadiah Koin di Beranda (`StudentArena.tsx`)**: Panel `#home-unclaimed-rewards` dengan tombol `Klaim` & `Klaim Semua`, badge jumlah di dock `Hadiah`, serta push notif HP bagi hadiah yang belum diklaim.
+- **Verifikasi 6 Platform & Dokumentasi (`README.md`, `docs/screenshots/`)**: Screenshot `0px horizontal overflow` lintas Laptop, iPad Landscape/Portrait, Foldable Unfolded/Cover, HP Mobile, Notifikasi Swipe, dan Evolusi 3D PET Lv.5.
+
+---
+
 ## [v.1.2.0-PintarVerse] — 2026-12-10
 
 ### Added & Fixed

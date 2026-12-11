@@ -75,6 +75,7 @@ interface GameLobbyStageProps {
   earnedMedalCount: number;
   totalMedalCount: number;
   showSingleWebGL: boolean;
+  petLevel?: 1 | 2 | 3 | 4 | 5;
   onEmoteChange: (next: AvatarEmote) => void;
   onOpenWorld3D: () => void;
   onStartSubject: (id: SubjectId) => void;
@@ -111,6 +112,7 @@ export function GameLobbyStage({
   earnedMedalCount,
   totalMedalCount,
   showSingleWebGL,
+  petLevel = 1,
   onEmoteChange,
   onOpenWorld3D,
   onStartSubject,
@@ -284,6 +286,7 @@ export function GameLobbyStage({
                   unlockedEmotes={unlockedEmotes}
                   rankBadge={currentRankEntry?.rank ?? null}
                   hideSukmaBranding={isSmp}
+                  petLevel={petLevel}
                   transparentStage
                   showEmoteControls={false}
                   heightClass="h-52 sm:h-56"
@@ -486,6 +489,7 @@ export function GameLobbyStage({
                     unlockedEmotes={unlockedEmotes}
                     rankBadge={currentRankEntry?.rank ?? null}
                     hideSukmaBranding={isSmp}
+                    petLevel={petLevel}
                     transparentStage
                     showEmoteControls={false}
                     heightClass="h-56 lg:h-64"

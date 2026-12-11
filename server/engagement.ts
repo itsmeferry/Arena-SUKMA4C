@@ -7,6 +7,9 @@ import {
   DYNAMIC_TITLES,
   PET_FEED_COST_COINS,
   PET_FEED_XP_GAIN,
+  PET_FREE_PAT_XP_GAIN,
+  PET_MAX_FEEDS_PER_DAY,
+  PET_MAX_XP,
   PET_SEASON_POINTS_PER_FEED,
   SEASON_PASS_TIERS,
   getCheckinCycleKeyWib,
@@ -100,6 +103,29 @@ function normalizeStudentEngagement(raw: StudentEngagementState): StudentEngagem
   if (!state.equippedTitle) state.equippedTitle = 'title_starter';
   if (!state.petCareByPetId || typeof state.petCareByPetId !== 'object') {
     state.petCareByPetId = {};
+  } else {
+    const normalizedPets: Record<string, PetCareRecord> = {};
+    for (const [pid, rec] of Object.entries(state.petCareByPetId)) {
+      if (!rec || typeof rec !== 'object') continue;
+      const safeXp = Math.max(0, Math.min(PET_MAX_XP, Number(rec.xp) || 0));
+      const stage = getPetEvolutionStage(safeXp);
+      normalizedPets[pid] = {
+        ...rec,
+        petId: rec.petId || pid,
+        xp: safeXp,
+        level: stage.level,
+        fullness: Math.max(0, Math.min(100, Number(rec.fullness) || 60)),
+        happiness: Math.max(0, Math.min(100, Number(rec.happiness) || 65)),
+        feedCount: Math.max(0, Number(rec.feedCount) || 0),
+        dailyFeedDate: typeof rec.dailyFeedDate === 'string' ? rec.dailyFeedDate : undefined,
+        dailyFeedCount:
+          typeof rec.dailyFeedCount === 'number' && Number.isFinite(rec.dailyFeedCount)
+            ? Math.max(0, rec.dailyFeedCount)
+            : undefined,
+        lastPatCycle: typeof rec.lastPatCycle === 'string' ? rec.lastPatCycle : undefined,
+      };
+    }
+    state.petCareByPetId = normalizedPets;
   }
   if (!state.miniGameBestScores || typeof state.miniGameBestScores !== 'object') {
     state.miniGameBestScores = {};
@@ -160,6 +186,97 @@ export function mergeStudentEngagementFromBackup(
       backupLast! > serverLast ||
       (backupLast === serverLast && (Number(backup.streakDays) || 0) > current.streakDays));
 
+  // Merge petCareByPetId keeping the highest XP & feedCount per pet so refresh never resets Pet progress to 0
+  const mergedPetCare: Record<string, PetCareRecord> = { ...current.petCareByPetId };
+  let petCareChanged = false;
+  const cycleNow = getCheckinCycleKeyWib();
+  if (backup.petCareByPetId && typeof backup.petCareByPetId === 'object') {
+    for (const [petId, rawRec] of Object.entries(backup.petCareByPetId)) {
+      if (!rawRec || typeof rawRec !== 'object') continue;
+      const backupXp = Math.max(0, Math.min(PET_MAX_XP, Number(rawRec.xp) || 0));
+      const backupFeeds = Math.max(0, Number(rawRec.feedCount) || 0);
+      const existingRec = mergedPetCare[petId];
+      if (!existingRec) {
+        const st = getPetEvolutionStage(backupXp);
+        mergedPetCare[petId] = {
+          petId,
+          xp: backupXp,
+          level: st.level,
+          fullness: Math.max(0, Math.min(100, Number(rawRec.fullness) || 60)),
+          happiness: Math.max(0, Math.min(100, Number(rawRec.happiness) || 65)),
+          feedCount: backupFeeds,
+          dailyFeedDate: typeof rawRec.dailyFeedDate === 'string' ? rawRec.dailyFeedDate : undefined,
+          dailyFeedCount:
+            typeof rawRec.dailyFeedCount === 'number' ? Math.max(0, rawRec.dailyFeedCount) : undefined,
+          lastPatCycle: typeof rawRec.lastPatCycle === 'string' ? rawRec.lastPatCycle : undefined,
+          lastFedAt: typeof rawRec.lastFedAt === 'string' ? rawRec.lastFedAt : undefined,
+        };
+        petCareChanged = true;
+      } else {
+        const bestXp = Math.max(existingRec.xp || 0, backupXp);
+        const bestFeeds = Math.max(existingRec.feedCount || 0, backupFeeds);
+        const st = getPetEvolutionStage(bestXp);
+        const sameCycleBackupDaily =
+          rawRec.dailyFeedDate === cycleNow ? Math.max(0, Number(rawRec.dailyFeedCount) || 0) : 0;
+        const sameCycleCurrentDaily =
+          existingRec.dailyFeedDate === cycleNow ? existingRec.dailyFeedCount || 0 : 0;
+        const nextDailyDate =
+          sameCycleBackupDaily > 0 || sameCycleCurrentDaily > 0
+            ? cycleNow
+            : existingRec.dailyFeedDate || rawRec.dailyFeedDate;
+        const nextDailyCount =
+          sameCycleBackupDaily > 0 || sameCycleCurrentDaily > 0
+            ? Math.max(sameCycleBackupDaily, sameCycleCurrentDaily)
+            : existingRec.dailyFeedCount;
+        const nextPatCycle =
+          existingRec.lastPatCycle === cycleNow || rawRec.lastPatCycle === cycleNow
+            ? cycleNow
+            : existingRec.lastPatCycle || rawRec.lastPatCycle;
+
+        if (
+          bestXp > existingRec.xp ||
+          bestFeeds > existingRec.feedCount ||
+          st.level > existingRec.level ||
+          (nextDailyCount || 0) > (existingRec.dailyFeedCount || 0) ||
+          (nextPatCycle && nextPatCycle !== existingRec.lastPatCycle)
+        ) {
+          mergedPetCare[petId] = {
+            ...existingRec,
+            xp: bestXp,
+            level: st.level,
+            feedCount: bestFeeds,
+            fullness: Math.max(existingRec.fullness, Math.min(100, Number(rawRec.fullness) || 0)),
+            happiness: Math.max(existingRec.happiness, Math.min(100, Number(rawRec.happiness) || 0)),
+            dailyFeedDate: nextDailyDate,
+            dailyFeedCount: nextDailyCount,
+            lastPatCycle: nextPatCycle,
+            lastFedAt: rawRec.lastFedAt || existingRec.lastFedAt,
+          };
+          petCareChanged = true;
+        }
+      }
+    }
+  }
+
+  const mergedClaimedTiers = Array.from(
+    new Set([
+      ...current.claimedSeasonTiers,
+      ...(Array.isArray(backup.claimedSeasonTiers)
+        ? backup.claimedSeasonTiers.filter((t) => Number.isFinite(Number(t))).map(Number)
+        : []),
+    ]),
+  ).sort((a, b) => a - b);
+
+  const mergedMiniGameBestScores: Record<string, number> = { ...current.miniGameBestScores };
+  if (backup.miniGameBestScores && typeof backup.miniGameBestScores === 'object') {
+    for (const [mode, sc] of Object.entries(backup.miniGameBestScores)) {
+      const val = Number(sc) || 0;
+      if (val > (mergedMiniGameBestScores[mode] || 0)) {
+        mergedMiniGameBestScores[mode] = val;
+      }
+    }
+  }
+
   const next: StudentEngagementState = {
     ...current,
     ...(shouldTakeCheckin
@@ -175,6 +292,12 @@ export function mergeStudentEngagementFromBackup(
           ),
         }
       : {}),
+    petCareByPetId: mergedPetCare,
+    claimedSeasonTiers: mergedClaimedTiers,
+    miniGameBestScores: mergedMiniGameBestScores,
+    miniGamesPlayed: Math.max(current.miniGamesPlayed || 0, Number(backup.miniGamesPlayed) || 0),
+    duelMatches: Math.max(current.duelMatches || 0, Number(backup.duelMatches) || 0),
+    duelWins: Math.max(current.duelWins || 0, Number(backup.duelWins) || 0),
     raidClears: Math.max(current.raidClears || 0, Number(backup.raidClears) || 0),
     highestRaidBossLevel: Math.max(
       current.highestRaidBossLevel || 0,
@@ -191,11 +314,16 @@ export function mergeStudentEngagementFromBackup(
   };
 
   if (
+    petCareChanged ||
     next.lastCheckinDate !== current.lastCheckinDate ||
     next.streakDays !== current.streakDays ||
     (next.raidClears || 0) !== (current.raidClears || 0) ||
     (next.highestRaidBossLevel || 0) !== (current.highestRaidBossLevel || 0) ||
-    next.seasonPoints !== current.seasonPoints
+    next.seasonPoints !== current.seasonPoints ||
+    next.duelMatches !== current.duelMatches ||
+    next.duelWins !== current.duelWins ||
+    next.claimedSeasonTiers.length !== current.claimedSeasonTiers.length ||
+    next.unlockedTitles.length !== current.unlockedTitles.length
   ) {
     return saveStudentEngagement(rootDir, next);
   }
@@ -318,32 +446,60 @@ export function performPetFeed(
   studentId: string,
   petId: string,
 ): {
+  ok: boolean;
+  error?: string;
   costCoins: number;
   petRecord: PetCareRecord;
   evolvedToLevel?: number;
   engagement: StudentEngagementState;
 } {
+  const cycleKey = getCheckinCycleKeyWib();
   let eng = getStudentEngagement(rootDir, studentId);
-  const existing = eng.petCareByPetId[petId] || {
+  const existing: PetCareRecord = eng.petCareByPetId[petId] || {
     petId,
-    level: 1 as const,
+    level: 1,
     xp: 0,
     fullness: 60,
     happiness: 65,
     feedCount: 0,
+    dailyFeedDate: cycleKey,
+    dailyFeedCount: 0,
   };
 
+  const dailyCount = existing.dailyFeedDate === cycleKey ? existing.dailyFeedCount || 0 : 0;
+  if (existing.xp >= PET_MAX_XP) {
+    return {
+      ok: false,
+      error: `Pet sudah mencapai batas maksimal (${PET_MAX_XP} XP · Lv.5 Mythic Apex MAX)! Gunakan tombol Elus Gratis atau pamerkan di Lobi 3D.`,
+      costCoins: 0,
+      petRecord: existing,
+      engagement: eng,
+    };
+  }
+  if (dailyCount >= PET_MAX_FEEDS_PER_DAY) {
+    return {
+      ok: false,
+      error: `Batas maksimal ${PET_MAX_FEEDS_PER_DAY}x Camilan per hari tercapai agar Pet sehat! Jatah camilan di-reset jam 07.00 WIB besok.`,
+      costCoins: 0,
+      petRecord: existing,
+      engagement: eng,
+    };
+  }
+
   const prevLevel = getPetEvolutionStage(existing.xp).level;
-  const nextXp = existing.xp + PET_FEED_XP_GAIN;
+  const nextXp = Math.min(PET_MAX_XP, existing.xp + PET_FEED_XP_GAIN);
   const nextStage = getPetEvolutionStage(nextXp);
 
   const updatedPet: PetCareRecord = {
+    ...existing,
     petId,
     level: nextStage.level,
     xp: nextXp,
     fullness: Math.min(100, existing.fullness + 25),
     happiness: Math.min(100, existing.happiness + 20),
     feedCount: existing.feedCount + 1,
+    dailyFeedDate: cycleKey,
+    dailyFeedCount: dailyCount + 1,
     lastFedAt: new Date().toISOString(),
   };
 
@@ -362,7 +518,82 @@ export function performPetFeed(
 
   const saved = saveStudentEngagement(rootDir, eng);
   return {
+    ok: true,
     costCoins: PET_FEED_COST_COINS,
+    petRecord: updatedPet,
+    evolvedToLevel: nextStage.level > prevLevel ? nextStage.level : undefined,
+    engagement: saved,
+  };
+}
+
+export function performPetPat(
+  rootDir: string,
+  studentId: string,
+  petId: string,
+): {
+  ok: boolean;
+  error?: string;
+  xpGain: number;
+  petRecord: PetCareRecord;
+  evolvedToLevel?: number;
+  engagement: StudentEngagementState;
+} {
+  const cycleKey = getCheckinCycleKeyWib();
+  let eng = getStudentEngagement(rootDir, studentId);
+  const existing: PetCareRecord = eng.petCareByPetId[petId] || {
+    petId,
+    level: 1,
+    xp: 0,
+    fullness: 60,
+    happiness: 65,
+    feedCount: 0,
+    dailyFeedDate: cycleKey,
+    dailyFeedCount: 0,
+  };
+
+  if (existing.lastPatCycle === cycleKey) {
+    return {
+      ok: false,
+      error: 'Pet sudah dielus gratis hari ini! Elus Gratis di-reset setiap jam 07.00 WIB.',
+      xpGain: 0,
+      petRecord: existing,
+      engagement: eng,
+    };
+  }
+
+  const prevLevel = getPetEvolutionStage(existing.xp).level;
+  const xpGain = existing.xp >= PET_MAX_XP ? 0 : Math.min(PET_FREE_PAT_XP_GAIN, PET_MAX_XP - existing.xp);
+  const nextXp = Math.min(PET_MAX_XP, existing.xp + xpGain);
+  const nextStage = getPetEvolutionStage(nextXp);
+
+  const updatedPet: PetCareRecord = {
+    ...existing,
+    petId,
+    level: nextStage.level,
+    xp: nextXp,
+    fullness: Math.min(100, existing.fullness + 10),
+    happiness: Math.min(100, existing.happiness + 20),
+    lastPatCycle: cycleKey,
+    lastFedAt: new Date().toISOString(),
+  };
+
+  eng = {
+    ...eng,
+    petCareByPetId: {
+      ...eng.petCareByPetId,
+      [petId]: updatedPet,
+    },
+    seasonPoints: eng.seasonPoints + 10,
+  };
+
+  if (nextStage.level >= 2) {
+    eng = addTitleIfMissing(eng, 'title_pawang_pet');
+  }
+
+  const saved = saveStudentEngagement(rootDir, eng);
+  return {
+    ok: true,
+    xpGain,
     petRecord: updatedPet,
     evolvedToLevel: nextStage.level > prevLevel ? nextStage.level : undefined,
     engagement: saved,

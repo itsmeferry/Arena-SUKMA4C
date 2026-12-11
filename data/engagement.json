@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-10T12:39:56.705Z",
+  "byStudentId": {
+    "stu-hafizah": {
+      "studentId": "stu-hafizah",
+      "streakDays": 0,
+      "lastCheckinDate": null,
+      "claimedStreakCycleDays": [],
+      "totalCheckins": 0,
+      "petCareByPetId": {},
+      "seasonKey": "2026-12",
+      "seasonPoints": 467,
+      "claimedSeasonTiers": [],
+      "unlockedTitles": [
+        "title_starter"
+      ],
+      "equippedTitle": "title_starter",
+      "miniGameDailyDate": "2026-12-10",
+      "miniGameDailyCoins": 0,
+      "miniGameBestScores": {},
+      "miniGamesPlayed": 0,
+      "duelMatches": 2,
+      "duelWins": 1,
+      "raidClears": 1,
+      "highestRaidBossLevel": 1,
+      "lastRaidDate": null,
+      "raidDailyDate": "2026-12-10",
+      "raidDailyCoins": 0,
+      "updatedAt": "2026-12-10T12:39:56.705Z"
+    }
+  }
+}

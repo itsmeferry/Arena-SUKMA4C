@@ -21,6 +21,9 @@ import {
   getCheckinCycleKeyWib,
   getDynamicTitleById,
   getPetEvolutionStage,
+  PET_EVOLUTION_MILESTONE_LEVELS,
+  PET_MAX_LEVEL,
+  PET_ULTIMATE_XP,
   PET_FEED_COST_COINS,
   PET_FEED_XP_GAIN,
   SEASON_PASS_TIERS,
@@ -29,6 +32,7 @@ import { PET_META, resolveStudentAvatar3d } from '../data/shopCatalog';
 import type { StudentEngagementState } from '../types/platform';
 import type { StudentProfile } from '../types/quiz';
 import { apiFetch } from '../utils/apiBase';
+import { RobloxAvatar3D } from './RobloxAvatar3D';
 
 interface EngagementHubModalProps {
   isOpen: boolean;
@@ -126,7 +130,15 @@ export function EngagementHubModal({
       if (data.engagement) {
         onEngagementUpdated(data.engagement as StudentEngagementState, data.student as StudentProfile | undefined);
       }
-      setNotice({ kind: 'ok', text: okFallback || 'Berhasil diperbarui!' });
+      const petEvolutionNotice =
+        typeof data.evolvedToLevel === 'number'
+          ? data.evolvedToLevel === PET_MAX_LEVEL
+            ? `${petMeta?.shortLabel || 'Pet'} mencapai Ultimate Level 15!`
+            : `${petMeta?.shortLabel || 'Pet'} berevolusi ke Level ${data.evolvedToLevel}!`
+          : data.atMaxLevel && data.xpGained === 0
+            ? `${petMeta?.shortLabel || 'Pet'} sudah Ultimate. Kebutuhan dan keceriaannya tetap terawat.`
+            : null;
+      setNotice({ kind: 'ok', text: petEvolutionNotice || okFallback || 'Berhasil diperbarui!' });
     } catch {
       setNotice({ kind: 'err', text: 'Gagal terhubung ke server.' });
     } finally {
@@ -318,6 +330,18 @@ export function EngagementHubModal({
                 </div>
               ) : (
                 <div className="rounded-3xl border border-orange-200 bg-gradient-to-br from-orange-50 via-amber-50 to-white p-5 space-y-4">
+                  <div className="overflow-hidden rounded-2xl border border-orange-100 bg-white/80">
+                    <RobloxAvatar3D
+                      config={avatarCfg}
+                      petEvolutionLevel={petEvo.level}
+                      interactive={false}
+                      showEmoteControls={false}
+                      showStudioControls={false}
+                      heightClass="h-48 sm:h-56"
+                      transparentStage
+                      hideSukmaBranding
+                    />
+                  </div>
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <span
@@ -339,6 +363,44 @@ export function EngagementHubModal({
                         {petCare.xp} XP
                       </p>
                     </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-amber-200 bg-white/90 p-3.5">
+                    <div className="flex items-center justify-between gap-3 text-xs font-extrabold text-slate-700">
+                      <span>Progres Evolusi Pet</span>
+                      <span className="tabular-nums text-amber-700">Lv.{petEvo.level} / {PET_MAX_LEVEL}</span>
+                    </div>
+                    <div className="mt-2 h-3 overflow-hidden rounded-full bg-amber-100">
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-orange-500 via-amber-400 to-yellow-300 transition-all"
+                        style={{ width: `${petEvo.progressPct}%` }}
+                      />
+                    </div>
+                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] font-semibold text-slate-500">
+                      <span>{Math.min(petCare.xp, PET_ULTIMATE_XP).toLocaleString('id-ID')} / {PET_ULTIMATE_XP.toLocaleString('id-ID')} Pet XP</span>
+                      <span>{petEvo.isUltimate ? 'ULTIMATE TERCAPAI' : `${petEvo.nextLevelXp! - petCare.xp} XP menuju level berikutnya`}</span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {PET_EVOLUTION_MILESTONE_LEVELS.map((milestoneLevel) => {
+                      const unlocked = petEvo.level >= milestoneLevel;
+                      const isUltimate = milestoneLevel === PET_MAX_LEVEL;
+                      return (
+                        <div
+                          key={milestoneLevel}
+                          className={`rounded-xl border px-1.5 py-2 text-center ${unlocked ? 'border-amber-300 bg-amber-100/80' : 'border-slate-200 bg-white/70 opacity-70'}`}
+                        >
+                          <div className="text-[10px] font-extrabold text-slate-700">Lv.{milestoneLevel}</div>
+                          <div className="mt-0.5 text-[9px] font-bold text-slate-500">
+                            {isUltimate ? 'Ultimate' : 'Evolusi'}
+                          </div>
+                          <div className={`mt-1 text-[9px] font-extrabold ${unlocked ? 'text-emerald-700' : 'text-slate-400'}`}>
+                            {unlocked ? 'Terbuka' : 'Terkunci'}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
 
                   {/* Care Bars */}
@@ -371,9 +433,9 @@ export function EngagementHubModal({
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                     <p className="text-xs font-semibold text-slate-600">
-                      {petEvo.nextLevelXp
-                        ? `Butuh ${Math.max(0, petEvo.nextLevelXp - petCare.xp)} XP lagi menuju evolusi berikutnya!`
-                        : 'Pet telah mencapai Evolusi Puncak Lv.3 Legendaris!'}
+                      {petEvo.isUltimate
+                        ? 'Ultimate Evolution tercapai! Pet telah mencapai bentuk puncak Level 15.'
+                        : `Butuh ${Math.max(0, petEvo.nextLevelXp! - petCare.xp)} XP lagi menuju level berikutnya.`}
                     </p>
                     <button
                       type="button"
@@ -382,14 +444,16 @@ export function EngagementHubModal({
                         void callAction(
                           `/api/students/${encodeURIComponent(student.id)}/pet/feed`,
                           { petId: equippedPetId },
-                          `${petMeta.shortLabel} senang! +${PET_FEED_XP_GAIN} Pet XP & Poin Musim bertambah.`,
+                          `${petMeta.shortLabel} senang! ${petEvo.isUltimate ? 'Kebutuhan dan keceriaan bertambah; level Ultimate tetap maksimal.' : `+${PET_FEED_XP_GAIN} Pet XP`} & Poin Musim bertambah.`,
                         )
                       }
                       className="inline-flex items-center gap-2 whitespace-nowrap rounded-2xl bg-orange-600 px-5 py-2.5 text-xs font-extrabold text-white shadow hover:bg-orange-700 disabled:opacity-50"
                     >
                       <Heart className="h-4 w-4 fill-current" />
                       <span>
-                        Beri Camilan (-{PET_FEED_COST_COINS} Koin · +{PET_FEED_XP_GAIN} XP)
+                        {petEvo.isUltimate
+                          ? `Beri Camilan (-${PET_FEED_COST_COINS} Koin · rawat Ultimate)`
+                          : `Beri Camilan (-${PET_FEED_COST_COINS} Koin · +${PET_FEED_XP_GAIN} XP)`}
                       </span>
                     </button>
                   </div>

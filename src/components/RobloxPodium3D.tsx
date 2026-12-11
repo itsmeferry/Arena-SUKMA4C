@@ -14,6 +14,7 @@ import {
   animateRobloxRig,
   buildRobloxCharacter,
   detectSoftwareWebGL,
+  resolveAvatarRenderProfile,
   disposeObject3D,
   scheduleNextAfterDraw,
   setupAvatarStudioScene,
@@ -169,7 +170,8 @@ export function RobloxPodium3D({
     const isTouch =
       typeof navigator !== 'undefined' &&
       (navigator.maxTouchPoints > 0 || window.matchMedia?.('(pointer: coarse)').matches);
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isTouch ? 1.35 : 1.75));
+    const renderProfile = resolveAvatarRenderProfile(isSoftwareGl, isTouch);
+    renderer.setPixelRatio(renderProfile.pixelRatio);
 
     const width = Math.max(260, container.clientWidth);
     const height = Math.max(220, container.clientHeight);
@@ -182,7 +184,7 @@ export function RobloxPodium3D({
     const scene = new THREE.Scene();
     sceneRef.current = scene;
     const disposeStudio = setupAvatarStudioScene(renderer, scene, isSoftwareGl, {
-      lowCost: isTouch,
+      profile: renderProfile,
     });
 
     // Wide Luxury Obsidian-Marble Championship Stage Deck (clean open sky behind winners)

@@ -11,6 +11,7 @@ import {
   SEASON_PASS_TIERS,
   getCheckinCycleKeyWib,
   getPetEvolutionStage,
+  getPetFeedXpGain,
   getPreviousCheckinCycleKeyWib,
   getRaidBossSpec,
 } from '../src/data/engagementCatalog';
@@ -100,6 +101,21 @@ function normalizeStudentEngagement(raw: StudentEngagementState): StudentEngagem
   if (!state.equippedTitle) state.equippedTitle = 'title_starter';
   if (!state.petCareByPetId || typeof state.petCareByPetId !== 'object') {
     state.petCareByPetId = {};
+  } else {
+    state.petCareByPetId = Object.fromEntries(
+      Object.entries(state.petCareByPetId).map(([petId, record]) => {
+        const xp = Math.max(0, Number(record?.xp) || 0);
+        return [
+          petId,
+          {
+            ...record,
+            petId: typeof record?.petId === 'string' ? record.petId : petId,
+            xp,
+            level: getPetEvolutionStage(xp).level,
+          },
+        ];
+      }),
+    );
   }
   if (!state.miniGameBestScores || typeof state.miniGameBestScores !== 'object') {
     state.miniGameBestScores = {};
@@ -321,6 +337,8 @@ export function performPetFeed(
   costCoins: number;
   petRecord: PetCareRecord;
   evolvedToLevel?: number;
+  xpGained: number;
+  atMaxLevel: boolean;
   engagement: StudentEngagementState;
 } {
   let eng = getStudentEngagement(rootDir, studentId);
@@ -333,8 +351,9 @@ export function performPetFeed(
     feedCount: 0,
   };
 
-  const prevLevel = getPetEvolutionStage(existing.xp).level;
-  const nextXp = existing.xp + PET_FEED_XP_GAIN;
+  const previousStage = getPetEvolutionStage(existing.xp);
+  const xpGained = getPetFeedXpGain(existing.xp);
+  const nextXp = existing.xp + xpGained;
   const nextStage = getPetEvolutionStage(nextXp);
 
   const updatedPet: PetCareRecord = {
@@ -364,7 +383,9 @@ export function performPetFeed(
   return {
     costCoins: PET_FEED_COST_COINS,
     petRecord: updatedPet,
-    evolvedToLevel: nextStage.level > prevLevel ? nextStage.level : undefined,
+    evolvedToLevel: nextStage.level > previousStage.level ? nextStage.level : undefined,
+    xpGained,
+    atMaxLevel: nextStage.isUltimate,
     engagement: saved,
   };
 }

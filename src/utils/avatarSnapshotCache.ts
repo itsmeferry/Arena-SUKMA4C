@@ -18,7 +18,7 @@ let compositeCanvas: HTMLCanvasElement | null = null;
 let webglUnavailable = false;
 
 export function serializeAvatarKey(cfg: Avatar3DConfig): string {
-  return `${cfg.skinTone}|${cfg.hairOrHat}|${cfg.glasses || 'glasses_none'}|${cfg.face}|${cfg.shirt}|${cfg.pants}|${cfg.backItem}|${cfg.background || 'bg_sky_arena'}|${cfg.pet || 'pet_none'}|${cfg.equippedEmote || 'idle'}`;
+  return `pv3d-render-v2|${cfg.skinTone}|${cfg.hairOrHat}|${cfg.glasses || 'glasses_none'}|${cfg.face}|${cfg.shirt}|${cfg.pants}|${cfg.backItem}|${cfg.background || 'bg_sky_arena'}|${cfg.pet || 'pet_none'}|${cfg.equippedEmote || 'idle'}`;
 }
 
 function ensureOffscreenContext(): boolean {

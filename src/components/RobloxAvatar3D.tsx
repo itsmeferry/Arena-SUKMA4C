@@ -17,6 +17,7 @@ import {
   buildRobloxCharacter,
   createContactShadowTexture,
   detectSoftwareWebGL,
+  resolveAvatarRenderProfile,
   disposeObject3D,
   scheduleNextAfterDraw,
   setupAvatarStudioScene,
@@ -27,6 +28,7 @@ import { SukmaLogoBadge } from './SukmaLogoBadge';
 
 interface RobloxAvatar3DProps {
   config: Avatar3DConfig;
+  petEvolutionLevel?: number;
   frame?: FrameId;
   emote?: AvatarEmote;
   onEmoteChange?: (emote: AvatarEmote) => void;
@@ -40,6 +42,7 @@ interface RobloxAvatar3DProps {
   heightClass?: string;
   label?: string;
   preserveDrawingBuffer?: boolean;
+  staticRender?: boolean;
   onCanvasReady?: (canvas: HTMLCanvasElement | null) => void;
   orbitBadges?: string[];
   levelBadge?: {
@@ -61,6 +64,7 @@ const EMOTE_BUTTONS: { id: AvatarEmote; label: string }[] = [
 
 export function RobloxAvatar3D({
   config,
+  petEvolutionLevel = 1,
   frame = 'frame_default',
   emote: controlledEmote,
   onEmoteChange,
@@ -74,6 +78,7 @@ export function RobloxAvatar3D({
   heightClass = 'h-64 sm:h-72',
   label,
   preserveDrawingBuffer = false,
+  staticRender = false,
   onCanvasReady,
   orbitBadges,
   levelBadge = null,
@@ -170,11 +175,8 @@ export function RobloxAvatar3D({
     const isTouch =
       typeof navigator !== 'undefined' &&
       (navigator.maxTouchPoints > 0 || window.matchMedia?.('(pointer: coarse)').matches);
-    if (isSoftwareGl) {
-      renderer.setPixelRatio(1);
-    } else {
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.35 : 1.75));
-    }
+    const renderProfile = resolveAvatarRenderProfile(isSoftwareGl, isTouch);
+    renderer.setPixelRatio(renderProfile.pixelRatio);
 
     const width = Math.max(200, container.clientWidth);
     const height = Math.max(200, container.clientHeight);
@@ -189,7 +191,7 @@ export function RobloxAvatar3D({
     const scene = new THREE.Scene();
     sceneRef.current = scene;
     const disposeStudio = setupAvatarStudioScene(renderer, scene, isSoftwareGl, {
-      lowCost: isTouch,
+      profile: renderProfile,
     });
 
     const stageObjects: THREE.Object3D[] = [];
@@ -357,18 +359,22 @@ export function RobloxAvatar3D({
       const reactStrength = reactTimerRef.current > 0 ? reactTimerRef.current / 0.85 : 0;
 
       if (rigRef.current) {
-        if (autoTurntableRef.current && !draggingRef.current) {
+        if (staticRender) {
+          yawRef.current = 0.14;
+        } else if (autoTurntableRef.current && !draggingRef.current) {
           yawRef.current += dt * 0.88;
         } else if (!draggingRef.current && !manualYawActiveRef.current) {
           yawRef.current = 0.14 + Math.sin(elapsed * 0.85) * 0.14;
         }
         rigRef.current.root.rotation.y = yawRef.current;
         rigRef.current.root.rotation.x = pitchRef.current * 0.35;
-        animateRobloxRig(rigRef.current, emoteRef.current, elapsed, dt, 0, {
-          lookX: look.currentX,
-          lookY: look.currentY,
-          reactStrength,
-        });
+        if (!staticRender) {
+          animateRobloxRig(rigRef.current, emoteRef.current, elapsed, dt, 0, {
+            lookX: look.currentX,
+            lookY: look.currentY,
+            reactStrength,
+          });
+        }
       }
 
       renderer.render(scene, camera);
@@ -424,10 +430,10 @@ export function RobloxAvatar3D({
       onCanvasReady?.(null);
       sceneRef.current = null;
     };
-  }, [preserveDrawingBuffer, transparentStage]);
+  }, [preserveDrawingBuffer, transparentStage, staticRender]);
 
   // Swap character rig seamlessly whenever Avatar3DConfig, frame, rankBadge, or orbitBadges changes
-  const configKey = serializeAvatarKey(config);
+  const configKey = `${serializeAvatarKey(config)}|pet-level:${petEvolutionLevel}`;
   const orbitKey = orbitBadges && orbitBadges.length > 0 ? orbitBadges.join('|') : '';
   const rankKey = rankBadge ?? 0;
   const loadoutRarity = getAvatarLoadoutRarity(config, frame);
@@ -477,12 +483,13 @@ export function RobloxAvatar3D({
       rankBadge,
       flightMode,
       hideSukmaBranding,
+      petEvolutionLevel,
     });
     nextRig.root.rotation.y = yawRef.current;
     scene.add(nextRig.root);
     rigRef.current = nextRig;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [configKey, orbitKey, frame, rankKey, flightMode, hideSukmaBranding, webglError]);
+  }, [configKey, orbitKey, frame, rankKey, flightMode, hideSukmaBranding, petEvolutionLevel, webglError]);
 
   const frameStyle = FRAME_STYLES[frame] || FRAME_STYLES.frame_default;
 

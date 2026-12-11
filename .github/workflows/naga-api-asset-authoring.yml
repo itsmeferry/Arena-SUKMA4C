@@ -1,0 +1,51 @@
+name: Naga Api Production Asset Authoring
+
+# Manual dispatch only so automated pushes never overwrite immutable revisions
+# such as naga-api-production-r2 or trigger racing asset commits.
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: 'Immutable revision folder name under assets/pet-visual-registry/pet_dragon_fire/revisions/'
+        required: true
+        default: 'naga-api-base-r3'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: naga-api-asset-authoring-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-v3-assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Validate V3 GLB and PNG renders
+        env:
+          TARGET_REV: ${{ github.event.inputs.revision || 'naga-api-base-r3' }}
+        run: |
+          if [ -d "assets/pet-visual-registry/pet_dragon_fire/revisions/$TARGET_REV" ]; then
+            node tools/pet-asset-authoring/v3/validate_glb_v3.mjs "assets/pet-visual-registry/pet_dragon_fire/revisions/$TARGET_REV"
+          else
+            echo "Revision $TARGET_REV not present yet; validating pipeline test asset instead."
+            node tools/pet-asset-authoring/v3/validate_glb_v3.mjs "assets/pet-visual-registry/_pipeline-test"
+          fi

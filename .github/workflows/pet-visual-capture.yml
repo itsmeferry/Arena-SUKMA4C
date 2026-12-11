@@ -1,0 +1,83 @@
+name: Capture and archive pet visual renders
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/premium-roblox-3d-visual-upgrade
+    paths:
+      - 'src/utils/robloxAvatarBuilder.ts'
+      - 'src/components/RobloxAvatar3D.tsx'
+      - 'src/components/PetRenderReview.tsx'
+      - 'scripts/capture-pet-visuals.mjs'
+      - '.github/workflows/pet-visual-capture.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pet-visual-capture-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  capture-naga-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install application dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build production application
+        run: bun run build
+
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save --legacy-peer-deps playwright pngjs
+          npx playwright install --with-deps chromium
+
+      - name: Start production preview
+        run: |
+          bun run preview -- --host 127.0.0.1 > /tmp/pintarverse-preview.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:4173/pet-render-review > /dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/pintarverse-preview.log
+          exit 1
+
+      - name: Capture actual Naga Api evolution renders
+        env:
+          GITHUB_SHA: ${{ github.sha }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+          PET_CAPTURE_DIR: assets/pet-visual-registry/pet_dragon_fire/revisions/${{ github.run_number }}-${{ github.sha }}
+        run: node scripts/capture-pet-visuals.mjs
+
+      - name: Commit immutable visual revision to GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REVISION_DIR: assets/pet-visual-registry/pet_dragon_fire/revisions/${{ github.run_number }}-${{ github.sha }}
+          SOURCE_SHA: ${{ github.sha }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          git pull --rebase origin "${{ github.ref_name }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$REVISION_DIR"
+          git commit -m "Archive Naga Api visual renders for $SOURCE_SHA"
+          git push origin "HEAD:${{ github.ref_name }}"

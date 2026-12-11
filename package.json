@@ -5,13 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "vite build",
+    "build": "node scripts/copy-three-decoders.mjs && vite build",
     "start": "tsx server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "test:pet-progression": "tsx --test src/data/petProgression.test.ts",
     "sync:students": "tsx scripts/sync-students.ts",
-    "push:github": "node scripts/push-github.mjs"
+    "push:github": "node scripts/push-github.mjs",
+    "test:pet-assets": "tsx --test src/utils/pet3d/PetAssetPipeline.test.ts src/utils/pet3d/PetRenderProfiles.test.ts"
   },
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",

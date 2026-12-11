@@ -386,7 +386,7 @@ export interface PortalImportPreviewResponse {
 
 export interface PetCareRecord {
   petId: string;
-  level: 1 | 2 | 3;
+  level: number; // derived from cumulative Pet XP; valid range 1..15
   xp: number;
   fullness: number; // 0..100
   happiness: number; // 0..100

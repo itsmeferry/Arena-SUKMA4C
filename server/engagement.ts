@@ -7,11 +7,11 @@ import {
   DYNAMIC_TITLES,
   PET_FEED_COST_COINS,
   PET_FEED_XP_GAIN,
-  PET_ULTIMATE_XP,
   PET_SEASON_POINTS_PER_FEED,
   SEASON_PASS_TIERS,
   getCheckinCycleKeyWib,
   getPetEvolutionStage,
+  getPetFeedXpGain,
   getPreviousCheckinCycleKeyWib,
   getRaidBossSpec,
 } from '../src/data/engagementCatalog';
@@ -352,9 +352,7 @@ export function performPetFeed(
   };
 
   const previousStage = getPetEvolutionStage(existing.xp);
-  const xpGained = previousStage.isUltimate
-    ? 0
-    : Math.min(PET_ULTIMATE_XP, existing.xp + PET_FEED_XP_GAIN) - existing.xp;
+  const xpGained = getPetFeedXpGain(existing.xp);
   const nextXp = existing.xp + xpGained;
   const nextStage = getPetEvolutionStage(nextXp);
 

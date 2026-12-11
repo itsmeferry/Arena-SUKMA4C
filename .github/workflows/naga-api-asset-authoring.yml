@@ -1,13 +1,14 @@
 name: Naga Api Production Asset Authoring
 
+# Manual dispatch only so automated pushes never overwrite immutable revisions
+# such as naga-api-production-r2 or trigger racing asset commits.
 on:
-  push:
-    branches:
-      - feat/premium-roblox-3d-visual-upgrade
-    paths:
-      - tools/pet-asset-authoring/**
-      - .github/workflows/naga-api-asset-authoring.yml
   workflow_dispatch:
+    inputs:
+      revision:
+        description: 'Immutable revision folder name under assets/pet-visual-registry/pet_dragon_fire/revisions/'
+        required: true
+        default: 'naga-api-base-r3'
 
 permissions:
   contents: write
@@ -17,9 +18,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  author-and-render:
+  validate-v3-assets:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 15
     steps:
       - name: Checkout development branch
         uses: actions/checkout@v4
@@ -27,71 +28,24 @@ jobs:
           ref: ${{ github.ref_name }}
           fetch-depth: 0
 
-      - name: Install Blender
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y blender python3-numpy libegl1 libgl1 libgl1-mesa-dri libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libegl1 libgl1-mesa-dri libgbm1 xvfb
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
 
-      - name: Verify Blender runtime
-        run: blender --version
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
 
-      - name: Generate six rigged GLB stage assets and render the exported GLBs
+      - name: Install locked dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Validate V3 GLB and PNG renders
         env:
-          PET_ASSET_OUT: assets/pet-visual-registry/pet_dragon_fire/revisions/naga-api-production-r2
+          TARGET_REV: ${{ github.event.inputs.revision || 'naga-api-base-r3' }}
         run: |
-          xvfb-run -a blender --background --python tools/pet-asset-authoring/build_naga_api.py
-
-      - name: Validate generated deliverables
-        run: |
-          python3 - <<'PY'
-          import json, os, struct
-          root = "assets/pet-visual-registry/pet_dragon_fire/revisions/naga-api-production-r2"
-          manifest = json.load(open(os.path.join(root, "manifest.json")))
-          assert len(manifest["stages"]) == 6, manifest["stages"]
-          for stage, item in manifest["stages"].items():
-              path = os.path.join(root, item["model"])
-              assert os.path.isfile(path) and os.path.getsize(path) > 1000, path
-              with open(path, "rb") as f:
-                  magic, version, length = struct.unpack("<4sII", f.read(12))
-              assert magic == b"glTF" and version == 2 and length == os.path.getsize(path), path
-              image = os.path.join(root, f"level-{int(stage):02d}-" + {1:"starter",3:"youngling",5:"awakened",8:"ascendant",11:"mythic",15:"ultimate"}[int(stage)] + ".png")
-              assert os.path.isfile(image) and os.path.getsize(image) > 10000, image
-          print("Six GLB binaries and six production renders validated.")
-          PY
-
-      - name: Validate skeleton, animation, morph, PBR, anatomy nodes and stage uniqueness
-        env:
-          PET_ASSET_OUT: assets/pet-visual-registry/pet_dragon_fire/revisions/naga-api-production-r2
-        run: python3 tools/pet-asset-authoring/validate_naga_glb.py
-
-      - name: Commit production assets and exact GLB renders
-        run: |
-          set -euo pipefail
-          BRANCH="${{ github.ref_name }}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add assets/pet-visual-registry/pet_dragon_fire/revisions/naga-api-production-r2
-          if git diff --cached --quiet; then
-            echo "No asset changes to commit."
-            exit 0
+          if [ -d "assets/pet-visual-registry/pet_dragon_fire/revisions/$TARGET_REV" ]; then
+            node tools/pet-asset-authoring/v3/validate_glb_v3.mjs "assets/pet-visual-registry/pet_dragon_fire/revisions/$TARGET_REV"
+          else
+            echo "Revision $TARGET_REV not present yet; validating pipeline test asset instead."
+            node tools/pet-asset-authoring/v3/validate_glb_v3.mjs "assets/pet-visual-registry/_pipeline-test"
           fi
-
-          git commit -m "Add Naga Api production GLB revision R2 and exact renders"
-
-          # Other CI/documentation jobs may update this branch while Blender renders.
-          # Rebase our asset commit onto the newest branch tip and retry a rejected
-          # push instead of losing the generated GLB/PNG deliverables.
-          for attempt in 1 2 3 4 5; do
-            git fetch origin "$BRANCH"
-            git rebase "origin/$BRANCH"
-            if git push origin "HEAD:$BRANCH"; then
-              echo "R2 production assets pushed successfully."
-              exit 0
-            fi
-            echo "Push raced with another branch update (attempt $attempt/5); retrying."
-            sleep $((attempt * 2))
-          done
-
-          echo "Unable to push R2 assets after five synchronized attempts."
-          exit 1

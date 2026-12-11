@@ -1,0 +1,85 @@
+{
+  "validatedAt": "2026-12-11T08:08:12.177Z",
+  "renderer": "Three.js r187 GLTFLoader + RoomEnvironment + ACESFilmicToneMapping (Playwright Chromium WebGL2)",
+  "glbs": [
+    {
+      "file": "calibration-rig-test.glb",
+      "bytes": 826828,
+      "sha256": "7f6cbf37a316f4682aa17637cbfdec43c0cb3ceb27248feb21ecddd3145bf07c",
+      "meshes": 2,
+      "materials": 2,
+      "textures": 6,
+      "joints": 21,
+      "vertices": 8640,
+      "triangles": 2880,
+      "multiBoneRatio": 0.8792,
+      "morphDeltaMax": 0.035,
+      "animations": [
+        "Idle_Grounded",
+        "Wing_Flap_Grounded",
+        "Tail_Sway"
+      ],
+      "bounds": {
+        "min": [
+          -0.8203,
+          0.0074,
+          -0.6223
+        ],
+        "max": [
+          0.8203,
+          1.18,
+          0.49
+        ],
+        "size": [
+          1.6407,
+          1.1726,
+          1.1123
+        ]
+      }
+    }
+  ],
+  "pngs": [
+    {
+      "file": "calibration-front.png",
+      "width": 800,
+      "height": 800,
+      "bytes": 377809,
+      "fgCoverage": 0.3108,
+      "fgMeanLum": 0.681,
+      "silhouetteBox": {
+        "minX": 64,
+        "minY": 196,
+        "maxX": 734,
+        "maxY": 716
+      }
+    },
+    {
+      "file": "calibration-three-quarter.png",
+      "width": 800,
+      "height": 800,
+      "bytes": 404189,
+      "fgCoverage": 0.3202,
+      "fgMeanLum": 0.6806,
+      "silhouetteBox": {
+        "minX": 66,
+        "minY": 202,
+        "maxX": 732,
+        "maxY": 736
+      }
+    },
+    {
+      "file": "calibration-side.png",
+      "width": 800,
+      "height": 800,
+      "bytes": 319718,
+      "fgCoverage": 0.2466,
+      "fgMeanLum": 0.6457,
+      "silhouetteBox": {
+        "minX": 60,
+        "minY": 194,
+        "maxX": 736,
+        "maxY": 704
+      }
+    }
+  ]
+}

@@ -1,0 +1,400 @@
+import * as THREE from 'three';
+
+export interface PbrTextureSet {
+  map: THREE.CanvasTexture;
+  normalMap?: THREE.CanvasTexture;
+  roughnessMap?: THREE.CanvasTexture;
+  aoMap?: THREE.CanvasTexture;
+  emissiveMap?: THREE.CanvasTexture;
+}
+
+function makeCanvas(size: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('2D canvas context unavailable');
+  return [canvas, ctx];
+}
+
+function finalizeTexture(canvas: HTMLCanvasElement, isColor: boolean): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.flipY = false; // glTF UV convention
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function heightfieldToNormalCanvas(height: Float32Array, size: number, strength: number): HTMLCanvasElement {
+  const [canvas, ctx] = makeCanvas(size);
+  const img = ctx.createImageData(size, size);
+  const d = img.data;
+  const at = (x: number, y: number) => {
+    const wx = ((x % size) + size) % size;
+    const wy = ((y % size) + size) % size;
+    return height[wy * size + wx];
+  };
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const tl = at(x - 1, y - 1);
+      const t = at(x, y - 1);
+      const tr = at(x + 1, y - 1);
+      const l = at(x - 1, y);
+      const r = at(x + 1, y);
+      const bl = at(x - 1, y + 1);
+      const b = at(x, y + 1);
+      const br = at(x + 1, y + 1);
+      const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
+      const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
+      let nx = -dx;
+      let ny = -dy;
+      let nz = 1.0;
+      const invLen = 1 / Math.hypot(nx, ny, nz);
+      nx *= invLen;
+      ny *= invLen;
+      nz *= invLen;
+      const idx = (y * size + x) * 4;
+      d[idx] = Math.round((nx * 0.5 + 0.5) * 255);
+      d[idx + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      d[idx + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      d[idx + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+
+/**
+ * Bakes smooth, non-noisy chibi dragon scale PBR maps (albedo, normal, roughness, AO).
+ */
+export interface ScaleBakeOptions {
+  tileCount?: number;
+  normalStrength?: number;
+  baseRgb?: [number, number, number];
+  highlightRgb?: [number, number, number];
+}
+
+export function bakeDragonScaleTextures(size = 512, opts: ScaleBakeOptions = {}): PbrTextureSet {
+  const [albedoC, aCtx] = makeCanvas(size);
+  const [roughC, rCtx] = makeCanvas(size);
+  const [aoC, aoCtx] = makeCanvas(size);
+  const height = new Float32Array(size * size);
+
+  const cols = opts.tileCount ?? 36;
+  const rows = opts.tileCount ?? 36;
+  const baseRgb = opts.baseRgb ?? [202, 34, 24];
+  const hiRgb = opts.highlightRgb ?? [246, 98, 28];
+
+  const aImg = aCtx.createImageData(size, size);
+  const rImg = rCtx.createImageData(size, size);
+  const aoImg = aoCtx.createImageData(size, size);
+
+  for (let py = 0; py < size; py++) {
+    const v = py / size;
+    for (let px = 0; px < size; px++) {
+      const u = px / size;
+
+      // Staggered hexagonal-rounded scale cell distance
+      const sy = v * rows;
+      const rowIdx = Math.floor(sy);
+      const fy = sy - rowIdx;
+      const sx = u * cols + (rowIdx % 2) * 0.5;
+      const colIdx = Math.floor(sx);
+      const fx = sx - colIdx;
+
+      // Local coordinates relative to scale dome center
+      const dx = (fx - 0.5) * 1.15;
+      const dy = (fy - 0.42) * 1.25;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      const dome = Math.max(0, 1 - dist * dist * 1.65);
+      const seam = Math.min(1, Math.max(0, (0.62 - dist) * 3.8));
+      const h = Math.pow(dome, 0.7) * 0.72 + seam * 0.12;
+      height[py * size + px] = h;
+
+      // Smooth warm crimson-to-tangerine palette with subtle scale-crown highlight
+      const macroTone = 0.88 + 0.12 * Math.sin(v * Math.PI);
+      const mixT = Math.min(1, h * 0.85);
+      const rCol = Math.min(255, Math.round((baseRgb[0] + (hiRgb[0] - baseRgb[0]) * mixT) * macroTone));
+      const gCol = Math.min(255, Math.round((baseRgb[1] + (hiRgb[1] - baseRgb[1]) * mixT) * macroTone));
+      const bCol = Math.min(255, Math.round((baseRgb[2] + (hiRgb[2] - baseRgb[2]) * mixT) * macroTone));
+
+      const roughVal = Math.round((0.46 - h * 0.18) * 255); // crowns glossier (0.28), seams matte (0.46)
+      const aoVal = Math.round((0.76 + h * 0.24) * 255);
+
+      const idx = (py * size + px) * 4;
+      aImg.data[idx] = rCol;
+      aImg.data[idx + 1] = gCol;
+      aImg.data[idx + 2] = bCol;
+      aImg.data[idx + 3] = 255;
+
+      rImg.data[idx] = roughVal;
+      rImg.data[idx + 1] = roughVal;
+      rImg.data[idx + 2] = roughVal;
+      rImg.data[idx + 3] = 255;
+
+      aoImg.data[idx] = aoVal;
+      aoImg.data[idx + 1] = aoVal;
+      aoImg.data[idx + 2] = aoVal;
+      aoImg.data[idx + 3] = 255;
+    }
+  }
+
+  aCtx.putImageData(aImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+  aoCtx.putImageData(aoImg, 0, 0);
+
+  const normalC = heightfieldToNormalCanvas(height, size, opts.normalStrength ?? 0.36);
+
+  return {
+    map: finalizeTexture(albedoC, true),
+    normalMap: finalizeTexture(normalC, false),
+    roughnessMap: finalizeTexture(roughC, false),
+    aoMap: finalizeTexture(aoC, false),
+  };
+}
+
+/**
+ * Bakes warm cream-apricot belly scutes with clean horizontal rib grooves.
+ */
+export function bakeBellyScuteTextures(size = 512): PbrTextureSet {
+  const [albedoC, aCtx] = makeCanvas(size);
+  const [roughC, rCtx] = makeCanvas(size);
+  const height = new Float32Array(size * size);
+
+  const aImg = aCtx.createImageData(size, size);
+  const rImg = rCtx.createImageData(size, size);
+
+  const scutes = 10;
+  for (let py = 0; py < size; py++) {
+    const v = py / size;
+    const sv = v * scutes;
+    const f = sv - Math.floor(sv);
+    // Smooth asymmetric pillow curve per scute plate
+    const plate = Math.sin(Math.min(1, f / 0.88) * Math.PI);
+    const groove = f > 0.88 ? 0 : 1;
+    const h = plate * 0.78 * groove + 0.15;
+
+    for (let px = 0; px < size; px++) {
+      const u = px / size;
+      const centerShade = 1 - Math.abs(u - 0.5) * 0.12;
+      height[py * size + px] = h * centerShade;
+
+      const idx = (py * size + px) * 4;
+      aImg.data[idx] = Math.min(255, Math.round((244 + h * 11) * centerShade));
+      aImg.data[idx + 1] = Math.min(255, Math.round((192 + h * 26) * centerShade));
+      aImg.data[idx + 2] = Math.min(255, Math.round((128 + h * 28) * centerShade));
+      aImg.data[idx + 3] = 255;
+
+      const rv = Math.round((0.58 - h * 0.14) * 255);
+      rImg.data[idx] = rv;
+      rImg.data[idx + 1] = rv;
+      rImg.data[idx + 2] = rv;
+      rImg.data[idx + 3] = 255;
+    }
+  }
+
+  aCtx.putImageData(aImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+  const normalC = heightfieldToNormalCanvas(height, size, 1.8);
+
+  return {
+    map: finalizeTexture(albedoC, true),
+    normalMap: finalizeTexture(normalC, false),
+    roughnessMap: finalizeTexture(roughC, false),
+  };
+}
+
+/**
+ * Bakes leathery dragon wing membrane with glowing amber-orange gradient and organic veins.
+ */
+export function bakeWingMembraneTextures(size = 512): PbrTextureSet {
+  const [albedoC, aCtx] = makeCanvas(size);
+  const [emissiveC, eCtx] = makeCanvas(size);
+  const [roughC, rCtx] = makeCanvas(size);
+
+  // Base gradient from deep scarlet near wing arm to translucent warm amber-gold toward trailing edge
+  const grad = aCtx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0.0, '#B91C1C');
+  grad.addColorStop(0.42, '#EA580C');
+  grad.addColorStop(0.85, '#F59E0B');
+  grad.addColorStop(1.0, '#FBBF24');
+  aCtx.fillStyle = grad;
+  aCtx.fillRect(0, 0, size, size);
+
+  eCtx.fillStyle = '#000000';
+  eCtx.fillRect(0, 0, size, size);
+
+  rCtx.fillStyle = '#6B6B6B'; // ~0.42 base roughness
+  rCtx.fillRect(0, 0, size, size);
+
+  // Draw branching membrane veins
+  const veins: Array<[number, number, number, number, number, number]> = [
+    [0.08, 0.12, 0.35, 0.36, 0.62, 0.78],
+    [0.14, 0.18, 0.48, 0.25, 0.85, 0.56],
+    [0.24, 0.28, 0.58, 0.44, 0.88, 0.84],
+    [0.42, 0.35, 0.65, 0.18, 0.94, 0.35],
+    [0.18, 0.45, 0.38, 0.66, 0.46, 0.94],
+  ];
+
+  for (const [x0, y0, cx, cy, x1, y1] of veins) {
+    aCtx.strokeStyle = 'rgba(254, 215, 170, 0.42)';
+    aCtx.lineWidth = size * 0.012;
+    aCtx.lineCap = 'round';
+    aCtx.beginPath();
+    aCtx.moveTo(x0 * size, y0 * size);
+    aCtx.quadraticCurveTo(cx * size, cy * size, x1 * size, y1 * size);
+    aCtx.stroke();
+
+    eCtx.strokeStyle = 'rgba(255, 150, 35, 0.55)';
+    eCtx.lineWidth = size * 0.008;
+    eCtx.lineCap = 'round';
+    eCtx.beginPath();
+    eCtx.moveTo(x0 * size, y0 * size);
+    eCtx.quadraticCurveTo(cx * size, cy * size, x1 * size, y1 * size);
+    eCtx.stroke();
+  }
+
+  // Heightfield from luminance of veins for crisp normal relief
+  const aData = aCtx.getImageData(0, 0, size, size).data;
+  const height = new Float32Array(size * size);
+  for (let i = 0; i < size * size; i++) {
+    height[i] = (aData[i * 4] * 0.4 + aData[i * 4 + 1] * 0.6) / 255;
+  }
+  const normalC = heightfieldToNormalCanvas(height, size, 1.1);
+
+  return {
+    map: finalizeTexture(albedoC, true),
+    normalMap: finalizeTexture(normalC, false),
+    roughnessMap: finalizeTexture(roughC, false),
+    emissiveMap: finalizeTexture(emissiveC, true),
+  };
+}
+
+/**
+ * Bakes warm ivory-to-gold horn & claw texture with organic ridge rings.
+ */
+export function bakeHornClawTextures(size = 256): PbrTextureSet {
+  const [albedoC, aCtx] = makeCanvas(size);
+  const [roughC, rCtx] = makeCanvas(size);
+  const height = new Float32Array(size * size);
+
+  const grad = aCtx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0.0, '#F59E0B');
+  grad.addColorStop(0.45, '#FCD34D');
+  grad.addColorStop(1.0, '#FEF3C7');
+  aCtx.fillStyle = grad;
+  aCtx.fillRect(0, 0, size, size);
+
+  const aImg = aCtx.getImageData(0, 0, size, size);
+  const rImg = rCtx.createImageData(size, size);
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    const ridge = Math.sin(v * Math.PI * 16) * 0.5 + 0.5;
+    const shade = 0.91 + ridge * 0.09;
+    const rv = Math.round((0.26 + (1 - ridge) * 0.14) * 255);
+    for (let x = 0; x < size; x++) {
+      height[y * size + x] = ridge;
+      const idx = (y * size + x) * 4;
+      aImg.data[idx] = Math.min(255, Math.round(aImg.data[idx] * shade));
+      aImg.data[idx + 1] = Math.min(255, Math.round(aImg.data[idx + 1] * shade));
+      aImg.data[idx + 2] = Math.min(255, Math.round(aImg.data[idx + 2] * shade));
+      rImg.data[idx] = rv;
+      rImg.data[idx + 1] = rv;
+      rImg.data[idx + 2] = rv;
+      rImg.data[idx + 3] = 255;
+    }
+  }
+  aCtx.putImageData(aImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+  const normalC = heightfieldToNormalCanvas(height, size, 1.2);
+
+  return {
+    map: finalizeTexture(albedoC, true),
+    normalMap: finalizeTexture(normalC, false),
+    roughnessMap: finalizeTexture(roughC, false),
+  };
+}
+
+/**
+ * Bakes high-craft expressive Roblox/anime dragon eye iris+pupil+catchlight texture.
+ */
+export function bakeDragonEyeTextures(size = 512): PbrTextureSet {
+  const [albedoC, ctx] = makeCanvas(size);
+  const [emissiveC, eCtx] = makeCanvas(size);
+
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+  const r = size * 0.48;
+
+  // Warm clean sclera surround
+  ctx.fillStyle = '#FFFDF7';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle sclera upper shadow
+  const scleraShade = ctx.createLinearGradient(0, 0, 0, size * 0.42);
+  scleraShade.addColorStop(0, 'rgba(180, 140, 130, 0.35)');
+  scleraShade.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = scleraShade;
+  ctx.fillRect(0, 0, size, size);
+
+  // Outer iris ring
+  const irisGrad = ctx.createRadialGradient(cx, cy + r * 0.08, r * 0.14, cx, cy, r * 0.72);
+  irisGrad.addColorStop(0.0, '#5EEAD4');
+  irisGrad.addColorStop(0.45, '#0D9488');
+  irisGrad.addColorStop(0.85, '#115E59');
+  irisGrad.addColorStop(1.0, '#042F2E');
+  ctx.fillStyle = irisGrad;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.72, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Radial iris fibers
+  ctx.save();
+  ctx.translate(cx, cy);
+  for (let i = 0; i < 48; i++) {
+    const ang = (i / 48) * Math.PI * 2;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(153, 246, 228, 0.25)' : 'rgba(6, 78, 59, 0.3)';
+    ctx.lineWidth = size * 0.006;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(ang) * r * 0.25, Math.sin(ang) * r * 0.25);
+    ctx.lineTo(Math.cos(ang) * r * 0.67, Math.sin(ang) * r * 0.67);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Crisp glossy rounded-dragon pupil
+  ctx.fillStyle = '#07131E';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + r * 0.02, r * 0.32, r * 0.40, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Primary & secondary catchlight highlights
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.ellipse(cx - r * 0.24, cy - r * 0.24, r * 0.14, r * 0.17, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(cx + r * 0.2, cy + r * 0.22, r * 0.07, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Subtle iris luminescence in emissive map so eyes stay alive in shadowed angles
+  eCtx.fillStyle = '#000000';
+  eCtx.fillRect(0, 0, size, size);
+  const eGrad = eCtx.createRadialGradient(cx, cy + r * 0.15, r * 0.18, cx, cy, r * 0.68);
+  eGrad.addColorStop(0.0, 'rgba(45, 212, 191, 0.35)');
+  eGrad.addColorStop(0.65, 'rgba(13, 148, 136, 0.22)');
+  eGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+  eCtx.fillStyle = eGrad;
+  eCtx.beginPath();
+  eCtx.arc(cx, cy, r * 0.68, 0, Math.PI * 2);
+  eCtx.fill();
+
+  return {
+    map: finalizeTexture(albedoC, true),
+    emissiveMap: finalizeTexture(emissiveC, true),
+  };
+}

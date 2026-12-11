@@ -32,6 +32,7 @@ import { PET_META, resolveStudentAvatar3d } from '../data/shopCatalog';
 import type { StudentEngagementState } from '../types/platform';
 import type { StudentProfile } from '../types/quiz';
 import { apiFetch } from '../utils/apiBase';
+import { RobloxAvatar3D } from './RobloxAvatar3D';
 
 interface EngagementHubModalProps {
   isOpen: boolean;
@@ -129,7 +130,15 @@ export function EngagementHubModal({
       if (data.engagement) {
         onEngagementUpdated(data.engagement as StudentEngagementState, data.student as StudentProfile | undefined);
       }
-      setNotice({ kind: 'ok', text: okFallback || 'Berhasil diperbarui!' });
+      const petEvolutionNotice =
+        typeof data.evolvedToLevel === 'number'
+          ? data.evolvedToLevel === PET_MAX_LEVEL
+            ? `${petMeta?.shortLabel || 'Pet'} mencapai Ultimate Level 15!`
+            : `${petMeta?.shortLabel || 'Pet'} berevolusi ke Level ${data.evolvedToLevel}!`
+          : data.atMaxLevel && data.xpGained === 0
+            ? `${petMeta?.shortLabel || 'Pet'} sudah Ultimate. Kebutuhan dan keceriaannya tetap terawat.`
+            : null;
+      setNotice({ kind: 'ok', text: petEvolutionNotice || okFallback || 'Berhasil diperbarui!' });
     } catch {
       setNotice({ kind: 'err', text: 'Gagal terhubung ke server.' });
     } finally {
@@ -321,6 +330,18 @@ export function EngagementHubModal({
                 </div>
               ) : (
                 <div className="rounded-3xl border border-orange-200 bg-gradient-to-br from-orange-50 via-amber-50 to-white p-5 space-y-4">
+                  <div className="overflow-hidden rounded-2xl border border-orange-100 bg-white/80">
+                    <RobloxAvatar3D
+                      config={avatarCfg}
+                      petEvolutionLevel={petEvo.level}
+                      interactive={false}
+                      showEmoteControls={false}
+                      showStudioControls={false}
+                      heightClass="h-48 sm:h-56"
+                      transparentStage
+                      hideSukmaBranding
+                    />
+                  </div>
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <span

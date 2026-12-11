@@ -74,6 +74,8 @@ export interface ScaleBakeOptions {
   normalStrength?: number;
   baseRgb?: [number, number, number];
   highlightRgb?: [number, number, number];
+  roughnessRange?: [number, number];
+  aoRange?: [number, number];
 }
 
 export function bakeDragonScaleTextures(size = 512, opts: ScaleBakeOptions = {}): PbrTextureSet {
@@ -120,8 +122,10 @@ export function bakeDragonScaleTextures(size = 512, opts: ScaleBakeOptions = {})
       const gCol = Math.min(255, Math.round((baseRgb[1] + (hiRgb[1] - baseRgb[1]) * mixT) * macroTone));
       const bCol = Math.min(255, Math.round((baseRgb[2] + (hiRgb[2] - baseRgb[2]) * mixT) * macroTone));
 
-      const roughVal = Math.round((0.46 - h * 0.18) * 255); // crowns glossier (0.28), seams matte (0.46)
-      const aoVal = Math.round((0.76 + h * 0.24) * 255);
+      const [rMin, rMax] = opts.roughnessRange ?? [0.28, 0.46];
+      const roughVal = Math.round((rMax - h * (rMax - rMin)) * 255);
+      const [aoMin, aoMax] = opts.aoRange ?? [0.76, 1.0];
+      const aoVal = Math.round((aoMin + h * (aoMax - aoMin)) * 255);
 
       const idx = (py * size + px) * 4;
       aImg.data[idx] = rCol;
@@ -209,17 +213,23 @@ export function bakeBellyScuteTextures(size = 512): PbrTextureSet {
 /**
  * Bakes leathery dragon wing membrane with glowing amber-orange gradient and organic veins.
  */
-export function bakeWingMembraneTextures(size = 512): PbrTextureSet {
+export interface WingMembraneOptions {
+  stops?: [string, string, string, string];
+  veinColor?: string;
+  emissiveColor?: string;
+}
+
+export function bakeWingMembraneTextures(size = 512, opts: WingMembraneOptions = {}): PbrTextureSet {
   const [albedoC, aCtx] = makeCanvas(size);
   const [emissiveC, eCtx] = makeCanvas(size);
   const [roughC, rCtx] = makeCanvas(size);
 
-  // Base gradient from deep scarlet near wing arm to translucent warm amber-gold toward trailing edge
+  const stops = opts.stops ?? ['#B91C1C', '#EA580C', '#F59E0B', '#FBBF24'];
   const grad = aCtx.createLinearGradient(0, 0, size, size);
-  grad.addColorStop(0.0, '#B91C1C');
-  grad.addColorStop(0.42, '#EA580C');
-  grad.addColorStop(0.85, '#F59E0B');
-  grad.addColorStop(1.0, '#FBBF24');
+  grad.addColorStop(0.0, stops[0]);
+  grad.addColorStop(0.42, stops[1]);
+  grad.addColorStop(0.85, stops[2]);
+  grad.addColorStop(1.0, stops[3]);
   aCtx.fillStyle = grad;
   aCtx.fillRect(0, 0, size, size);
 
@@ -239,7 +249,7 @@ export function bakeWingMembraneTextures(size = 512): PbrTextureSet {
   ];
 
   for (const [x0, y0, cx, cy, x1, y1] of veins) {
-    aCtx.strokeStyle = 'rgba(254, 215, 170, 0.42)';
+    aCtx.strokeStyle = opts.veinColor ?? 'rgba(254, 215, 170, 0.42)';
     aCtx.lineWidth = size * 0.012;
     aCtx.lineCap = 'round';
     aCtx.beginPath();
@@ -247,7 +257,7 @@ export function bakeWingMembraneTextures(size = 512): PbrTextureSet {
     aCtx.quadraticCurveTo(cx * size, cy * size, x1 * size, y1 * size);
     aCtx.stroke();
 
-    eCtx.strokeStyle = 'rgba(255, 150, 35, 0.55)';
+    eCtx.strokeStyle = opts.emissiveColor ?? 'rgba(255, 150, 35, 0.55)';
     eCtx.lineWidth = size * 0.008;
     eCtx.lineCap = 'round';
     eCtx.beginPath();
@@ -391,6 +401,80 @@ export function bakeDragonEyeTextures(size = 512): PbrTextureSet {
   eCtx.fillStyle = eGrad;
   eCtx.beginPath();
   eCtx.arc(cx, cy, r * 0.68, 0, Math.PI * 2);
+  eCtx.fill();
+
+  return {
+    map: finalizeTexture(albedoC, true),
+    emissiveMap: finalizeTexture(emissiveC, true),
+  };
+}
+
+export function bakeStarterConceptEyeTextures(size = 512): PbrTextureSet {
+  const [albedoC, ctx] = makeCanvas(size);
+  const [emissiveC, eCtx] = makeCanvas(size);
+
+  const cx = size * 0.50;
+  const cy = size * 0.50;
+  const r = size * 0.49;
+
+  // Clean warm sclera
+  ctx.fillStyle = '#FFFDF9';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle curved dark upper-lid shadow rim hugging top arc of eye (y=0 is top when flipY=false)
+  const topRim = ctx.createLinearGradient(0, 0, 0, size * 0.22);
+  topRim.addColorStop(0, 'rgba(40, 8, 12, 0.34)');
+  topRim.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = topRim;
+  ctx.fillRect(0, 0, size, size);
+
+  // Rich emerald-jade iris (matches Starter Level 1-2 concept eye tones)
+  const irisR = r * 0.84;
+  const irisGrad = ctx.createRadialGradient(cx, cy + irisR * 0.20, irisR * 0.14, cx, cy, irisR);
+  irisGrad.addColorStop(0.0, '#10B981');
+  irisGrad.addColorStop(0.45, '#059669');
+  irisGrad.addColorStop(0.84, '#064E3B');
+  irisGrad.addColorStop(1.0, '#022C22');
+  ctx.fillStyle = irisGrad;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, irisR * 0.94, irisR * 1.02, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Bright luminous lower-iris bounce light (bottom of eye)
+  const bounce = ctx.createRadialGradient(cx, cy + irisR * 0.48, 0, cx, cy + irisR * 0.48, irisR * 0.54);
+  bounce.addColorStop(0.0, 'rgba(110, 231, 183, 0.68)');
+  bounce.addColorStop(1.0, 'rgba(16, 185, 129, 0)');
+  ctx.fillStyle = bounce;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, irisR * 0.88, irisR * 0.96, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Deep glossy obsidian pupil
+  ctx.fillStyle = '#050B12';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy - irisR * 0.02, irisR * 0.58, irisR * 0.65, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crisp bright primary catchlight at TOP-LEFT + crisp secondary sparkle at LOWER-RIGHT
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.ellipse(cx - irisR * 0.30, cy - irisR * 0.36, irisR * 0.21, irisR * 0.23, -0.35, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(cx + irisR * 0.28, cy + irisR * 0.34, irisR * 0.09, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Gentle iris luminescence (higher at bright lower iris bounce)
+  eCtx.fillStyle = '#000000';
+  eCtx.fillRect(0, 0, size, size);
+  const eGrad = eCtx.createRadialGradient(cx, cy + irisR * 0.32, irisR * 0.1, cx, cy, irisR * 0.84);
+  eGrad.addColorStop(0.0, 'rgba(52, 211, 153, 0.32)');
+  eGrad.addColorStop(0.75, 'rgba(5, 150, 105, 0.14)');
+  eGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+  eCtx.fillStyle = eGrad;
+  eCtx.beginPath();
+  eCtx.arc(cx, cy, irisR * 0.84, 0, Math.PI * 2);
   eCtx.fill();
 
   return {

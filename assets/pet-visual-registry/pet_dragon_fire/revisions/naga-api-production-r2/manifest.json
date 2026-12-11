@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 2,
+  "petId": "pet_dragon_fire",
+  "revision": "naga-api-production-r2",
+  "displayName": "Naga Api",
+  "upAxis": "+Y",
+  "forwardAxis": "+Z",
+  "unitScale": 1.0,
+  "groundOffset": 0.0,
+  "animations": {
+    "idle": "Idle_Grounded",
+    "flap": "Wing_Flap_Grounded",
+    "tail": "Tail_Sway",
+    "walk": "Walk",
+    "land": "Land",
+    "cheer": "Cheer",
+    "evolution": "Evolution_Flourish",
+    "breath": "Breath"
+  },
+  "stages": {
+    "1": {
+      "model": "naga-api-level-01-starter.glb"
+    },
+    "3": {
+      "model": "naga-api-level-03-youngling.glb"
+    },
+    "5": {
+      "model": "naga-api-level-05-awakened.glb"
+    },
+    "8": {
+      "model": "naga-api-level-08-ascendant.glb"
+    },
+    "11": {
+      "model": "naga-api-level-11-mythic.glb"
+    },
+    "15": {
+      "model": "naga-api-level-15-ultimate.glb"
+    }
+  }
+}

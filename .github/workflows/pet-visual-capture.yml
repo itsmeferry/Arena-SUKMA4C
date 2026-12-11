@@ -10,6 +10,7 @@ on:
       - 'src/components/RobloxAvatar3D.tsx'
       - 'src/components/PetRenderReview.tsx'
       - 'scripts/capture-pet-visuals.mjs'
+      - '.github/workflows/pet-visual-capture.yml'
 
 permissions:
   contents: write

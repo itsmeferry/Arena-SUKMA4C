@@ -40,7 +40,7 @@ def read_glb(path):
     if json_type != 0x4E4F534A or 20 + json_len > len(data):
         fail(f"Missing GLB JSON chunk: {path}")
     try:
-        doc = json.loads(data[20:20 + json_len].decode("utf-8").rstrip(" \\t\\r\\n\\0"))
+        doc = json.loads(data[20:20 + json_len].decode("utf-8").rstrip(" \t\r\n\0"))
     except Exception as exc:
         fail(f"Invalid GLB JSON chunk {path}: {exc}")
     return data, doc
@@ -86,7 +86,7 @@ def validate_stage(stage, label, item, hashes):
     if not os.path.isfile(image_path):
         fail(f"Missing preview: {image_path}")
     png = open(image_path, "rb").read(24)
-    if len(png) < 24 or png[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+    if len(png) < 24 or png[:8] != b"\x89PNG\r\n\x1a\n":
         fail(f"Invalid PNG preview: {image_path}")
     width, height = struct.unpack(">II", png[16:24])
     if (width, height) != (900, 900):

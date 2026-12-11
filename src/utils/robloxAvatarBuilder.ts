@@ -1929,7 +1929,8 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
 
     // Dramatic Multi-Stage Volumetric 3D Fire Breath projecting forward (+Z)
     const flameAnchor = new THREE.Group();
-    flameAnchor.position.set(0, 0.18, 0.64);
+    // Keep ember particles behind the muzzle as a tail/aura accent, never as a permanent fire-breath blob.
+    flameAnchor.position.set(0, -0.04, -0.58);
     petBody.add(flameAnchor);
 
     const flameMats = [
@@ -1967,10 +1968,10 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
       dragonFlames.push({
         mesh,
         phase: i / 8,
-        maxDist: 0.38 + (i % 4) * 0.08,
-        spreadX: ((i % 3) - 1) * 0.09,
-        spreadY: (((i + 1) % 3) - 1) * 0.07,
-        baseScale: isCone ? 0.82 : 0.72,
+        maxDist: 0.16 + (i % 4) * 0.035,
+        spreadX: ((i % 3) - 1) * 0.055,
+        spreadY: (((i + 1) % 3) - 1) * 0.045,
+        baseScale: isCone ? 0.34 : 0.28,
       });
     }
 
@@ -2062,7 +2063,7 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
         flapSpeed: 4.2 + Math.min(1.5, safeEvolutionLevel * 0.08),
         flapAmp: 0.12 + (safeEvolutionLevel >= 8 ? 0.07 : 0) + (safeEvolutionLevel >= 15 ? 0.05 : 0),
       },
-      petFloatBaseY: 0.53,
+      petFloatBaseY: 0.53 * growthScale,
       dragonFlames,
     };
   }
@@ -4698,8 +4699,8 @@ export function animateRobloxRig(
       // Grounded companion idle: stable footing, subtle breathing and a small in-place hop.
       rig.petOrbitPivot.rotation.y = 0;
       const baseY = rig.petFloatBaseY ?? 0.42;
-      const hop = isPlayfulHop ? Math.abs(Math.sin(t * 7.2)) * 0.055 : 0;
-      const targetDragonY = baseY + Math.sin(t * 2.4) * 0.012 + hop;
+      const hop = isPlayfulHop ? Math.abs(Math.sin(t * 7.2)) * 0.024 : 0;
+      const targetDragonY = baseY + Math.sin(t * 2.4) * 0.004 + hop;
       const targetDragonRotX = isCuriousPause ? -0.035 : Math.sin(t * 1.8) * 0.018;
       const targetDragonRotZ = Math.sin(t * 1.5) * 0.018;
       rig.petBody.position.y = THREE.MathUtils.damp(rig.petBody.position.y, targetDragonY, petDampLambda, dt);

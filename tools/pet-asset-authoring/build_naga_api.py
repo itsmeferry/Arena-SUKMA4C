@@ -4,6 +4,8 @@ from math import sin, cos, pi
 
 OUT = os.environ.get("PET_ASSET_OUT", "assets/pet-visual-registry/pet_dragon_fire")
 os.makedirs(OUT, exist_ok=True)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+
 STAGES = [
     (1,"starter",.88,.90,.88,.90,False,False),(3,"youngling",.98,.98,1.12,1.15,False,False),
     (5,"awakened",1.14,1.06,1.48,1.40,True,False),(8,"ascendant",1.28,1.12,1.95,1.72,True,False),
@@ -183,7 +185,6 @@ def render_exported(glb,stage,name):
     s.view_settings.view_transform='AgX';s.render.image_settings.file_format='PNG';s.render.filepath=os.path.join(OUT,f"level-{stage:02d}-{name}.png")
     bpy.ops.render.render(write_still=True)
 def main():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
     for stage,name,bs,hs,ws,h,armor,aura in STAGES:
         glb=build_stage(stage,name,bs,hs,ws,h,armor,aura);render_exported(glb,stage,name);print("BUILT_AND_RENDERED",stage,glb)
     manifest={"schemaVersion":1,"petId":"pet_dragon_fire","revision":"naga-api-production-r1","displayName":"Naga Api","forwardAxis":"+Z","unitScale":1.0,"groundOffset":0.0,

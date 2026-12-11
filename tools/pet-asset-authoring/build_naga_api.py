@@ -161,6 +161,22 @@ def build_stage(stage,name,bs,hs,ws,height,armor,aura):
     action(rig,"Walk",[("front_leg.L","rotation_euler",[(1,(.22,0,0)),(12,(-.22,0,0)),(24,(.22,0,0))])])
     action(rig,"Land",[("root","location",[(1,(0,0,0)),(8,(0,.08,0)),(16,(0,0,0))])])
     action(rig,"Breath",[("spine_02","scale",[(1,(1,1,1)),(24,(1.015,1.015,1.015)),(48,(1,1,1))])])
+    # The authoring meshes/bones above are authored in a Y-up local convention.
+    # Blender and the render stage are Z-up. Rotate the complete rig once, then
+    # apply the stage growth factor so each evolution has a real size change.
+    rig.rotation_mode='XYZ'
+    rig.rotation_euler.x=pi/2
+    rig.scale=(height,height,height)
+    bpy.context.view_layer.update()
+    rig_bounds=[]
+    for obj in bpy.context.scene.objects:
+        if obj.type=='MESH' and obj.get("rig_bone"):
+            rig_bounds.extend([obj.matrix_world @ Vector(corner) for corner in obj.bound_box])
+    if not rig_bounds:
+        raise RuntimeError("NagaApi stage has no skinned mesh bounds")
+    lowest_z=min(v.z for v in rig_bounds)
+    rig.location.z-=lowest_z
+    bpy.context.view_layer.update()
     bpy.ops.object.select_all(action='DESELECT')
     for o in bpy.context.scene.objects:
         if o==rig or o.get("rig_bone"):o.select_set(True)
@@ -179,15 +195,24 @@ def render_exported(glb,stage,name):
             bounds.extend([obj.matrix_world @ Vector(corner) for corner in obj.bound_box])
     minv=Vector((min(v.x for v in bounds),min(v.y for v in bounds),min(v.z for v in bounds)))
     maxv=Vector((max(v.x for v in bounds),max(v.y for v in bounds),max(v.z for v in bounds)))
-    target=(minv+maxv)*.5; span=max(maxv.x-minv.x,maxv.y-minv.y,maxv.z-minv.z,1.0)
-    camloc=target+Vector((span*.78,span*.42,span*1.72))
+    target=(minv+maxv)*.5
+    span=max(maxv.x-minv.x,maxv.y-minv.y,maxv.z-minv.z,1.0)
+    # Imported GLB is now Blender Z-up. The dragon's face points toward -Y.
+    camloc=target+Vector((span*.72,-span*2.15,span*.58))
     bpy.ops.object.camera_add(location=camloc);cam=bpy.context.object
-    cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler();cam.data.lens=52;bpy.context.scene.camera=cam
+    cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler()
+    cam.data.lens=52;bpy.context.scene.camera=cam
     def area(n,loc,power,color,size):
-        bpy.ops.object.light_add(type='AREA',location=loc);l=bpy.context.object;l.name=n;l.data.energy=power;l.data.color=color;l.data.shape='DISK';l.data.size=size
-        l.rotation_euler=(Vector((0,1.2,0))-l.location).to_track_quat('-Z','Y').to_euler()
-    area("Key_Softbox",(3.8,5.5,4),850,(1,.78,.56),4);area("Fill_Softbox",(-4,3.2,2),650,(.42,.68,1),3.5);area("Rim_Softbox",(0,4.2,-4),1000,(1,.25,.08),3)
-    bpy.ops.mesh.primitive_cylinder_add(vertices=64,radius=1.55,depth=.16,location=(0,.0,0));ped=bpy.context.object;ped.name="Render_Only_Pedestal";ped.data.materials.append(MAT["gold"])
+        bpy.ops.object.light_add(type='AREA',location=loc);l=bpy.context.object
+        l.name=n;l.data.energy=power;l.data.color=color;l.data.shape='DISK';l.data.size=size
+        l.rotation_euler=(target-l.location).to_track_quat('-Z','Y').to_euler()
+    area("Key_Softbox",(span*1.8,-span*1.8,span*2.1),1100,(1,.78,.56),span*1.5)
+    area("Fill_Softbox",(-span*1.7,-span*1.0,span*.9),800,(.42,.68,1),span*1.4)
+    area("Rim_Softbox",(0,span*1.5,span*1.7),1300,(1,.25,.08),span*1.3)
+    # Ground pedestal is aligned to Blender's Z-up axis and placed under the feet.
+    pedestal_z=minv.z-.11
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64,radius=max(span*.56,1.05),depth=.16,location=(target.x,pedestal_z,0))
+    ped=bpy.context.object;ped.name="Render_Only_Pedestal";ped.data.materials.append(MAT["gold"])
     bevel=ped.modifiers.new("Soft_Edge","BEVEL");bevel.width=.06;bevel.segments=3;ped.modifiers.new("Weighted_Normals","WEIGHTED_NORMAL")
     world=bpy.data.worlds.new("PintarVerse_Studio") if not bpy.data.worlds else bpy.data.worlds[0]
     bpy.context.scene.world=world;world.use_nodes=True;world.node_tree.nodes["Background"].inputs[0].default_value=(.012,.025,.09,1);world.node_tree.nodes["Background"].inputs[1].default_value=.45
@@ -197,12 +222,12 @@ def render_exported(glb,stage,name):
 def main():
     for stage,name,bs,hs,ws,h,armor,aura in STAGES:
         glb=build_stage(stage,name,bs,hs,ws,h,armor,aura);render_exported(glb,stage,name);print("BUILT_AND_RENDERED",stage,glb)
-    manifest={"schemaVersion":1,"petId":"pet_dragon_fire","revision":"naga-api-production-r1","displayName":"Naga Api","forwardAxis":"+Z","unitScale":1.0,"groundOffset":0.0,
+    manifest={"schemaVersion":2,"petId":"pet_dragon_fire","revision":"naga-api-production-r2","displayName":"Naga Api","upAxis":"+Y","forwardAxis":"+Z","unitScale":1.0,"groundOffset":0.0,
       "animations":{"idle":"Idle_Grounded","flap":"Wing_Flap_Grounded","tail":"Tail_Sway","walk":"Walk","land":"Land","cheer":"Cheer","evolution":"Evolution_Flourish","breath":"Breath"},"stages":{}}
     for stage,name,*_ in STAGES:manifest["stages"][str(stage)]={"model":f"naga-api-level-{stage:02d}-{name}.glb"}
     with open(os.path.join(OUT,"manifest.json"),"w") as f:json.dump(manifest,f,indent=2)
     with open(os.path.join(OUT,"REVISION.md"),"w") as f:
-        f.write("# Naga Api — Production GLB Revision R1\n\nGenerated by the Blender authoring pipeline. Each PNG preview is rendered by re-importing the exact exported GLB, not from concept art.\n")
+        f.write("# Naga Api — Production GLB Revision R2\n\nCoordinate-space corrected: Y-up GLB, +Z forward, Z-up Blender render scene. Stage growth scale is applied to the complete rig. Each PNG preview is rendered by re-importing the exact exported GLB.\n")
         for stage,name,*_ in STAGES:f.write(f"\n## Level {stage} — {name.title()}\n\n![Level {stage}](level-{stage:02d}-{name}.png)\n")
     print("NAGA_API_REVISION_READY")
 if __name__=="__main__":main()

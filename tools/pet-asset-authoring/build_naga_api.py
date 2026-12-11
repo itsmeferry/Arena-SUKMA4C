@@ -91,8 +91,9 @@ def action(rig,name,keys):
         if not pb:continue
         pb.rotation_mode='XYZ'
         for frame,value in vals:setattr(pb,ch,value);pb.keyframe_insert(data_path=ch,frame=frame,group=bn)
-    for fc in a.fcurves:
-        for kp in fc.keyframe_points:kp.interpolation='BEZIER'
+    if hasattr(a,"fcurves"):
+        for fc in a.fcurves:
+            for kp in fc.keyframe_points:kp.interpolation="BEZIER"
     return a
 def build_stage(stage,name,bs,hs,ws,height,armor,aura):
     bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)

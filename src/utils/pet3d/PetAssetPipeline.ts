@@ -46,7 +46,7 @@ interface CachedGltf {
   animations: THREE.AnimationClip[];
 }
 
-function resolveStage(level: number): PetEvolutionStage {
+export function resolvePetEvolutionStage(level: number): PetEvolutionStage {
   const safeLevel = THREE.MathUtils.clamp(Math.round(level), 1, 15);
   let result: PetEvolutionStage = 1;
   for (const stage of PET_EVOLUTION_STAGES) {
@@ -101,20 +101,18 @@ export class PetAssetPipeline {
 
   async createInstance(
     manifest: PetAssetManifest,
+    manifestUrl: string,
     level: number,
     tier: PetRenderTier,
   ): Promise<PetAssetInstance> {
     this.assertActive();
     this.validateManifest(manifest, manifest.petId);
-    const stage = resolveStage(level);
+    const stage = resolvePetEvolutionStage(level);
     const stageAsset = manifest.stages[stage];
     if (!stageAsset) throw new Error(`Missing stage ${stage} in pet manifest: ${manifest.petId}`);
 
     const selectedPath = stageAsset.lod?.[tier] ?? stageAsset.model;
-    const url = resolveAssetUrl(
-      new URL(manifest.petId + '/manifest.json', window.location.origin + '/assets/pets/').toString(),
-      selectedPath,
-    );
+    const url = resolveAssetUrl(manifestUrl, selectedPath);
     const source = await this.loadGltf(url);
     this.assertActive();
 

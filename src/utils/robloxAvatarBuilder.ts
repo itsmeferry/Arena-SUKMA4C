@@ -1759,12 +1759,12 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
   const petBody = new THREE.Group();
   petOrbitPivot.add(petBody);
 
-  // ==================== RARE (LANGKA): GIANT FLYING FIRE-BREATHING DRAGON ====================
+  // ==================== RARE (LANGKA): GROUNDED CHIBI FIRE DRAGON ====================
   if (petId === 'pet_dragon_fire') {
-    petBody.position.set(isSnapshot ? 0.96 : 1.12, isSnapshot ? 1.92 : 2.04, 0);
-    petBody.rotation.y = Math.PI; // Nose faces -Z tangent of orbit when rotating +Y
-    petBody.rotation.z = 0.14;
-    petBody.scale.setScalar(isSnapshot ? 1.24 : 1.52);
+    petBody.position.set(isSnapshot ? 0.96 : 1.12, 0.42, 0);
+    petBody.rotation.y = Math.PI;
+    petBody.rotation.z = 0;
+    petBody.scale.setScalar(isSnapshot ? 1.18 : 1.32);
 
     const crimsonMat = new THREE.MeshStandardMaterial({
       color: '#DC2626',
@@ -1790,57 +1790,69 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
       roughness: 0.12,
     });
 
-    const torso = new THREE.Mesh(new RoundedBoxGeometry(0.32, 0.25, 0.5, 3, 0.07), crimsonMat);
+    const torso = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.36, 0.52, 4, 0.13), crimsonMat);
     torso.castShadow = true;
     petBody.add(torso);
 
-    const belly = new THREE.Mesh(new RoundedBoxGeometry(0.25, 0.09, 0.44, 2, 0.03), goldScaleMat);
-    belly.position.set(0, -0.1, 0.01);
+    // Four short, rounded legs keep the dragon visibly grounded in every evolution stage.
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const leg = new THREE.Mesh(new RoundedBoxGeometry(0.13, 0.2, 0.14, 3, 0.045), crimsonMat);
+        leg.position.set(sx * 0.15, -0.25, sz * 0.16);
+        leg.castShadow = true;
+        const paw = new THREE.Mesh(new RoundedBoxGeometry(0.15, 0.075, 0.16, 3, 0.03), darkCrimsonMat);
+        paw.position.set(sx * 0.15, -0.36, sz * 0.18);
+        petBody.add(leg, paw);
+      }
+    }
+
+    const belly = new THREE.Mesh(new RoundedBoxGeometry(0.32, 0.12, 0.44, 3, 0.05), goldScaleMat);
+    belly.position.set(0, -0.13, 0.035);
     petBody.add(belly);
 
     // Muscular arched neck + Fierce Head facing +Z
-    const neck = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.22, 0.22, 2, 0.04), crimsonMat);
-    neck.position.set(0, 0.12, 0.25);
+    const neck = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.25, 0.24, 3, 0.08), crimsonMat);
+    neck.position.set(0, 0.16, 0.25);
     neck.rotation.x = -0.38;
     petBody.add(neck);
 
-    const head = new THREE.Mesh(new RoundedBoxGeometry(0.26, 0.2, 0.28, 3, 0.05), crimsonMat);
-    head.position.set(0, 0.22, 0.37);
+    const head = new THREE.Mesh(new RoundedBoxGeometry(0.42, 0.36, 0.34, 4, 0.12), crimsonMat);
+    head.position.set(0, 0.31, 0.39);
     head.castShadow = true;
     petBody.add(head);
 
-    const snout = new THREE.Mesh(new RoundedBoxGeometry(0.18, 0.11, 0.18, 2, 0.03), darkCrimsonMat);
-    snout.position.set(0, 0.21, 0.54);
+    const snout = new THREE.Mesh(new RoundedBoxGeometry(0.25, 0.13, 0.19, 3, 0.06), darkCrimsonMat);
+    snout.position.set(0, 0.25, 0.59);
     petBody.add(snout);
 
     // Articulated Hinged Lower Jaw
     const petJaw = new THREE.Group();
-    petJaw.position.set(0, 0.15, 0.46);
-    const jawMesh = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.06, 0.16, 2, 0.02), darkCrimsonMat);
-    jawMesh.position.set(0, -0.02, 0.08);
+    petJaw.position.set(0, 0.17, 0.53);
+    const jawMesh = new THREE.Mesh(new RoundedBoxGeometry(0.22, 0.07, 0.17, 3, 0.03), darkCrimsonMat);
+    jawMesh.position.set(0, -0.035, 0.075);
     petJaw.add(jawMesh);
     petBody.add(petJaw);
 
     for (const side of [-1, 1]) {
-      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.18, 6), goldScaleMat);
-      horn.position.set(side * 0.09, 0.35, 0.28);
+      const horn = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.13, 7), goldScaleMat);
+      horn.position.set(side * 0.14, 0.49, 0.31);
       horn.rotation.x = -0.8;
       horn.rotation.z = side * -0.22;
       petBody.add(horn);
 
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 8), eyeGlowMat);
-      eye.position.set(side * 0.11, 0.25, 0.46);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.047, 12, 12), eyeGlowMat);
+      eye.position.set(side * 0.15, 0.34, 0.565);
       petBody.add(eye);
     }
 
     // Long Spiked Dragon Tail behind (-Z)
-    const tail1 = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.54, 8), darkCrimsonMat);
-    tail1.position.set(0, -0.01, -0.46);
+    const tail1 = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.38, 8), darkCrimsonMat);
+    tail1.position.set(0, -0.02, -0.43);
     tail1.rotation.x = -Math.PI / 2 + 0.2;
     petBody.add(tail1);
 
     const tailTip = new THREE.Mesh(new THREE.OctahedronGeometry(0.085, 0), goldScaleMat);
-    tailTip.position.set(0, 0.06, -0.73);
+    tailTip.position.set(0, 0.02, -0.64);
     petBody.add(tailTip);
 
     // Dorsal golden spine spikes
@@ -1860,19 +1872,19 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
     });
     const leftWing = new THREE.Group();
     leftWing.position.set(-0.14, 0.1, 0.02);
-    const leftPanel = new THREE.Mesh(new RoundedBoxGeometry(0.86, 0.032, 0.4, 2, 0.01), wingMat);
-    leftPanel.position.set(-0.43, 0, -0.04);
-    const leftBone = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.044, 0.055), goldScaleMat);
-    leftBone.position.set(-0.43, 0.016, 0.14);
+    const leftPanel = new THREE.Mesh(new RoundedBoxGeometry(0.58, 0.045, 0.3, 3, 0.035), wingMat);
+    leftPanel.position.set(-0.29, 0, -0.04);
+    const leftBone = new THREE.Mesh(new RoundedBoxGeometry(0.58, 0.05, 0.07, 2, 0.02), goldScaleMat);
+    leftBone.position.set(-0.29, 0.016, 0.1);
     leftWing.add(leftPanel, leftBone);
     petBody.add(leftWing);
 
     const rightWing = new THREE.Group();
     rightWing.position.set(0.14, 0.1, 0.02);
-    const rightPanel = new THREE.Mesh(new RoundedBoxGeometry(0.86, 0.032, 0.4, 2, 0.01), wingMat);
-    rightPanel.position.set(0.43, 0, -0.04);
-    const rightBone = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.044, 0.055), goldScaleMat);
-    rightBone.position.set(0.43, 0.016, 0.14);
+    const rightPanel = new THREE.Mesh(new RoundedBoxGeometry(0.58, 0.045, 0.3, 3, 0.035), wingMat);
+    rightPanel.position.set(0.29, 0, -0.04);
+    const rightBone = new THREE.Mesh(new RoundedBoxGeometry(0.58, 0.05, 0.07, 2, 0.02), goldScaleMat);
+    rightBone.position.set(0.29, 0.016, 0.1);
     rightWing.add(rightPanel, rightBone);
     petBody.add(rightWing);
 
@@ -1903,7 +1915,7 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
     ];
 
     const dragonFlames: DragonFlameParticle[] = [];
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 8; i++) {
       const isCone = i % 2 === 0;
       const mesh = new THREE.Mesh(
         isCone ? new THREE.ConeGeometry(0.1, 0.26, 7) : new THREE.SphereGeometry(0.082, 8, 8),
@@ -1915,11 +1927,11 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
       flameAnchor.add(mesh);
       dragonFlames.push({
         mesh,
-        phase: i / 16,
-        maxDist: 0.85 + (i % 4) * 0.16,
-        spreadX: ((i % 3) - 1) * 0.14,
-        spreadY: (((i + 1) % 3) - 1) * 0.1,
-        baseScale: isCone ? 1.38 : 1.16,
+        phase: i / 8,
+        maxDist: 0.38 + (i % 4) * 0.08,
+        spreadX: ((i % 3) - 1) * 0.09,
+        spreadY: (((i + 1) % 3) - 1) * 0.07,
+        baseScale: isCone ? 0.82 : 0.72,
       });
     }
 
@@ -2000,10 +2012,10 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
       petWings: {
         left: leftWing,
         right: rightWing,
-        flapSpeed: 10.5 + Math.min(2, safeEvolutionLevel * 0.08),
-        flapAmp: 0.65 + (safeEvolutionLevel >= 8 ? 0.08 : 0),
+        flapSpeed: 4.8 + Math.min(1.2, safeEvolutionLevel * 0.04),
+        flapAmp: 0.16 + (safeEvolutionLevel >= 8 ? 0.04 : 0),
       },
-      petFloatBaseY: isSnapshot ? 1.98 : 2.28,
+      petFloatBaseY: 0.42,
       dragonFlames,
     };
   }
@@ -4636,29 +4648,13 @@ export function animateRobloxRig(
     const petDampLambda = 6.2;
 
     if (rig.dragonFlames && rig.petOrbitPivot) {
-      const isPodium = rig.flightMode === 'podium';
-      const orbitAngle = t * 0.92 + Math.sin(t * 0.37) * 0.65;
-      rig.petOrbitPivot.rotation.y = orbitAngle;
-      if (!rig.isSnapshot) {
-        const targetPivotX = Math.sin(t * 0.71) * (isPodium ? 0.14 : 0.2) + Math.cos(t * 0.43) * 0.06;
-        const targetPivotZ = Math.cos(t * 1.13) * (isPodium ? 0.14 : 0.18);
-        rig.petOrbitPivot.position.x = THREE.MathUtils.damp(
-          rig.petOrbitPivot.position.x,
-          targetPivotX,
-          petDampLambda,
-          dt,
-        );
-        rig.petOrbitPivot.position.z = THREE.MathUtils.damp(
-          rig.petOrbitPivot.position.z,
-          targetPivotZ,
-          petDampLambda,
-          dt,
-        );
-      }
-      const targetDragonY =
-        (rig.petFloatBaseY ?? 2.04) + Math.sin(t * 2.9) * 0.13 + (isPlayfulHop ? Math.abs(Math.sin(t * 8.4)) * 0.16 : 0);
-      const targetDragonRotX = Math.sin(t * 2.9) * 0.13 + (isCuriousPause ? -0.14 : 0);
-      const targetDragonRotZ = 0.14 + Math.cos(t * 1.9) * 0.14;
+      // Grounded companion idle: stable footing, subtle breathing and a small in-place hop.
+      rig.petOrbitPivot.rotation.y = 0;
+      const baseY = rig.petFloatBaseY ?? 0.42;
+      const hop = isPlayfulHop ? Math.abs(Math.sin(t * 7.2)) * 0.055 : 0;
+      const targetDragonY = baseY + Math.sin(t * 2.4) * 0.012 + hop;
+      const targetDragonRotX = isCuriousPause ? -0.035 : Math.sin(t * 1.8) * 0.018;
+      const targetDragonRotZ = Math.sin(t * 1.5) * 0.018;
       rig.petBody.position.y = THREE.MathUtils.damp(rig.petBody.position.y, targetDragonY, petDampLambda, dt);
       rig.petBody.rotation.x = THREE.MathUtils.damp(rig.petBody.rotation.x, targetDragonRotX, petDampLambda, dt);
       rig.petBody.rotation.z = THREE.MathUtils.damp(rig.petBody.rotation.z, targetDragonRotZ, petDampLambda, dt);

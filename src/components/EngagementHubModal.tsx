@@ -434,7 +434,7 @@ export function EngagementHubModal({
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                     <p className="text-xs font-semibold text-slate-600">
                       {petEvo.isUltimate
-                        ? 'Ultimate Evolution tercapai! Bentuk, emblem, latar, dan efek puncak telah terbuka.'
+                        ? 'Ultimate Evolution tercapai! Pet telah mencapai bentuk puncak Level 15.'
                         : `Butuh ${Math.max(0, petEvo.nextLevelXp! - petCare.xp)} XP lagi menuju level berikutnya.`}
                     </p>
                     <button

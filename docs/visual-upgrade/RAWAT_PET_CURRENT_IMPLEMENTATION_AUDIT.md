@@ -2,7 +2,7 @@
 
 Date: 2026-12-11  
 Branch: `feat/premium-roblox-3d-visual-upgrade`  
-Status: Audit complete; implementation follows in incremental commits.
+Status: Audit complete; progression core and the first dragon visual prototype are implemented on this branch. Full 12-pet visual rollout and device validation remain in progress.
 
 ## 1. Existing feature locations
 
@@ -77,3 +77,21 @@ This means 28 successful feeds from a new pet to Ultimate at the existing +35 XP
 ## 7. Explicitly not changed
 
 No account/auth, student records, quiz/learning, student XP, ranking, payment, shop pricing, coin rewards, food economy, or unrelated routes are changed by this audit.
+
+
+## 8. Implementation progress (2026-12-11)
+
+- Added the typed 1–15 progression helper with thresholds from 0 to 980 Pet XP.
+- Adopted the proposed 70 XP per level curve; the existing +35 Pet XP per feed remains unchanged.
+- Widened `PetCareRecord.level` to support 1–15 and normalize persisted legacy level values from cumulative XP.
+- Server-side feeding now stops adding Pet XP at Ultimate while retaining the existing care-stat and Season Pass behavior.
+- Rawat Pet now shows a level progress bar, five evolution milestone states, and an Ultimate state.
+- Added a 3D preview to Rawat Pet and a first procedural evolution prototype for `pet_dragon_fire` at levels 3, 5, 8, 11, and 15.
+- Added regression tests for progression boundaries, milestone unlocks, Ultimate cap, and the 28-feed journey.
+
+### Not yet verified
+
+- TypeScript, production build, and the new test command have not yet been executed in this environment.
+- Android device frame-time, thermal, memory, WebGL lifecycle, and context-loss testing remain open.
+- The other 11 pet evolution prototypes, per-pet emblem/background reward presentation, and full cross-surface propagation remain open.
+- Do not mark the feature or Phase 1 complete until validation is green.

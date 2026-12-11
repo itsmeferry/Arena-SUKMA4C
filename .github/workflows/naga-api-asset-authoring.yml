@@ -1,0 +1,72 @@
+name: Naga Api Production Asset Authoring
+
+on:
+  push:
+    branches:
+      - feat/premium-roblox-3d-visual-upgrade
+    paths:
+      - tools/pet-asset-authoring/**
+      - .github/workflows/naga-api-asset-authoring.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: naga-api-asset-authoring-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  author-and-render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout development branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Install Blender
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+
+      - name: Verify Blender runtime
+        run: blender --version
+
+      - name: Generate six rigged GLB stage assets and render the exported GLBs
+        env:
+          PET_ASSET_OUT: assets/pet-visual-registry/pet_dragon_fire/revisions/naga-api-production-r1
+        run: |
+          blender --background --python tools/pet-asset-authoring/build_naga_api.py
+
+      - name: Validate generated deliverables
+        run: |
+          python3 - <<'PY'
+          import json, os, struct
+          root = "assets/pet-visual-registry/pet_dragon_fire/revisions/naga-api-production-r1"
+          manifest = json.load(open(os.path.join(root, "manifest.json")))
+          assert len(manifest["stages"]) == 6, manifest["stages"]
+          for stage, item in manifest["stages"].items():
+              path = os.path.join(root, item["model"])
+              assert os.path.isfile(path) and os.path.getsize(path) > 1000, path
+              with open(path, "rb") as f:
+                  magic, version, length = struct.unpack("<4sII", f.read(12))
+              assert magic == b"glTF" and version == 2 and length == os.path.getsize(path), path
+              image = os.path.join(root, f"level-{int(stage):02d}-" + {1:"starter",3:"youngling",5:"awakened",8:"ascendant",11:"mythic",15:"ultimate"}[int(stage)] + ".png")
+              assert os.path.isfile(image) and os.path.getsize(image) > 10000, image
+          print("Six GLB binaries and six production renders validated.")
+          PY
+
+      - name: Commit production assets and exact GLB renders
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add assets/pet-visual-registry/pet_dragon_fire/revisions/naga-api-production-r1
+          if git diff --cached --quiet; then
+            echo "No asset changes to commit."
+          else
+            git commit -m "Add Naga Api production GLB revision R1 and exact renders"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi

@@ -1188,13 +1188,54 @@ function getSharedStudioEnvTexture(): THREE.CanvasTexture | null {
   return tex;
 }
 
+export type AvatarRenderTier = 'low' | 'balanced' | 'high';
+
+export interface AvatarRenderProfile {
+  tier: AvatarRenderTier;
+  pixelRatio: number;
+  shadows: boolean;
+  shadowMapSize: number;
+}
+
+/**
+ * Shared device-aware quality budget for all character presentation surfaces.
+ * Touch devices retain the existing no-shadow path to protect Android thermals
+ * and frame pacing; desktop-class devices can use the premium shadow pass.
+ */
+export function resolveAvatarRenderProfile(
+  isSoftwareGl: boolean,
+  isTouch: boolean,
+  devicePixelRatio = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+): AvatarRenderProfile {
+  if (isSoftwareGl) {
+    return { tier: 'low', pixelRatio: 1, shadows: false, shadowMapSize: 0 };
+  }
+
+  if (isTouch) {
+    return {
+      tier: 'balanced',
+      pixelRatio: Math.min(devicePixelRatio, 1.35),
+      shadows: false,
+      shadowMapSize: 0,
+    };
+  }
+
+  return {
+    tier: 'high',
+    pixelRatio: Math.min(devicePixelRatio, 1.75),
+    shadows: true,
+    shadowMapSize: 1024,
+  };
+}
+
 export function setupAvatarStudioScene(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   isSoftwareGl: boolean,
-  options?: { lowCost?: boolean },
+  options?: { lowCost?: boolean; profile?: AvatarRenderProfile },
 ): () => void {
-  const skipShadows = isSoftwareGl || Boolean(options?.lowCost);
+  const profile = options?.profile ?? resolveAvatarRenderProfile(isSoftwareGl, Boolean(options?.lowCost));
+  const skipShadows = isSoftwareGl || Boolean(options?.lowCost) || !profile.shadows;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
@@ -1212,7 +1253,7 @@ export function setupAvatarStudioScene(
   keyLight.position.set(3.2, 5.2, 4.0);
   if (!skipShadows) {
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(512, 512);
+    keyLight.shadow.mapSize.set(profile.shadowMapSize || 512, profile.shadowMapSize || 512);
     keyLight.shadow.camera.near = 1;
     keyLight.shadow.camera.far = 14;
     keyLight.shadow.camera.left = -2.8;

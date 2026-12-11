@@ -17,6 +17,7 @@ import {
   buildRobloxCharacter,
   createContactShadowTexture,
   detectSoftwareWebGL,
+  resolveAvatarRenderProfile,
   disposeObject3D,
   scheduleNextAfterDraw,
   setupAvatarStudioScene,
@@ -170,11 +171,8 @@ export function RobloxAvatar3D({
     const isTouch =
       typeof navigator !== 'undefined' &&
       (navigator.maxTouchPoints > 0 || window.matchMedia?.('(pointer: coarse)').matches);
-    if (isSoftwareGl) {
-      renderer.setPixelRatio(1);
-    } else {
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isTouch ? 1.35 : 1.75));
-    }
+    const renderProfile = resolveAvatarRenderProfile(isSoftwareGl, isTouch);
+    renderer.setPixelRatio(renderProfile.pixelRatio);
 
     const width = Math.max(200, container.clientWidth);
     const height = Math.max(200, container.clientHeight);
@@ -189,7 +187,7 @@ export function RobloxAvatar3D({
     const scene = new THREE.Scene();
     sceneRef.current = scene;
     const disposeStudio = setupAvatarStudioScene(renderer, scene, isSoftwareGl, {
-      lowCost: isTouch,
+      profile: renderProfile,
     });
 
     const stageObjects: THREE.Object3D[] = [];

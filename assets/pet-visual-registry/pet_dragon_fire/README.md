@@ -27,6 +27,10 @@
 
 | Revision | Source commit | Status |
 |---|---|---|
-| Initial grounded chibi pass | See Git history | Pending actual render review |
+| Initial primitive procedural pass | `317b5741a5659458eb481c939c032e509ccc71bc` | Rejected by owner; not visually approved |
+| Stage growth + sculpted wing membrane pass | `9af5c3d3cb6a563046b44652bbc8659888051331` | Awaiting new actual capture and owner review |
+| Ground contact + ember placement correction | `5e08aed55b00e1e1b67e55b39d81bbcede178b53` | Awaiting new actual capture and owner review |
+
+The first archived Lv.15 capture was inspected and rejected as a visual baseline: the pet appears too small beside the avatar, its wings read as flat bars, the halo floats detached, and the ember effect obscures the muzzle. It must not be treated as the approved Naga Api identity.
 
 Actual renderer captures will be stored under `revisions/`. This record is not owner-approved yet.

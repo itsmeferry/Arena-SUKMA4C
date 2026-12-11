@@ -24,7 +24,10 @@ const pageErrors = [];
 page.on('pageerror', error => pageErrors.push(error.message));
 
 try {
-  await page.goto(baseUrl, { waitUntil: 'networkidle', timeout: 120000 });
+  page.on('console', message => console.log('[browser:' + message.type() + '] ' + message.text()));
+  page.on('requestfailed', request => console.log('[request-failed] ' + request.url() + ' :: ' + request.failure()?.errorText));
+  await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 60000 });
+  await page.waitForLoadState('load', { timeout: 30000 }).catch(() => console.log('[capture] load event timed out; continuing with canvas readiness check'));
   const canvas = page.locator('canvas').first();
   await canvas.waitFor({ state: 'visible', timeout: 60000 });
   await page.waitForFunction(() => {
@@ -36,7 +39,7 @@ try {
   for (const item of levels) {
     if (item.level !== 1) {
       await page.getByRole('button', { name: new RegExp('Lv\\.\\s*' + item.level + '(?:\\s|$)') }).click();
-      await page.waitForTimeout(900);
+      await page.waitForTimeout(1400);
     } else {
       await page.waitForTimeout(900);
     }

@@ -23,7 +23,7 @@ const PROFILES: Record<PetEvolutionStage, PetEvolutionVisualProfile> = {
 
 export function resolvePetEvolutionVisualProfile(level: number): PetEvolutionVisualProfile {
   const safe = THREE.MathUtils.clamp(Math.round(Number.isFinite(level) ? level : 1), 1, 15);
-  let selected = PET_EVOLUTION_STAGES[0];
+  let selected: PetEvolutionStage = PET_EVOLUTION_STAGES[0];
   for (const stage of PET_EVOLUTION_STAGES) if (safe >= stage) selected = stage;
   return PROFILES[selected];
 }

@@ -211,7 +211,7 @@ def render_exported(glb,stage,name):
     area("Rim_Softbox",(0,span*1.5,span*1.7),1300,(1,.25,.08),span*1.3)
     # Ground pedestal is aligned to Blender's Z-up axis and placed under the feet.
     pedestal_z=minv.z-.11
-    bpy.ops.mesh.primitive_cylinder_add(vertices=64,radius=max(span*.56,1.05),depth=.16,location=(target.x,pedestal_z,0))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64,radius=max(span*.56,1.05),depth=.16,location=(target.x,target.y,pedestal_z))
     ped=bpy.context.object;ped.name="Render_Only_Pedestal";ped.data.materials.append(MAT["gold"])
     bevel=ped.modifiers.new("Soft_Edge","BEVEL");bevel.width=.06;bevel.segments=3;ped.modifiers.new("Weighted_Normals","WEIGHTED_NORMAL")
     world=bpy.data.worlds.new("PintarVerse_Studio") if not bpy.data.worlds else bpy.data.worlds[0]

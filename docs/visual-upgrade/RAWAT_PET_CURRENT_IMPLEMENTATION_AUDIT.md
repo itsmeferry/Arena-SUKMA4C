@@ -89,9 +89,16 @@ No account/auth, student records, quiz/learning, student XP, ranking, payment, s
 - Added a 3D preview to Rawat Pet and a first procedural evolution prototype for `pet_dragon_fire` at levels 3, 5, 8, 11, and 15.
 - Added regression tests for progression boundaries, milestone unlocks, Ultimate cap, and the 28-feed journey.
 
-### Not yet verified
+### Validation completed
 
-- TypeScript, production build, and the new test command have not yet been executed in this environment.
+- GitHub Actions quality run for commit `bcd1c86684e1735f00e38f6bf9175706fd359d0c` passed:
+  - Bun locked dependency installation.
+  - TypeScript validation (`bun run lint`).
+  - Pet progression regression tests (`bun run test:pet-progression`).
+  - Production build (`bun run build`).
+
+### Still not verified
+
 - Android device frame-time, thermal, memory, WebGL lifecycle, and context-loss testing remain open.
 - The other 11 pet evolution prototypes, per-pet emblem/background reward presentation, and full cross-surface propagation remain open.
-- Do not mark the feature or Phase 1 complete until validation is green.
+- Do not mark the feature or Phase 1 complete until device and visual validation are green.

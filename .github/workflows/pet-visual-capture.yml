@@ -46,7 +46,7 @@ jobs:
 
       - name: Install Playwright Chromium
         run: |
-          npm install --no-save --legacy-peer-deps playwright
+          npm install --no-save --legacy-peer-deps playwright pngjs
           npx playwright install --with-deps chromium
 
       - name: Start production preview

@@ -30,7 +30,7 @@ jobs:
       - name: Install Blender
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender python3-numpy libegl1 libgl1-mesa-dri libgbm1 xvfb
+          sudo apt-get install -y blender python3-numpy libegl1 libgl1 libgl1-mesa-dri libxrender1 libxfixes3 libxi6 libxkbcommon0 libsm6 libegl1 libgl1-mesa-dri libgbm1 xvfb
 
       - name: Verify Blender runtime
         run: blender --version

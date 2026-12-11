@@ -83,6 +83,7 @@ export function PetRenderReview() {
               interactive={false}
               heightClass="h-[480px] sm:h-[560px]"
               preserveDrawingBuffer
+              staticRender
               onCanvasReady={setCanvas}
               transparentStage
               hideSukmaBranding

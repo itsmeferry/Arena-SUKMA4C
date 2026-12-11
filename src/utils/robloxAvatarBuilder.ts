@@ -2026,7 +2026,7 @@ function createCompositePetRig(petId: string, evolutionLevel = 1, isSnapshot = f
         flapSpeed: 4.8 + Math.min(1.2, safeEvolutionLevel * 0.04),
         flapAmp: 0.16 + (safeEvolutionLevel >= 8 ? 0.04 : 0),
       },
-      petFloatBaseY: 0.42,
+      petFloatBaseY: 0.53,
       dragonFlames,
     };
   }

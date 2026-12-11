@@ -28,6 +28,7 @@ import { SukmaLogoBadge } from './SukmaLogoBadge';
 
 interface RobloxAvatar3DProps {
   config: Avatar3DConfig;
+  petEvolutionLevel?: number;
   frame?: FrameId;
   emote?: AvatarEmote;
   onEmoteChange?: (emote: AvatarEmote) => void;
@@ -62,6 +63,7 @@ const EMOTE_BUTTONS: { id: AvatarEmote; label: string }[] = [
 
 export function RobloxAvatar3D({
   config,
+  petEvolutionLevel = 1,
   frame = 'frame_default',
   emote: controlledEmote,
   onEmoteChange,
@@ -425,7 +427,7 @@ export function RobloxAvatar3D({
   }, [preserveDrawingBuffer, transparentStage]);
 
   // Swap character rig seamlessly whenever Avatar3DConfig, frame, rankBadge, or orbitBadges changes
-  const configKey = serializeAvatarKey(config);
+  const configKey = `${serializeAvatarKey(config)}|pet-level:${petEvolutionLevel}`;
   const orbitKey = orbitBadges && orbitBadges.length > 0 ? orbitBadges.join('|') : '';
   const rankKey = rankBadge ?? 0;
   const loadoutRarity = getAvatarLoadoutRarity(config, frame);
@@ -475,12 +477,13 @@ export function RobloxAvatar3D({
       rankBadge,
       flightMode,
       hideSukmaBranding,
+      petEvolutionLevel,
     });
     nextRig.root.rotation.y = yawRef.current;
     scene.add(nextRig.root);
     rigRef.current = nextRig;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [configKey, orbitKey, frame, rankKey, flightMode, hideSukmaBranding, webglError]);
+  }, [configKey, orbitKey, frame, rankKey, flightMode, hideSukmaBranding, petEvolutionLevel, webglError]);
 
   const frameStyle = FRAME_STYLES[frame] || FRAME_STYLES.frame_default;
 

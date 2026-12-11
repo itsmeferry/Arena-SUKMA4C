@@ -1,6 +1,7 @@
 import { chromium } from 'playwright';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { PNG } from 'pngjs';
 
 const baseUrl = process.env.PET_REVIEW_URL ?? 'http://127.0.0.1:4173/pet-render-review';
 const sourceSha = process.env.GITHUB_SHA ?? 'local';
@@ -36,6 +37,7 @@ try {
   }, { timeout: 60000 });
 
   const captures = [];
+  let previousPixels = null;
   for (const item of levels) {
     if (item.level !== 1) {
       await page.getByRole('button', { name: new RegExp('Lv\\.\\s*' + item.level + '(?:\\s|$)') }).click();
@@ -49,8 +51,42 @@ try {
       throw new Error('Renderer canvas has invalid dimensions at level ' + item.level);
     }
     const filename = 'level-' + String(item.level).padStart(2, '0') + '-' + item.stage + '.png';
-    await canvas.screenshot({ path: path.join(outputDir, filename), animations: 'disabled' });
-    captures.push({ level: item.level, stage: item.stage, file: filename, canvas: dimensions });
+    const capturePath = path.join(outputDir, filename);
+    await canvas.screenshot({ path: capturePath, animations: 'disabled' });
+    const decoded = PNG.sync.read(await (await import('node:fs/promises')).readFile(capturePath));
+    const currentPixels = decoded.data;
+    let changedPixelRatio = null;
+    if (previousPixels) {
+      if (previousPixels.length !== currentPixels.length) {
+        throw new Error('Canvas pixel dimensions changed between evolution stages');
+      }
+      let changedPixels = 0;
+      const totalPixels = currentPixels.length / 4;
+      for (let p = 0; p < currentPixels.length; p += 4) {
+        const delta = Math.max(
+          Math.abs(currentPixels[p] - previousPixels[p]),
+          Math.abs(currentPixels[p + 1] - previousPixels[p + 1]),
+          Math.abs(currentPixels[p + 2] - previousPixels[p + 2]),
+        );
+        if (delta > 12) changedPixels++;
+      }
+      changedPixelRatio = changedPixels / totalPixels;
+      if (changedPixelRatio < 0.012) {
+        throw new Error(
+          'Evolution render is visually too similar to the previous stage: Lv.' +
+          item.level + ' changed only ' + (changedPixelRatio * 100).toFixed(2) +
+          '% of pixels. Refusing to archive a near-duplicate render.'
+        );
+      }
+    }
+    previousPixels = Buffer.from(currentPixels);
+    captures.push({
+      level: item.level,
+      stage: item.stage,
+      file: filename,
+      canvas: dimensions,
+      changedPixelRatio,
+    });
   }
 
   if (pageErrors.length) throw new Error('Browser runtime errors: ' + pageErrors.join(' | '));

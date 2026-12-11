@@ -1,0 +1,134 @@
+{
+  "validatedAt": "2026-12-11T08:16:41.437Z",
+  "renderer": "Three.js r187 GLTFLoader + RoomEnvironment + ACESFilmicToneMapping (Playwright Chromium WebGL2)",
+  "glbs": [
+    {
+      "file": "naga-api-base-r3.glb",
+      "bytes": 4084980,
+      "sha256": "b1004a4738bf34cc30abd4ede02fbe69ba405de107d6197daaa0cc6131731f2e",
+      "meshes": 10,
+      "materials": 10,
+      "textures": 16,
+      "joints": 21,
+      "vertices": 45398,
+      "triangles": 15224,
+      "multiBoneRatio": 0.2723,
+      "morphDeltaMax": 0.1689,
+      "animations": [
+        "Idle_Grounded",
+        "Blink",
+        "Head_Look",
+        "Tail_Sway",
+        "Wing_Flap_Grounded",
+        "Wing_Fold",
+        "Happy_Reaction",
+        "Feeding_Reaction",
+        "Walk",
+        "Evolution_Flourish"
+      ],
+      "bounds": {
+        "min": [
+          -0.8026,
+          0.002,
+          -0.9772
+        ],
+        "max": [
+          0.8026,
+          1.4052,
+          0.6429
+        ],
+        "size": [
+          1.6051,
+          1.4032,
+          1.6201
+        ]
+      }
+    }
+  ],
+  "pngs": [
+    {
+      "file": "naga-api-base-front.png",
+      "width": 960,
+      "height": 960,
+      "bytes": 440130,
+      "fgCoverage": 0.2287,
+      "fgMeanLum": 0.6853,
+      "silhouetteBox": {
+        "minX": 158,
+        "minY": 172,
+        "maxX": 800,
+        "maxY": 814
+      }
+    },
+    {
+      "file": "naga-api-base-three-quarter.png",
+      "width": 960,
+      "height": 960,
+      "bytes": 433559,
+      "fgCoverage": 0.2135,
+      "fgMeanLum": 0.6701,
+      "silhouetteBox": {
+        "minX": 224,
+        "minY": 182,
+        "maxX": 758,
+        "maxY": 820
+      }
+    },
+    {
+      "file": "naga-api-base-side.png",
+      "width": 960,
+      "height": 960,
+      "bytes": 386932,
+      "fgCoverage": 0.1871,
+      "fgMeanLum": 0.5978,
+      "silhouetteBox": {
+        "minX": 160,
+        "minY": 172,
+        "maxX": 794,
+        "maxY": 802
+      }
+    },
+    {
+      "file": "naga-api-base-back.png",
+      "width": 960,
+      "height": 960,
+      "bytes": 442878,
+      "fgCoverage": 0.225,
+      "fgMeanLum": 0.5829,
+      "silhouetteBox": {
+        "minX": 172,
+        "minY": 172,
+        "maxX": 728,
+        "maxY": 822
+      }
+    },
+    {
+      "file": "naga-api-base-podium.png",
+      "width": 960,
+      "height": 960,
+      "bytes": 497349,
+      "fgCoverage": 0.5076,
+      "fgMeanLum": 0.5538,
+      "silhouetteBox": {
+        "minX": 0,
+        "minY": 184,
+        "maxX": 958,
+        "maxY": 958
+      }
+    },
+    {
+      "file": "naga-api-base-poses-sheet.png",
+      "width": 1080,
+      "height": 1080,
+      "bytes": 806365,
+      "fgCoverage": 0.5235,
+      "fgMeanLum": 0.5587,
+      "silhouetteBox": {
+        "minX": 0,
+        "minY": 24,
+        "maxX": 1078,
+        "maxY": 1078
+      }
+    }
+  ]
+}

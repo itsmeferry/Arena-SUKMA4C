@@ -62,9 +62,9 @@ function createRadialContactShadowTexture(): THREE.CanvasTexture {
   c.height = 256;
   const ctx = c.getContext('2d')!;
   const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 124);
-  grad.addColorStop(0, 'rgba(10, 14, 24, 0.56)');
-  grad.addColorStop(0.55, 'rgba(10, 14, 24, 0.24)');
-  grad.addColorStop(1, 'rgba(10, 14, 24, 0.0)');
+  grad.addColorStop(0, 'rgba(10, 14, 24, 0.42)');
+  grad.addColorStop(0.55, 'rgba(10, 14, 24, 0.14)');
+  grad.addColorStop(0.92, 'rgba(10, 14, 24, 0.0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
   const tex = new THREE.CanvasTexture(c);
@@ -198,7 +198,7 @@ export async function renderGlbShots(
 
   const shadowTex = createRadialContactShadowTexture();
   const shadowPlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(Math.max(size.x, size.z) * 1.45, Math.max(size.x, size.z) * 1.45),
+    new THREE.PlaneGeometry(Math.max(size.x, size.z) * 1.15, Math.max(size.x, size.z) * 1.15),
     new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }),
   );
   shadowPlane.rotation.x = -Math.PI / 2;
@@ -244,7 +244,7 @@ export async function renderGlbShots(
     const az = THREE.MathUtils.degToRad(shot.azimuthDeg);
     const el = THREE.MathUtils.degToRad(shot.elevationDeg);
     const dist = maxDim * (shot.distanceMul ?? 2.38);
-    const lookY = center.y * 0.96;
+    const lookY = center.y * 0.90;
 
     camera.position.set(
       center.x + Math.sin(az) * Math.cos(el) * dist,

@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 2,
+  "petId": "pet_dragon_fire",
+  "stageName": "Base Character (Phase C Visual Review)",
+  "revision": "naga-api-base-r3",
+  "displayName": "Naga Api Legendaris",
+  "upAxis": "+Y",
+  "forwardAxis": "+Z",
+  "unitScale": 1,
+  "groundOffset": 0,
+  "renderer": "Three.js r187 GLTFLoader + RoomEnvironment + ACESFilmicToneMapping",
+  "pipelineVersion": "v3.0.0",
+  "model": "naga-api-base-r3.glb",
+  "animations": {
+    "idle": "Idle_Grounded",
+    "blink": "Blink",
+    "headLook": "Head_Look",
+    "tail": "Tail_Sway",
+    "flap": "Wing_Flap_Grounded",
+    "fold": "Wing_Fold",
+    "happy": "Happy_Reaction",
+    "feeding": "Feeding_Reaction",
+    "walk": "Walk",
+    "evolution": "Evolution_Flourish"
+  },
+  "bounds": {
+    "min": [
+      -0.802557327747345,
+      0.001999986981973012,
+      -0.9772171950340272
+    ],
+    "max": [
+      0.802557327747345,
+      1.405173990726471,
+      0.6428532087802887
+    ],
+    "size": [
+      1.60511465549469,
+      1.403174003744498,
+      1.6200704038143159
+    ]
+  }
+}

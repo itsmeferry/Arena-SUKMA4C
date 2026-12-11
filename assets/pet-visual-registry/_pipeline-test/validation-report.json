@@ -1,11 +1,11 @@
 {
-  "validatedAt": "2026-12-11T08:08:12.177Z",
+  "validatedAt": "2026-12-11T08:17:46.217Z",
   "renderer": "Three.js r187 GLTFLoader + RoomEnvironment + ACESFilmicToneMapping (Playwright Chromium WebGL2)",
   "glbs": [
     {
       "file": "calibration-rig-test.glb",
       "bytes": 826828,
-      "sha256": "7f6cbf37a316f4682aa17637cbfdec43c0cb3ceb27248feb21ecddd3145bf07c",
+      "sha256": "9267b7507bb16f50565c87b2001941d07ae3b1f3ce440aa0fef771c8c4d4f82c",
       "meshes": 2,
       "materials": 2,
       "textures": 6,
@@ -43,42 +43,42 @@
       "file": "calibration-front.png",
       "width": 800,
       "height": 800,
-      "bytes": 377809,
-      "fgCoverage": 0.3108,
-      "fgMeanLum": 0.681,
+      "bytes": 314483,
+      "fgCoverage": 0.2149,
+      "fgMeanLum": 0.6858,
       "silhouetteBox": {
-        "minX": 64,
-        "minY": 196,
-        "maxX": 734,
-        "maxY": 716
+        "minX": 118,
+        "minY": 182,
+        "maxX": 682,
+        "maxY": 650
       }
     },
     {
       "file": "calibration-three-quarter.png",
       "width": 800,
       "height": 800,
-      "bytes": 404189,
-      "fgCoverage": 0.3202,
-      "fgMeanLum": 0.6806,
+      "bytes": 327762,
+      "fgCoverage": 0.2116,
+      "fgMeanLum": 0.6823,
       "silhouetteBox": {
-        "minX": 66,
-        "minY": 202,
-        "maxX": 732,
-        "maxY": 736
+        "minX": 178,
+        "minY": 190,
+        "maxX": 654,
+        "maxY": 662
       }
     },
     {
       "file": "calibration-side.png",
       "width": 800,
       "height": 800,
-      "bytes": 319718,
-      "fgCoverage": 0.2466,
-      "fgMeanLum": 0.6457,
+      "bytes": 257027,
+      "fgCoverage": 0.1579,
+      "fgMeanLum": 0.6346,
       "silhouetteBox": {
-        "minX": 60,
-        "minY": 194,
-        "maxX": 736,
-        "maxY": 704
+        "minX": 174,
+        "minY": 180,
+        "maxX": 624,
+        "maxY": 644
       }
     }
   ]

@@ -30,6 +30,8 @@
 | Initial primitive procedural pass | `317b5741a5659458eb481c939c032e509ccc71bc` | Rejected by owner; not visually approved |
 | Stage growth + sculpted wing membrane pass | `9af5c3d3cb6a563046b44652bbc8659888051331` | Awaiting new actual capture and owner review |
 | Ground contact + ember placement correction | `5e08aed55b00e1e1b67e55b39d81bbcede178b53` | Awaiting new actual capture and owner review |
+| `naga-api-starter-lv1-r4` (Starter Lv. 1-2 sculpted polish) | `0823233` | Approved by owner for Starter Lv. 1-2 |
+| `naga-api-evolution-lv1-15-r5` (Phase D 6-stage evolution lineup Lv. 1-15) | current | Awaiting owner Phase D visual approval |
 
 The first archived Lv.15 capture was inspected and rejected as a visual baseline: the pet appears too small beside the avatar, its wings read as flat bars, the halo floats detached, and the ember effect obscures the muzzle. It must not be treated as the approved Naga Api identity.
 

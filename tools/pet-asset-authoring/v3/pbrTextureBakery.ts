@@ -558,3 +558,82 @@ export function bakeFlameTextures(
   emissiveMap.wrapT = THREE.ClampToEdgeWrapping;
   return { map, emissiveMap };
 }
+
+
+/**
+ * Bakes brushed royal gold armor PBR textures with subtle bevel filigree relief.
+ */
+export function bakeGoldArmorTextures(size = 256): PbrTextureSet {
+  const [albedoC, aCtx] = makeCanvas(size);
+  const [roughC, rCtx] = makeCanvas(size);
+  const height = new Float32Array(size * size);
+
+  const grad = aCtx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0.0, '#D97706');
+  grad.addColorStop(0.35, '#FBBF24');
+  grad.addColorStop(0.65, '#FEF08A');
+  grad.addColorStop(1.0, '#F59E0B');
+  aCtx.fillStyle = grad;
+  aCtx.fillRect(0, 0, size, size);
+
+  const aImg = aCtx.getImageData(0, 0, size, size);
+  const rImg = rCtx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const brush = Math.sin(u * Math.PI * 36 + v * 6) * 0.5 + 0.5;
+      const band = Math.sin(v * Math.PI * 8) * 0.5 + 0.5;
+      const h = brush * 0.35 + band * 0.65;
+      height[y * size + x] = h;
+      const shade = 0.90 + h * 0.12;
+      const rv = Math.round((0.18 + (1 - h) * 0.14) * 255);
+      const idx = (y * size + x) * 4;
+      aImg.data[idx] = Math.min(255, Math.round(aImg.data[idx] * shade));
+      aImg.data[idx + 1] = Math.min(255, Math.round(aImg.data[idx + 1] * shade));
+      aImg.data[idx + 2] = Math.min(255, Math.round(aImg.data[idx + 2] * shade));
+      rImg.data[idx] = rv;
+      rImg.data[idx + 1] = rv;
+      rImg.data[idx + 2] = rv;
+      rImg.data[idx + 3] = 255;
+    }
+  }
+  aCtx.putImageData(aImg, 0, 0);
+  rCtx.putImageData(rImg, 0, 0);
+  const normalC = heightfieldToNormalCanvas(height, size, 0.9);
+  return {
+    map: finalizeTexture(albedoC, true),
+    normalMap: finalizeTexture(normalC, false),
+    roughnessMap: finalizeTexture(roughC, false),
+  };
+}
+
+/**
+ * Bakes radiant faceted crystal gem textures for Ascendant/Mythic/Ultimate accents.
+ */
+export function bakeCrystalTextures(
+  size = 128,
+  opts: { primary?: string; highlight?: string; deep?: string } = {},
+): PbrTextureSet {
+  const [albedoC, aCtx] = makeCanvas(size);
+  const [emissiveC, eCtx] = makeCanvas(size);
+
+  const grad = aCtx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0.0, opts.highlight ?? '#E0F2FE');
+  grad.addColorStop(0.45, opts.primary ?? '#38BDF8');
+  grad.addColorStop(1.0, opts.deep ?? '#0284C7');
+  aCtx.fillStyle = grad;
+  aCtx.fillRect(0, 0, size, size);
+
+  const eGrad = eCtx.createRadialGradient(size * 0.5, size * 0.5, size * 0.05, size * 0.5, size * 0.5, size * 0.65);
+  eGrad.addColorStop(0.0, opts.highlight ?? '#BAE6FD');
+  eGrad.addColorStop(0.6, opts.primary ?? '#38BDF8');
+  eGrad.addColorStop(1.0, '#000000');
+  eCtx.fillStyle = eGrad;
+  eCtx.fillRect(0, 0, size, size);
+
+  return {
+    map: finalizeTexture(albedoC, true),
+    emissiveMap: finalizeTexture(emissiveC, true),
+  };
+}

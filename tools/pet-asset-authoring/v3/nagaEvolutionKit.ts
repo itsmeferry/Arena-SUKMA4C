@@ -311,35 +311,35 @@ export const EVOLUTION_STAGE_CONFIGS: Record<EvolutionStageKey, StageConfig> = {
     glbFilename: 'naga-api-mythic-lv11.glb',
     shotPrefix: 'naga-api-mythic',
     displayName: 'Naga Api Legendaris (Mythic Lv. 11-14)',
-    torsoScaleY: 1.44,
-    torsoRadiusScale: 1.21,
-    torsoForwardShift: 0.110,
-    headCenter: [0, 1.255, 0.255],
+    torsoScaleY: 1.41,
+    torsoRadiusScale: 1.19,
+    torsoForwardShift: 0.105,
+    headCenter: [0, 1.225, 0.248],
     headRadii: [0.275, 0.244, 0.280],
-    snoutLen: 0.234,
+    snoutLen: 0.232,
     snoutPinch: 0.34,
     eyeScale: 0.88,
-    hornLenMul: 2.08,
-    cheekFinLenMul: 1.62,
-    wingShoulder: [0.195, 0.765, 0.060],
-    wingElbow: [0.565, 1.145, -0.125],
-    wingWrist: [0.855, 1.445, -0.245],
+    hornLenMul: 2.04,
+    cheekFinLenMul: 1.58,
+    wingShoulder: [0.190, 0.745, 0.058],
+    wingElbow: [0.545, 1.105, -0.120],
+    wingWrist: [0.825, 1.395, -0.235],
     wingTips: [
-      [1.215, 1.375, -0.355],
-      [1.005, 0.845, -0.315],
-      [0.625, 0.565, -0.205],
+      [1.175, 1.315, -0.340],
+      [0.975, 0.815, -0.305],
+      [0.605, 0.545, -0.195],
     ],
-    wingTrailingInner: [0.188, 0.545, -0.045],
-    tailReachX: 0.735,
-    tailReachZ: -0.560,
-    tailTipY: 0.705,
-    flameScale: 1.92,
+    wingTrailingInner: [0.184, 0.535, -0.045],
+    tailReachX: 0.705,
+    tailReachZ: -0.540,
+    tailTipY: 0.675,
+    flameScale: 1.85,
     flameLicks: 5,
-    frontFootX: 0.174,
-    frontFootZ: 0.236,
-    hindFootX: 0.224,
-    hindFootZ: -0.078,
-    legThicknessMul: 1.22,
+    frontFootX: 0.170,
+    frontFootZ: 0.228,
+    hindFootX: 0.218,
+    hindFootZ: -0.076,
+    legThicknessMul: 1.20,
     scaleBaseRgb: [192, 16, 22],
     scaleHiRgb: [252, 82, 28],
     scaleTileCount: 74,
@@ -368,41 +368,41 @@ export const EVOLUTION_STAGE_CONFIGS: Record<EvolutionStageKey, StageConfig> = {
     glbFilename: 'naga-api-ultimate-lv15.glb',
     shotPrefix: 'naga-api-ultimate',
     displayName: 'Naga Api Legendaris (Ultimate Lv. 15)',
-    torsoScaleY: 1.56,
-    torsoRadiusScale: 1.27,
-    torsoForwardShift: 0.132,
-    headCenter: [0, 1.375, 0.282],
-    headRadii: [0.274, 0.244, 0.286],
-    snoutLen: 0.256,
+    torsoScaleY: 1.90,
+    torsoRadiusScale: 1.48,
+    torsoForwardShift: 0.168,
+    headCenter: [0, 1.625, 0.345],
+    headRadii: [0.326, 0.290, 0.342],
+    snoutLen: 0.308,
     snoutPinch: 0.36,
-    eyeScale: 0.86,
-    hornLenMul: 2.28,
-    cheekFinLenMul: 1.76,
-    wingShoulder: [0.208, 0.840, 0.068],
-    wingElbow: [0.605, 1.265, -0.145],
-    wingWrist: [0.915, 1.615, -0.275],
+    eyeScale: 0.96,
+    hornLenMul: 2.78,
+    cheekFinLenMul: 2.15,
+    wingShoulder: [0.248, 1.025, 0.082],
+    wingElbow: [0.760, 1.565, -0.180],
+    wingWrist: [1.165, 2.025, -0.340],
     wingTips: [
-      [1.305, 1.565, -0.395],
-      [1.085, 0.965, -0.355],
-      [0.675, 0.625, -0.225],
+      [1.665, 1.985, -0.490],
+      [1.385, 1.225, -0.440],
+      [0.865, 0.785, -0.280],
     ],
-    wingTrailingInner: [0.200, 0.595, -0.045],
-    tailReachX: 0.815,
-    tailReachZ: -0.605,
-    tailTipY: 0.785,
-    flameScale: 2.15,
+    wingTrailingInner: [0.238, 0.725, -0.055],
+    tailReachX: 1.025,
+    tailReachZ: -0.765,
+    tailTipY: 0.985,
+    flameScale: 2.65,
     flameLicks: 6,
-    frontFootX: 0.188,
-    frontFootZ: 0.258,
-    hindFootX: 0.242,
-    hindFootZ: -0.080,
-    legThicknessMul: 1.28,
+    frontFootX: 0.234,
+    frontFootZ: 0.318,
+    hindFootX: 0.298,
+    hindFootZ: -0.098,
+    legThicknessMul: 1.50,
     scaleBaseRgb: [196, 14, 28],
     scaleHiRgb: [255, 88, 34],
     scaleTileCount: 64,
     wingStops: ['#7F1D1D', '#EF4444', '#FBBF24', '#FEF08A'],
-    wingEmissive: 'rgba(254, 240, 138, 0.82)',
-    wingEmissiveIntensity: 0.82,
+    wingEmissive: 'rgba(254, 240, 138, 0.84)',
+    wingEmissiveIntensity: 0.86,
     hasSolarCrest: true,
     hasChestCollar: true,
     hasShoulderArmor: true,
@@ -414,7 +414,7 @@ export const EVOLUTION_STAGE_CONFIGS: Record<EvolutionStageKey, StageConfig> = {
     hasCrown: true,
     haloCount: 2,
     auraLevel: 5,
-    shotDistanceMul: 1.90,
+    shotDistanceMul: 1.94,
   },
 };
 
@@ -463,7 +463,7 @@ function buildSkeletonHierarchy(cfg: StageConfig): {
   get('Spine_02').position.set(0, 0.15 * sY, 0.03 + zFwd * 0.35);
   get('Neck').position.set(0, 0.15 * sY, 0.02 + zFwd * 0.25);
   get('Head').position.set(0, 0.13 * sY, 0.02);
-  get('Jaw').position.set(0, -0.10, 0.08 + cfg.snoutLen * 0.25);
+  get('Jaw').position.set(0, -0.10 * (cfg.headRadii[1] / 0.244), 0.08 * (cfg.headRadii[2] / 0.280) + cfg.snoutLen * 0.25);
 
   get('Tail_01').position.set(0.02, -0.05 * sY, -0.13);
   get('Tail_02').position.set(cfg.tailReachX * 0.22, -0.01, cfg.tailReachZ * 0.28);
@@ -812,7 +812,7 @@ export function buildNagaEvolutionStage(cfg: StageConfig): { rootGroup: THREE.Gr
     { pos: new THREE.Vector3(0.000, 0.482 * sY, 0.088 + zFwd * 0.85), rx: 0.216 * rS, ry: 0.202 * rS, weights: [{ boneIndex: byName.Spine_01, weight: 0.34 }, { boneIndex: byName.Spine_02, weight: 0.66 }] },
     { pos: new THREE.Vector3(0.000, 0.595 * sY, 0.115 + zFwd * 0.95), rx: 0.168 * rS, ry: 0.160 * rS, weights: [{ boneIndex: byName.Spine_02, weight: 0.45 }, { boneIndex: byName.Neck, weight: 0.55 }] },
     { pos: new THREE.Vector3(0.000, 0.700 * sY, 0.130 + zFwd * 1.00), rx: 0.140 * rS, ry: 0.135 * rS, weights: [{ boneIndex: byName.Neck, weight: 0.64 }, { boneIndex: byName.Head, weight: 0.36 }] },
-    { pos: new THREE.Vector3(0.000, headCenter.y - 0.085, headCenter.z - 0.015), rx: 0.128 * rS, ry: 0.124 * rS, weights: [{ boneIndex: byName.Neck, weight: 0.32 }, { boneIndex: byName.Head, weight: 0.68 }] },
+    { pos: new THREE.Vector3(0.000, headCenter.y - 0.085 * (cfg.headRadii[1] / 0.244), headCenter.z - 0.015), rx: 0.128 * rS, ry: 0.124 * rS, weights: [{ boneIndex: byName.Neck, weight: 0.32 }, { boneIndex: byName.Head, weight: 0.68 }] },
   ];
 
   const spineLoft = buildLoftedMesh(
@@ -824,6 +824,8 @@ export function buildNagaEvolutionStage(cfg: StageConfig): { rootGroup: THREE.Gr
   // 3. EXPRESSIVE EVOLVING DRAGON HEAD (Smooth Chibi -> Noble Heroic Muzzle)
   // =========================================================================
   const [hx, hy, hz] = cfg.headRadii;
+  const hScale = hx / 0.275;
+  const hyScale = hy / 0.244;
   const sculptHeadLocal = (p: THREE.Vector3, nx: number, ny: number, nz: number) => {
     // Plump cheeks tapering slightly into athletic jawline on higher forms
     const cheekAmp = THREE.MathUtils.lerp(0.15, 0.09, (cfg.stageNum - 3) / 12);
@@ -886,7 +888,7 @@ export function buildNagaEvolutionStage(cfg: StageConfig): { rootGroup: THREE.Gr
     earFins.push(
       buildConeHornOrClaw(
         [
-          { center: headCenter.clone().add(new THREE.Vector3(side * 0.115, 0.032, -0.055)), rx: 0.044, ry: 0.030 },
+          { center: headCenter.clone().add(new THREE.Vector3(side * 0.115 * hScale, 0.032 * hyScale, -0.055)), rx: 0.044 * hScale, ry: 0.030 * hyScale },
           { center: headCenter.clone().add(new THREE.Vector3(side * 0.185 * (0.9 + fMul * 0.12), 0.058 * fMul, -0.095)), rx: 0.037, ry: 0.025 },
           { center: headCenter.clone().add(new THREE.Vector3(side * 0.255 * fMul, 0.095 * fMul, -0.155 * fMul)), rx: 0.028, ry: 0.019 },
           { center: headCenter.clone().add(new THREE.Vector3(side * 0.320 * fMul, 0.138 * fMul, -0.225 * fMul)), rx: 0.016, ry: 0.011 },
@@ -899,7 +901,7 @@ export function buildNagaEvolutionStage(cfg: StageConfig): { rootGroup: THREE.Gr
     earFins.push(
       buildConeHornOrClaw(
         [
-          { center: headCenter.clone().add(new THREE.Vector3(side * 0.125, -0.032, -0.050)), rx: 0.038, ry: 0.026 },
+          { center: headCenter.clone().add(new THREE.Vector3(side * 0.125 * hScale, -0.032 * hyScale, -0.050)), rx: 0.038 * hScale, ry: 0.026 * hyScale },
           { center: headCenter.clone().add(new THREE.Vector3(side * 0.195 * (0.9 + fMul * 0.1), -0.020, -0.085)), rx: 0.030, ry: 0.020 },
           { center: headCenter.clone().add(new THREE.Vector3(side * 0.260 * fMul, -0.008, -0.140 * fMul)), rx: 0.022, ry: 0.015 },
           { center: headCenter.clone().add(new THREE.Vector3(side * 0.315 * fMul, 0.006, -0.195 * fMul)), rx: 0.012, ry: 0.009 },
@@ -1001,14 +1003,14 @@ export function buildNagaEvolutionStage(cfg: StageConfig): { rootGroup: THREE.Gr
 
   const jawGeo = buildSculptedEllipsoid(
     0.092 * rS,
-    0.034,
-    0.105 + cfg.snoutLen * 0.25,
+    0.034 * hyScale,
+    0.105 * hScale + cfg.snoutLen * 0.25,
     28,
     18,
     (p, _nx, ny, nz) => {
       if (ny > 0.10) p.y *= 0.40;
       if (nz > 0.20) p.x *= 0.82;
-      p.add(new THREE.Vector3(0, headCenter.y - 0.135, headCenter.z + 0.105 + cfg.snoutLen * 0.20));
+      p.add(new THREE.Vector3(0, headCenter.y - 0.135 * hyScale, headCenter.z + 0.105 * hScale + cfg.snoutLen * 0.20));
     },
     () => [
       { boneIndex: byName.Jaw, weight: 0.38 },
@@ -1200,7 +1202,7 @@ export function buildNagaEvolutionStage(cfg: StageConfig): { rootGroup: THREE.Gr
 
   // Swept regal dragon horns
   for (const side of [-1, 1] as const) {
-    const hBase = headCenter.clone().add(new THREE.Vector3(side * 0.128, hy * 0.68, -0.025));
+    const hBase = headCenter.clone().add(new THREE.Vector3(side * 0.128 * hScale, hy * 0.68, -0.025));
     hornParts.push(
       buildConeHornOrClaw(
         [
@@ -1254,7 +1256,7 @@ export function buildNagaEvolutionStage(cfg: StageConfig): { rootGroup: THREE.Gr
 
   // Level 3+: Sculpted Curved Forehead Solar Flame Tuft / Crest (replaces stiff spikes!)
   if (cfg.hasSolarCrest) {
-    const crestSize = 0.84 + (cfg.stageNum - 3) * 0.042;
+    const crestSize = cfg.hasCrown ? 1.54 : 0.84 + (cfg.stageNum - 3) * 0.042;
     const crownBase = headCenter.clone().add(new THREE.Vector3(0, hy * 0.82, 0.072));
     goldAccents.push(
       buildConeHornOrClaw(
@@ -1310,9 +1312,9 @@ export function buildNagaEvolutionStage(cfg: StageConfig): { rootGroup: THREE.Gr
     const fCenter = evalHeadSurface(0, 0.56, 0.82).add(new THREE.Vector3(0, 0.022, 0.014));
     goldAccents.push(
       buildSculptedEllipsoid(
-        0.095,
-        0.042,
-        0.030,
+        0.095 * hScale,
+        0.042 * hyScale,
+        0.030 * hScale,
         16,
         12,
         (p) => {
@@ -1323,7 +1325,7 @@ export function buildNagaEvolutionStage(cfg: StageConfig): { rootGroup: THREE.Gr
       ),
     );
     chestGemParts.push(
-      buildFacetedGem(0.026, 0.036, 0.018, fCenter.clone().add(new THREE.Vector3(0, 0.006, 0.022)), [{ boneIndex: byName.Head, weight: 1 }]),
+      buildFacetedGem(0.026 * hScale, 0.036 * hyScale, 0.018 * hScale, fCenter.clone().add(new THREE.Vector3(0, 0.006, 0.022 * hScale)), [{ boneIndex: byName.Head, weight: 1 }]),
     );
   }
 
@@ -1589,9 +1591,9 @@ export function buildNagaEvolutionStage(cfg: StageConfig): { rootGroup: THREE.Gr
   // =========================================================================
   if (cfg.haloCount >= 1) {
     // Positioned cleanly behind Spine_02 shoulders so head/face silhouette stays 100% clear!
-    const haloCenter = new THREE.Vector3(0, headCenter.y - 0.16, headCenter.z - 0.46);
+    const haloCenter = new THREE.Vector3(0, headCenter.y - 0.16 * hyScale, headCenter.z - (cfg.haloCount === 2 ? 0.58 : 0.46));
     const haloWeights = [{ boneIndex: byName.Spine_02, weight: 0.78 }, { boneIndex: byName.Spine_01, weight: 0.22 }];
-    const outerR = cfg.haloCount === 2 ? 0.62 : 0.48;
+    const outerR = cfg.haloCount === 2 ? 0.82 : 0.46;
     goldAccents.push(
       buildSkinnedRingArc(outerR, 0.022, haloCenter, 0, Math.PI * 2, 42, 0.12, haloWeights, false),
     );
@@ -1603,7 +1605,7 @@ export function buildNagaEvolutionStage(cfg: StageConfig): { rootGroup: THREE.Gr
     }
     if (cfg.haloCount === 2) {
       // Second concentric Prism Crystal Halo for Ultimate Lv. 15
-      const innerR = 0.44;
+      const innerR = 0.58;
       crystalParts.push(
         buildSkinnedRingArc(innerR, 0.016, haloCenter.clone().add(new THREE.Vector3(0, 0, -0.02)), 0, Math.PI * 2, 36, 0.12, haloWeights, false),
       );

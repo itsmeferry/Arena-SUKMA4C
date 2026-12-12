@@ -88,8 +88,8 @@ window.__renderEvolutionSheet = async (items) => {
   const loader = new GLTFLoader();
   // IDENTICAL fixed world camera across all 6 stages so proportional growth Lv.1 -> Lv.15 reads immediately!
   const camera = new THREE.PerspectiveCamera(34, tileW / tileH, 0.05, 50);
-  const dist = 6.95;
-  const lookY = 0.88;
+  const dist = 8.75;
+  const lookY = 1.06;
   const az = THREE.MathUtils.degToRad(26);
   const el = THREE.MathUtils.degToRad(10);
   camera.position.set(
@@ -124,7 +124,7 @@ window.__renderEvolutionSheet = async (items) => {
         }
       }
     });
-    const ped = createPedestal(0.76 + i * 0.055);
+    const ped = createPedestal(i === items.length - 1 ? 1.12 : 0.72 + i * 0.055);
     scene.add(ped);
     scene.add(model);
     model.updateMatrixWorld(true);
